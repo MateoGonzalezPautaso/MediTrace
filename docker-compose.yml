@@ -27,7 +27,7 @@ services:
       - "8000:8000"
     environment:
       - DATABASE_URL=postgresql+asyncpg://postgres:postgrespassword@db:5432/meditrace_db
-      - SECRET_KEY=meditrace_secret_key_dev_123
+      - SECRET_KEY=dev-only-secret-key-change-me-0123456789abcdef
     depends_on:
       - db
 

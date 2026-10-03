@@ -1,0 +1,61 @@
+import { useEffect } from 'react';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+
+const ROUTE_TITLES: Record<string, string> = {
+  '/registro': 'Crear tu cuenta',
+};
+
+export function MainLayout() {
+  const location = useLocation();
+  const routeTitle = ROUTE_TITLES[location.pathname] ?? 'MediTrace';
+
+  useEffect(() => {
+    document.title = `${routeTitle} | MediTrace`;
+  }, [routeTitle]);
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <a
+        href="#contenido-principal"
+        className="sr-only rounded-lg bg-white px-4 py-3 font-semibold text-blue-900 focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-10 focus:outline-2 focus:outline-offset-2 focus:outline-blue-800"
+      >
+        Saltar al contenido principal
+      </a>
+
+      <header className="border-b border-slate-300 bg-white">
+        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
+          <Link
+            to="/registro"
+            className="rounded text-xl font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
+          >
+            MediTrace
+          </Link>
+          <p className="text-sm text-slate-700">
+            Gestión y seguimiento de tratamientos farmacológicos
+          </p>
+        </div>
+      </header>
+
+      {/*
+        react-router deja el foco en el body al navegar, así que este aviso
+        hace que los lectores de pantalla anuncien la página nueva.
+      */}
+      <div aria-live="polite" className="sr-only">
+        {routeTitle}
+      </div>
+
+      <div className="mx-auto w-full max-w-5xl flex-1 px-4">
+        <Outlet />
+      </div>
+
+      <footer className="border-t border-slate-300 bg-white">
+        <div className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-slate-700">
+          <p>
+            MediTrace no realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de
+            salud.
+          </p>
+        </div>
+      </footer>
+    </div>
+  );
+}

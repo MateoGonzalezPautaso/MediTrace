@@ -1,11 +1,20 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <div style={{ fontFamily: 'sans-serif', padding: '2rem', textAlign: 'center' }}>
-      <h1>MediTrace 💊</h1>
-      <p>Entorno de desarrollo Frontend cargado correctamente.</p>
-    </div>
-  </React.StrictMode>
-)
+import { App } from './App';
+import './index.css';
+
+const container = document.getElementById('root');
+
+if (container === null) {
+  throw new Error('No se encontró el contenedor #root en index.html');
+}
+
+createRoot(container).render(
+  <StrictMode>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </StrictMode>,
+);
