@@ -51,3 +51,20 @@ docker compose down -v
 ``` bash
 docker compose logs -f backend
 ```
+
+- #### Después de cambiar `package.json` del frontend (deps nuevas):
+
+El frontend usa un volumen anónimo para `/app/node_modules` y Docker Compose **reusa ese volumen** entre recreaciones, así que las dependencias nuevas quedan tapadas por las viejas y el container de Vite crashea con `Cannot find package '...'`. Hay que renovar el volumen:
+
+``` bash
+docker compose up -d --build --renew-anon-volumes frontend
+```
+
+> Esto **no** borra la base de datos. Para limpiar todo, `docker compose down -v`.
+
+- #### Correr los tests:
+
+``` bash
+docker compose exec backend pytest -v
+docker compose exec frontend npm test
+```
