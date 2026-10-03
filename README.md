@@ -29,7 +29,6 @@ docker compose up --build
 3. #### Verificar los servicios:
 
 - **Frontend (React + Vite):** http://localhost:5173
-- **Backend API (Healthcheck):** http://localhost:8000
 - **Documentación Interactiva (Swagger):** http://localhost:8000/docs
 - **Base de Datos PostgreSQL:** Conexión en `localhost:5432` (Usuario: `postgres`, Password: `postgrespassword`, BD: `meditrace_db`).
 
