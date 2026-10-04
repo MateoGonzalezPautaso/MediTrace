@@ -1,16 +1,21 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 
 import { MainLayout } from './components/layout/MainLayout';
+import { AuthProvider } from './context/AuthProvider';
+import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
 
 export function App() {
   return (
-    <Routes>
-      <Route element={<MainLayout />}>
-        <Route path="/" element={<Navigate to="/registro" replace />} />
-        <Route path="/registro" element={<RegisterPage />} />
-        <Route path="*" element={<Navigate to="/registro" replace />} />
-      </Route>
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route element={<MainLayout />}>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/registro" element={<RegisterPage />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Route>
+      </Routes>
+    </AuthProvider>
   );
 }
