@@ -2,7 +2,7 @@ import axios from 'axios';
 
 import { api, isValidationIssueList } from './api';
 import type { ApiErrorBody, ApiValidationIssue } from './api';
-import type { AuthResponse, RegisterPayload } from '../types/user';
+import type { AuthResponse, LoginPayload, LogoutResponse, RegisterPayload, User } from '../types/user';
 
 export const NETWORK_ERROR_MESSAGE =
   'No pudimos conectar con el servidor. Revisá tu conexión e intentá de nuevo.';
@@ -58,5 +58,24 @@ export function extractErrorMessage(error: unknown): string {
 
 export async function registerUser(payload: RegisterPayload): Promise<AuthResponse> {
   const response = await api.post<AuthResponse>('/auth/register', payload);
+  return response.data;
+}
+
+export async function loginUser(payload: LoginPayload): Promise<AuthResponse> {
+  const response = await api.post<AuthResponse>('/auth/login', payload);
+  return response.data;
+}
+
+export async function refreshSession(): Promise<AuthResponse> {
+  const response = await api.post<AuthResponse>('/auth/refresh');
+  return response.data;
+}
+
+export async function logoutUser(): Promise<void> {
+  await api.post<LogoutResponse>('/auth/logout');
+}
+
+export async function fetchProfile(): Promise<User> {
+  const response = await api.get<User>('/auth/me');
   return response.data;
 }

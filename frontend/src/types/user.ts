@@ -4,6 +4,11 @@ export interface RegisterPayload {
   password: string;
 }
 
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -21,4 +26,8 @@ export interface AccessToken {
 export interface AuthResponse {
   user: User;
   token: AccessToken;
+}
+
+export interface LogoutResponse {
+  message: string;
 }

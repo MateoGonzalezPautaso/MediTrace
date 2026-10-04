@@ -1,4 +1,7 @@
+import hashlib
+import secrets
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from typing import Any
 
 import bcrypt
@@ -10,6 +13,8 @@ settings = get_settings()
 
 # bcrypt only hashes the first 72 bytes of a password.
 _BCRYPT_MAX_BYTES = 72
+# 32 bytes of entropy, URL-safe encoded, gives a 43 character opaque token.
+_REFRESH_TOKEN_BYTES = 32
 
 
 def _encode_password(password: str) -> bytes:
@@ -44,3 +49,27 @@ def create_access_token(subject: str, extra_claims: dict[str, Any] | None = None
 def decode_access_token(token: str) -> dict[str, Any]:
     """Decode and validate a JWT access token."""
     return jwt.decode(token, settings.secret_key, algorithms=[settings.jwt_algorithm])
+
+
+def generate_refresh_token() -> str:
+    """Return a random opaque refresh token.
+
+    It carries no claims on purpose: it is only meaningful to this server and is
+    looked up by hash, so a leaked token cannot be inspected.
+    """
+    return secrets.token_urlsafe(_REFRESH_TOKEN_BYTES)
+
+
+def hash_refresh_token(token: str) -> str:
+    """Return the SHA-256 hex digest used to store a refresh token at rest."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def decoy_password_hash() -> str:
+    """Return a valid bcrypt hash of an unguessable value.
+
+    Logging in with an unknown email still runs a bcrypt comparison against this
+    hash so that response time does not reveal whether an account exists.
+    """
+    return hash_password(secrets.token_urlsafe(_REFRESH_TOKEN_BYTES))

@@ -1,0 +1,165 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Si se empuja otra vez al mismo PR, se cancela la corrida anterior: no aporta
+# nada esperar el resultado de un commit que ya fue reemplazado.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    name: Higiene del repo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # El .gitignore no alcanza para los archivos que ya estaban versionados
+      # cuando se creo, asi que se verifica el indice de git y no el disco.
+      - name: No hay artefactos ni secretos versionados
+        run: |
+          set -uo pipefail
+          failed=0
+
+          check() {
+            local label="$1" pattern="$2"
+            local matches
+            matches=$(git ls-files | grep -E "$pattern" || true)
+            if [ -n "$matches" ]; then
+              echo "::error::$label no deberian estar versionados:"
+              echo "$matches" | sed 's/^/  /'
+              failed=1
+            fi
+          }
+
+          check "Compiled Python" '(__pycache__/|\.py[co]$)'
+          check "Dependencias de Node" '^frontend/node_modules/'
+          check "Build de Vite" '^frontend/dist/'
+          check "Secretos" '(^|/)\.env$'
+
+          if [ "$failed" -eq 0 ]; then
+            echo "Repo limpio: sin artefactos ni secretos versionados."
+          fi
+          exit "$failed"
+
+      - name: El .gitignore sigue cubriendo lo que debe
+        run: |
+          set -uo pipefail
+          missing=0
+          for pattern in '__pycache__/' 'node_modules/' 'dist/' '.env'; do
+            if ! grep -qxF "$pattern" .gitignore; then
+              echo "::error::.gitignore no incluye '$pattern'"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+  backend:
+    name: Backend (ruff + pytest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check app tests
+
+      # Los tests corren contra SQLite en memoria, asi que este job no necesita
+      # un servicio de PostgreSQL.
+      - name: Tests
+        run: pytest -q --junitxml=pytest-report.xml
+
+      - name: Subir el reporte de tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-pytest-report
+          path: backend/pytest-report.xml
+          retention-days: 7
+
+  frontend:
+    name: Frontend (tipos + lint + tests + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # El eslint corre con --max-warnings 0, asi que los warnings tambien cortan.
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tests
+        run: npm run test
+
+      - name: Build
+        run: npm run build
+
+  accessibility:
+    name: Accesibilidad (WCAG 2.2 AA)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # Los tests de accesibilidad ya corren dentro del job de frontend. Se
+      # repiten aqui para que el PR muestre un check propio chamado WCAG 2.2 AA,
+      # que es lo que revisa la definicion de done del proyecto.
+      - name: Auditar con axe
+        run: npm run test -- tests/accessibility.test.tsx --reporter=verbose
+
+  docker:
+    name: Docker Compose (config valida)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar el compose
+        run: docker compose config --quiet
+
+      - name: Construir las imagenes
+        run: docker compose build backend frontend

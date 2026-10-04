@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/registro': 'Crear tu cuenta',
+  '/login': 'Iniciar sesión',
 };
 
 export function MainLayout() {
@@ -25,7 +26,7 @@ export function MainLayout() {
       <header className="border-b border-slate-300 bg-white">
         <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
           <Link
-            to="/registro"
+            to="/login"
             className="rounded text-xl font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
           >
             MediTrace
