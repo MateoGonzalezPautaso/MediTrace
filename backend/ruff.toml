@@ -1,0 +1,10 @@
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = ["E", "W", "F", "I", "B", "C4"]
+ignore = [
+    # FastAPI usa Depends()/Query() en los defaults de los endpoints. Es el patron
+    # documentado por la framework, no un error.
+    "B008",
+]

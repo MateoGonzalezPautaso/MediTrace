@@ -1,7 +1,8 @@
-import uuid
+﻿import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,7 +32,7 @@ async def _create_user(
     *,
     email: str = CREDENTIALS["email"],
     password: str = CREDENTIALS["password"],
-    full_name: str = "Ana Pérez",
+    full_name: str = "Ana PÃ©rez",
     is_active: bool = True,
 ) -> User:
     user = User(
@@ -110,10 +111,10 @@ async def test_login_rejects_invalid_credentials_with_the_same_message(
 ) -> None:
     await _create_user(db_session)
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(HTTPException) as error:
         await authenticate_user(db_session, _login(**overrides))
 
-    assert getattr(error.value, "status_code", None) == 401
+    assert error.value.status_code == 401
     assert error.value.detail == INVALID_CREDENTIALS_DETAIL
 
 
@@ -124,7 +125,7 @@ async def test_login_error_does_not_reveal_whether_the_email_exists(
     await _create_user(db_session)
 
     async def failure_message(**overrides: str) -> tuple[int, str]:
-        with pytest.raises(Exception) as error:
+        with pytest.raises(HTTPException) as error:
             await authenticate_user(db_session, _login(**overrides))
         return error.value.status_code, error.value.detail
 
@@ -139,7 +140,7 @@ async def test_login_does_not_persist_a_token_when_credentials_fail(
 ) -> None:
     await _create_user(db_session)
 
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException):
         await authenticate_user(db_session, _login(password="OtraClave#2026"))
 
     result = await db_session.execute(select(RefreshToken))
@@ -149,7 +150,7 @@ async def test_login_does_not_persist_a_token_when_credentials_fail(
 async def test_login_rejects_a_disabled_account(db_session: AsyncSession) -> None:
     await _create_user(db_session, is_active=False)
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(HTTPException) as error:
         await authenticate_user(db_session, _login())
 
     assert error.value.status_code == 403
@@ -225,7 +226,7 @@ async def test_refresh_rejects_a_consumed_token(db_session: AsyncSession) -> Non
     login = await authenticate_user(db_session, _login())
     await refresh_session(db_session, login.refresh_token)
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(HTTPException) as error:
         await refresh_session(db_session, login.refresh_token)
 
     assert error.value.status_code == 401
@@ -239,10 +240,10 @@ async def test_reusing_a_rotated_token_revokes_the_whole_family(
     login = await authenticate_user(db_session, _login())
     attacker_copy = await refresh_session(db_session, login.refresh_token)
 
-    with pytest.raises(Exception):
+    with pytest.raises(HTTPException):
         await refresh_session(db_session, login.refresh_token)
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(HTTPException) as error:
         await refresh_session(db_session, attacker_copy.refresh_token)
 
     assert error.value.status_code == 401
@@ -251,7 +252,7 @@ async def test_reusing_a_rotated_token_revokes_the_whole_family(
 async def test_refresh_rejects_an_unknown_token(db_session: AsyncSession) -> None:
     await _create_user(db_session)
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(HTTPException) as error:
         await refresh_session(db_session, generate_refresh_token())
 
     assert error.value.status_code == 401
@@ -268,7 +269,7 @@ async def test_refresh_rejects_an_expired_token(db_session: AsyncSession) -> Non
     )
     await db_session.commit()
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(HTTPException) as error:
         await refresh_session(db_session, login.refresh_token)
 
     assert error.value.status_code == 401
@@ -285,7 +286,7 @@ async def test_refresh_rejects_a_token_of_a_disabled_account(
     )
     await db_session.commit()
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(HTTPException) as error:
         await refresh_session(db_session, login.refresh_token)
 
     assert error.value.status_code == 401
@@ -297,7 +298,7 @@ async def test_logout_revokes_the_token(db_session: AsyncSession) -> None:
 
     await logout_session(db_session, login.refresh_token)
 
-    with pytest.raises(Exception) as error:
+    with pytest.raises(HTTPException) as error:
         await refresh_session(db_session, login.refresh_token)
 
     assert error.value.status_code == 401

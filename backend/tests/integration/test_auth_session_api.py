@@ -503,7 +503,9 @@ async def test_login_after_logout_issues_a_working_session(client: AsyncClient) 
     assert (await client.post("/api/v1/auth/refresh")).status_code == 200
 
 
-async def test_stored_refresh_tokens_are_hashed(client: AsyncClient, db_session: AsyncSession) -> None:
+async def test_stored_refresh_tokens_are_hashed(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
     """A database dump must not yield usable session tokens."""
     await _register(client)
     await client.post("/api/v1/auth/login", json=CREDENTIALS)

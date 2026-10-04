@@ -1,5 +1,8 @@
 from app.core.database import init_models
-from app.models import refresh_token, user  # noqa: F401  Registers the ORM mappings on Base.metadata
+from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metadata
+    refresh_token,
+    user,
+)
 
 
 async def create_tables() -> None:

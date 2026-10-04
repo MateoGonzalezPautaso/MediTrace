@@ -23,7 +23,10 @@ class UserRegisterRequest(BaseModel):
 
     email: EmailStr = Field(
         title="Correo electrónico",
-        description="Identificador único de la cuenta. Debe ser válido y no estar registrado previamente.",
+        description=(
+            "Identificador único de la cuenta. Debe ser válido y no estar "
+            "registrado previamente."
+        ),
         max_length=255,
     )
     full_name: str = Field(
