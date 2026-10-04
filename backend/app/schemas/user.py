@@ -50,6 +50,31 @@ class UserRegisterRequest(BaseModel):
         return value.strip()
 
 
+class UserLoginRequest(BaseModel):
+    """Credentials required to start a session."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "email": "ana.perez@example.com",
+                "password": "Synthetic#2026",
+            }
+        }
+    )
+
+    email: EmailStr = Field(
+        title="Correo electrónico",
+        description="Correo con el que se registró la cuenta.",
+        max_length=255,
+    )
+    password: str = Field(
+        title="Contraseña",
+        description="Se compara con el hash almacenado. Nunca se registra en logs.",
+        min_length=1,
+        max_length=MAX_PASSWORD_LENGTH,
+    )
+
+
 class UserRead(BaseModel):
     """Public representation of a user. Never exposes the password hash."""
 
@@ -63,14 +88,14 @@ class UserRead(BaseModel):
 
 
 class TokenResponse(BaseModel):
-    """Session token returned after a successful registration."""
+    """Short lived access token. The refresh token travels in an httpOnly cookie."""
 
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
                 "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
                 "token_type": "bearer",
-                "expires_in": 86400,
+                "expires_in": 900,
             }
         }
     )
@@ -81,7 +106,13 @@ class TokenResponse(BaseModel):
 
 
 class AuthResponse(BaseModel):
-    """Registered user payload returned on a successful registration."""
+    """Authenticated user plus its access token."""
 
     user: UserRead
     token: TokenResponse
+
+
+class LogoutResponse(BaseModel):
+    """Confirmation that the session tokens were revoked."""
+
+    message: str = "Sesión cerrada correctamente."

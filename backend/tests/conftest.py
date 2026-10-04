@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 from app.core.database import get_db
 from app.db.base import Base
 from app.main import app
-from app.models import user  # noqa: F401  Registers the ORM mapping on Base.metadata
+from app.models import refresh_token, user  # noqa: F401  Registers the ORM mappings on Base.metadata
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
