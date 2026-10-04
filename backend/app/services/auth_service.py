@@ -24,6 +24,7 @@ from app.schemas.user import (
     UserLoginRequest,
     UserRegisterRequest,
 )
+from app.services.consent_service import build_grant, validate_registration_consent
 
 settings = get_settings()
 
@@ -127,9 +128,16 @@ async def _revoke_family(
 async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> AuthResponse:
     """Create a new account and return its access token.
 
+    The consent is validated before anything is written and appended to the ledger
+    in the same transaction as the account, so a registration can never end up
+    without a consent row on record.
+
     Raises:
-        HTTPException: 409 if the email is already registered.
+        HTTPException: 422 when consent was not granted, 409 when the accepted
+            conditions are out of date or the email is already registered.
     """
+    policy_version = validate_registration_consent(payload.consent)
+
     normalized_email = payload.email.lower()
 
     if await get_user_by_email(db, normalized_email) is not None:
@@ -147,6 +155,10 @@ async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> AuthR
     db.add(user)
 
     try:
+        # The consent needs the generated user id, which only exists once the
+        # account row is inserted.
+        await db.flush()
+        db.add(build_grant(user.id, policy_version))
         await db.commit()
     except IntegrityError:
         await db.rollback()

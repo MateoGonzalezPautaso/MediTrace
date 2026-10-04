@@ -8,6 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.privacy import POLICY_VERSION
 from app.core.security import generate_refresh_token
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
@@ -17,6 +18,7 @@ REGISTRATION = {
     "email": "ana.perez@example.com",
     "full_name": "Ana Pérez",
     "password": "Synthetic#2026",
+    "consent": {"granted": True, "policy_version": POLICY_VERSION},
 }
 CREDENTIALS = {"email": "ana.perez@example.com", "password": "Synthetic#2026"}
 
@@ -280,6 +282,7 @@ async def test_me_ignores_an_attempt_to_pass_another_user_id(
             "email": "bruno.sosa@example.com",
             "full_name": "Bruno Sosa",
             "password": "Synthetic#2026",
+            "consent": {"granted": True, "policy_version": POLICY_VERSION},
         },
     )
 
@@ -322,6 +325,7 @@ async def test_each_account_only_sees_its_own_data(client: AsyncClient) -> None:
             "email": "bruno.sosa@example.com",
             "full_name": "Bruno Sosa",
             "password": "Synthetic#2026",
+            "consent": {"granted": True, "policy_version": POLICY_VERSION},
         },
     )
 

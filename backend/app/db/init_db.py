@@ -1,5 +1,6 @@
 from app.core.database import init_models
 from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metadata
+    consent_record,
     refresh_token,
     user,
 )

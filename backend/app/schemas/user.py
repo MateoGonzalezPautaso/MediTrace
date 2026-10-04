@@ -3,13 +3,20 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.core.privacy import POLICY_VERSION
+from app.schemas.consent import ConsentGrantRequest
+
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 72
 MAX_FULL_NAME_LENGTH = 120
 
 
 class UserRegisterRequest(BaseModel):
-    """Payload required to create a MediTrace account."""
+    """Payload required to create a MediTrace account.
+
+    ``consent`` is required: the account is not created without an explicit
+    acceptance of the privacy conditions.
+    """
 
     model_config = ConfigDict(
         json_schema_extra={
@@ -17,6 +24,7 @@ class UserRegisterRequest(BaseModel):
                 "email": "ana.perez@example.com",
                 "full_name": "Ana Pérez",
                 "password": "Synthetic#2026",
+                "consent": {"granted": True, "policy_version": POLICY_VERSION},
             }
         }
     )
@@ -43,6 +51,13 @@ class UserRegisterRequest(BaseModel):
         ),
         min_length=MIN_PASSWORD_LENGTH,
         max_length=MAX_PASSWORD_LENGTH,
+    )
+    consent: ConsentGrantRequest = Field(
+        title="Consentimiento informado",
+        description=(
+            "Acción explícita de consentimiento. Es obligatoria: sin ella el "
+            "registro no se completa."
+        ),
     )
 
     @field_validator("full_name")
