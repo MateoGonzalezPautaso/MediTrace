@@ -1,0 +1,121 @@
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 72
+MAX_FULL_NAME_LENGTH = 120
+
+
+class UserRegisterRequest(BaseModel):
+    """Payload required to create a MediTrace account."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "email": "ana.perez@example.com",
+                "full_name": "Ana Pérez",
+                "password": "Synthetic#2026",
+            }
+        }
+    )
+
+    email: EmailStr = Field(
+        title="Correo electrónico",
+        description=(
+            "Identificador único de la cuenta. Debe ser válido y no estar "
+            "registrado previamente."
+        ),
+        max_length=255,
+    )
+    full_name: str = Field(
+        title="Nombre completo",
+        description="Nombre y apellido de la persona usuaria.",
+        min_length=2,
+        max_length=MAX_FULL_NAME_LENGTH,
+    )
+    password: str = Field(
+        title="Contraseña",
+        description=(
+            f"Debe tener al menos {MIN_PASSWORD_LENGTH} caracteres. "
+            "Se almacena cifrada con bcrypt."
+        ),
+        min_length=MIN_PASSWORD_LENGTH,
+        max_length=MAX_PASSWORD_LENGTH,
+    )
+
+    @field_validator("full_name")
+    @classmethod
+    def full_name_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("El nombre completo no puede estar vacío.")
+        return value.strip()
+
+
+class UserLoginRequest(BaseModel):
+    """Credentials required to start a session."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "email": "ana.perez@example.com",
+                "password": "Synthetic#2026",
+            }
+        }
+    )
+
+    email: EmailStr = Field(
+        title="Correo electrónico",
+        description="Correo con el que se registró la cuenta.",
+        max_length=255,
+    )
+    password: str = Field(
+        title="Contraseña",
+        description="Se compara con el hash almacenado. Nunca se registra en logs.",
+        min_length=1,
+        max_length=MAX_PASSWORD_LENGTH,
+    )
+
+
+class UserRead(BaseModel):
+    """Public representation of a user. Never exposes the password hash."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: EmailStr
+    full_name: str
+    is_active: bool
+    created_at: datetime
+
+
+class TokenResponse(BaseModel):
+    """Short lived access token. The refresh token travels in an httpOnly cookie."""
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+                "token_type": "bearer",
+                "expires_in": 900,
+            }
+        }
+    )
+
+    access_token: str
+    token_type: str = "bearer"
+    expires_in: int
+
+
+class AuthResponse(BaseModel):
+    """Authenticated user plus its access token."""
+
+    user: UserRead
+    token: TokenResponse
+
+
+class LogoutResponse(BaseModel):
+    """Confirmation that the session tokens were revoked."""
+
+    message: str = "Sesión cerrada correctamente."

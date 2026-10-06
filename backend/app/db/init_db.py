@@ -1,0 +1,10 @@
+from app.core.database import init_models
+from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metadata
+    refresh_token,
+    user,
+)
+
+
+async def create_tables() -> None:
+    """Bootstrap the database schema on application startup."""
+    await init_models()

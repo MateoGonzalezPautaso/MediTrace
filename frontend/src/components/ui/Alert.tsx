@@ -1,0 +1,51 @@
+import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import { cn } from '../../utils/cn';
+
+export type AlertTone = 'error' | 'success' | 'info';
+
+const TONE_CLASSES: Record<AlertTone, string> = {
+  error: 'bg-red-50 text-red-900 ring-red-300',
+  success: 'bg-emerald-50 text-emerald-900 ring-emerald-300',
+  info: 'bg-blue-50 text-blue-900 ring-blue-300',
+};
+
+const TONE_ICON_CLASSES: Record<AlertTone, string> = {
+  error: 'text-red-700',
+  success: 'text-emerald-700',
+  info: 'text-blue-700',
+};
+
+const TONE_ICON: Record<AlertTone, typeof Info> = {
+  error: AlertCircle,
+  success: CheckCircle2,
+  info: Info,
+};
+
+export interface AlertProps {
+  tone: AlertTone;
+  title: string;
+  children?: ReactNode;
+  className?: string;
+}
+
+export function Alert({ tone, title, children, className }: AlertProps) {
+  const Icon = TONE_ICON[tone];
+
+  return (
+    <div
+      className={cn(
+        'flex items-start gap-3 rounded-lg p-4 ring-1',
+        TONE_CLASSES[tone],
+        className,
+      )}
+    >
+      <Icon className={cn('mt-0.5 size-5 shrink-0', TONE_ICON_CLASSES[tone])} aria-hidden="true" />
+      <div className="flex flex-col gap-1">
+        <p className="font-semibold">{title}</p>
+        {children ? <div className="text-sm">{children}</div> : null}
+      </div>
+    </div>
+  );
+}

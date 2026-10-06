@@ -1,0 +1,4 @@
+-r requirements.txt
+
+# Linter estatico del backend. La configuracion vive en ruff.toml.
+ruff>=0.16,<0.17
