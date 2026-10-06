@@ -1,0 +1,422 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Navigate } from 'react-router-dom';
+
+import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
+import { useAuth } from '../../context/AuthContext';
+import { extractErrorMessage } from '../../services/authService';
+import {
+  fetchConsentHistory,
+  fetchConsentState,
+  grantConsent,
+  revokeConsent,
+} from '../../services/consentService';
+import { usePrivacyNotice } from '../../hooks/usePrivacyNotice';
+import { cn } from '../../utils/cn';
+import { formatTimestamp } from '../../utils/date';
+import type {
+  ConsentRecord,
+  ConsentRevocation,
+  ConsentState,
+} from '../../types/consent';
+
+const MAX_REASON_LENGTH = 255;
+
+const EVENT_LABELS: Record<string, string> = {
+  granted: 'Consentimiento otorgado',
+  revoked: 'Consentimiento revocado',
+};
+
+function eventLabel(event: string): string {
+  return EVENT_LABELS[event] ?? event;
+}
+
+export function PrivacyPage() {
+  const { status } = useAuth();
+  const { notice, isLoading: isNoticeLoading } = usePrivacyNotice();
+
+  const [state, setState] = useState<ConsentState | null>(null);
+  const [records, setRecords] = useState<ConsentRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const [isRevoking, setIsRevoking] = useState(false);
+  const [reason, setReason] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [revocation, setRevocation] = useState<ConsentRevocation | null>(null);
+
+  useEffect(() => {
+    if (status !== 'authenticated') {
+      return;
+    }
+
+    let cancelled = false;
+
+    Promise.all([fetchConsentState(), fetchConsentHistory()])
+      .then(([consentState, history]) => {
+        if (cancelled) {
+          return;
+        }
+        setState(consentState);
+        setRecords(history.records);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        setLoadError(extractErrorMessage(error));
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [status, attempt]);
+
+  // El reintento se dispara desde la UI, así que la resincronización de estado se
+  // hace acá y no en el effect (que solo debe leer el resultado del fetch).
+  const reload = useCallback(() => {
+    setIsLoading(true);
+    setLoadError(null);
+    setAttempt((current) => current + 1);
+  }, []);
+
+  const handleAccept = useCallback(async () => {
+    if (notice === null) {
+      return;
+    }
+    setActionError(null);
+    setRevocation(null);
+    setIsSubmitting(true);
+    try {
+      const nextState = await grantConsent({
+        granted: true,
+        policy_version: notice.policy_version,
+      });
+      setState(nextState);
+      setIsRevoking(false);
+      setReason('');
+      reload();
+    } catch (error) {
+      setActionError(extractErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [notice, reload]);
+
+  const handleRevoke = useCallback(async () => {
+    setActionError(null);
+    setIsSubmitting(true);
+    try {
+      const result = await revokeConsent(
+        reason.trim() === '' ? {} : { reason: reason.trim() },
+      );
+      setRevocation(result);
+      setIsRevoking(false);
+      setReason('');
+      reload();
+    } catch (error) {
+      setActionError(extractErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }, [reason, reload]);
+
+  if (status === 'restoring') {
+    return (
+      <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-10">
+        <p aria-live="polite" className="text-slate-700">
+          Verificando tu sesión…
+        </p>
+      </main>
+    );
+  }
+
+  if (status !== 'authenticated') {
+    return <Navigate to="/login" replace />;
+  }
+
+  return (
+    <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-10">
+      <h1 className="text-2xl font-bold text-slate-900">Privacidad y consentimiento</h1>
+      <p className="mt-2 text-slate-700">
+        Mirá qué datos tratamos, cuándo aceptaste estas condiciones y cambia tu
+        decisión cuando quieras.
+      </p>
+
+      <div aria-live="polite" className="mt-6 flex flex-col gap-6">
+        {isLoading ? <p className="text-slate-700">Cargando tu consentimiento…</p> : null}
+
+        {loadError !== null ? (
+          <Alert tone="error" title="No pudimos leer tu consentimiento">
+            <p>{loadError}</p>
+            <Button type="button" variant="secondary" className="mt-3" onClick={reload}>
+              Volver a intentar
+            </Button>
+          </Alert>
+        ) : null}
+      </div>
+
+      {!isLoading && loadError === null && state !== null ? (
+        <div className="mt-6 flex flex-col gap-6">
+          <section aria-labelledby="estado-titulo">
+            <h2 id="estado-titulo" className="text-lg font-bold text-slate-900">
+              Tu consentimiento
+            </h2>
+
+            <div className="mt-3 flex flex-col gap-3">
+              {state.granted ? (
+                <>
+                  <Alert tone="success" title="Tu consentimiento está vigente">
+                    <p>
+                      Aceptaste la versión{' '}
+                      <span className="font-semibold">{state.policy_version}</span> el{' '}
+                      {state.granted_at !== null ? formatTimestamp(state.granted_at) : '—'}.
+                    </p>
+                  </Alert>
+
+                  {!state.is_current_version ? (
+                    <Alert tone="info" title="Las condiciones cambiaron">
+                      <p>
+                        Publicamos una versión más nueva de las condiciones, así que
+                        hace falta volver a aceptarlas.
+                      </p>
+                    </Alert>
+                  ) : null}
+                </>
+              ) : (
+                <Alert tone="info" title="No tenés un consentimiento vigente">
+                  <p>
+                    {state.revoked_at !== null ? (
+                      <>
+                        Lo revocaste el{' '}
+                        {formatTimestamp(state.revoked_at)}.
+                        {state.revoked_reason !== null
+                          ? ` Motivo: ${state.revoked_reason}.`
+                          : ''}
+                      </>
+                    ) : (
+                      'Todavía no aceptaste las condiciones de privacidad.'
+                    )}
+                    {' '}
+                    MediTrace no puede usar tus datos para las finalidades descritas en
+                    las condiciones.
+                  </p>
+                </Alert>
+              )}
+
+              {!state.granted || !state.is_current_version ? (
+                <div>
+                  <Button
+                    type="button"
+                    disabled={isSubmitting || isNoticeLoading || notice === null}
+                    onClick={() => void handleAccept()}
+                  >
+                    {isSubmitting
+                      ? 'Guardando…'
+                      : `Aceptar las condiciones (versión ${notice?.policy_version ?? '…'})`}
+                  </Button>
+                </div>
+              ) : null}
+
+              {state.granted && !isRevoking ? (
+                <div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      setActionError(null);
+                      setRevocation(null);
+                      setIsRevoking(true);
+                    }}
+                  >
+                    Revocar el consentimiento
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          </section>
+
+          {actionError !== null ? (
+            <Alert tone="error" title="No pudimos completar la operación">
+              <p>{actionError}</p>
+            </Alert>
+          ) : null}
+
+          {isRevoking ? (
+            <section aria-labelledby="revocar-titulo" className="rounded-xl bg-white p-6 ring-1 ring-slate-300">
+              <h2 id="revocar-titulo" className="text-lg font-bold text-slate-900">
+                Revocar el consentimiento
+              </h2>
+              <p className="mt-2 text-sm text-slate-700">
+                Al revocar dejás de autorizar el uso de tus datos para las finalidades
+                de estas condiciones. En el paso siguiente vas a ver qué implica y qué
+                opciones te quedan.
+              </p>
+
+              <div className="mt-4 flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                  <label
+                    htmlFor="motivo-revocacion"
+                    className="text-base font-semibold text-slate-900"
+                  >
+                    Motivo (opcional)
+                  </label>
+                  <textarea
+                    id="motivo-revocacion"
+                    rows={3}
+                    maxLength={MAX_REASON_LENGTH}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    disabled={isSubmitting}
+                    className="w-full rounded-lg border-2 border-slate-400 bg-white px-3 py-2 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 disabled:bg-slate-100"
+                  />
+                  <p className="text-sm text-slate-700">
+                    Se guarda junto con la fecha de la revocación.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-3">
+                  <Button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={() => void handleRevoke()}
+                  >
+                    {isSubmitting ? 'Revocando…' : 'Confirmar revocación'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      setIsRevoking(false);
+                      setReason('');
+                      setActionError(null);
+                    }}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          {revocation !== null ? (
+            <section
+              aria-labelledby="consecuencias-titulo"
+              className="rounded-xl bg-white p-6 ring-1 ring-slate-300"
+            >
+              <h2 id="consecuencias-titulo" className="text-lg font-bold text-slate-900">
+                Qué pasa ahora
+              </h2>
+
+              <Alert tone="success" title={revocation.message} className="mt-3">
+                <p>
+                  Revocado el {formatTimestamp(revocation.revoked_at)}, con la versión{' '}
+                  <span className="font-semibold">{revocation.policy_version}</span>.
+                </p>
+              </Alert>
+
+              <h3 className="mt-5 font-semibold text-slate-900">
+                Consecuencias de esta revocación
+              </h3>
+              <ul className="mt-2 flex list-disc flex-col gap-2 pl-5 text-slate-700">
+                {revocation.consequences.map((consequence) => (
+                  <li key={consequence}>{consequence}</li>
+                ))}
+              </ul>
+
+              <h3 className="mt-5 font-semibold text-slate-900">Qué podés hacer ahora</h3>
+              <ul className="mt-2 flex flex-col gap-3">
+                {revocation.available_options.map((option) => (
+                  <li
+                    key={option.code}
+                    className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200"
+                  >
+                    <p className="font-semibold text-slate-900">{option.label}</p>
+                    <p className="text-sm text-slate-700">{option.description}</p>
+                    <p
+                      className={cn(
+                        'mt-1 text-sm font-semibold',
+                        option.available ? 'text-emerald-800' : 'text-slate-600',
+                      )}
+                    >
+                      {option.available ? 'Disponible' : 'Todavía no disponible'}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          <section aria-labelledby="historial-titulo">
+            <h2 id="historial-titulo" className="text-lg font-bold text-slate-900">
+              Historial de decisiones
+            </h2>
+            <p className="mt-1 text-sm text-slate-700">
+              Cada aceptación y cada revocación queda registrada con su fecha y su
+              versión. Nada se sobreescribe.
+            </p>
+
+            {records.length === 0 ? (
+              <p className="mt-3 text-slate-700">Todavía no hay decisiones registradas.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full border-collapse text-left text-sm">
+                  <caption className="sr-only">
+                    Historial de decisiones de consentimiento, de la más reciente a la más
+                    antigua.
+                  </caption>
+                  <thead>
+                    <tr className="border-b border-slate-300">
+                      <th scope="col" className="py-2 pr-4 font-semibold text-slate-900">
+                        Fecha
+                      </th>
+                      <th scope="col" className="py-2 pr-4 font-semibold text-slate-900">
+                        Acción
+                      </th>
+                      <th scope="col" className="py-2 pr-4 font-semibold text-slate-900">
+                        Versión
+                      </th>
+                      <th scope="col" className="py-2 font-semibold text-slate-900">
+                        Motivo
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {records.map((record) => (
+                      <tr key={record.id} className="border-b border-slate-200">
+                        <td className="py-2 pr-4 text-slate-700">
+                          {formatTimestamp(record.created_at)}
+                        </td>
+                        <td className="py-2 pr-4 text-slate-900">
+                          {eventLabel(record.event)}
+                        </td>
+                        <td className="py-2 pr-4 text-slate-700">
+                          {record.policy_version}
+                        </td>
+                        <td className="py-2 text-slate-700">
+                          {record.reason ?? <span aria-hidden="true">—</span>}
+                          {record.reason === null ? (
+                            <span className="sr-only">Sin motivo</span>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      ) : null}
+    </main>
+  );
+}

@@ -1,18 +1,34 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as AuthServiceModule from '../src/services/authService';
+import type * as ConsentServiceModule from '../src/services/consentService';
 import { App } from '../src/App';
 
 const refreshSessionMock = vi.hoisted(() => vi.fn());
 const loginUserMock = vi.hoisted(() => vi.fn());
+const fetchPrivacyNoticeMock = vi.hoisted(() => vi.fn());
+const fetchConsentStateMock = vi.hoisted(() => vi.fn());
+const fetchConsentHistoryMock = vi.hoisted(() => vi.fn());
+const revokeConsentMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/services/authService', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthServiceModule>();
   return { ...actual, refreshSession: refreshSessionMock, loginUser: loginUserMock };
+});
+
+vi.mock('../src/services/consentService', async (importOriginal) => {
+  const actual = await importOriginal<typeof ConsentServiceModule>();
+  return {
+    ...actual,
+    fetchPrivacyNotice: fetchPrivacyNoticeMock,
+    fetchConsentState: fetchConsentStateMock,
+    fetchConsentHistory: fetchConsentHistoryMock,
+    revokeConsent: revokeConsentMock,
+  };
 });
 
 const AUTHENTICATED_SESSION = {
@@ -24,6 +40,73 @@ const AUTHENTICATED_SESSION = {
     created_at: '2026-01-01T00:00:00Z',
   },
   token: { access_token: 'token', token_type: 'bearer', expires_in: 900 },
+};
+
+const PRIVACY_NOTICE = {
+  policy_version: '1.0',
+  effective_from: '2026-10-01',
+  summary: 'MediTrace trata datos personales y datos de salud para tu tratamiento.',
+  data_categories: [
+    {
+      category: 'Datos de salud',
+      purpose: 'Los medicamentos y horarios que registrás.',
+      required: true,
+    },
+    {
+      category: 'Cuidadores autorizados',
+      purpose: 'Las cuentas que vos vinculás.',
+      required: false,
+    },
+  ],
+};
+
+const CONSENT_STATE = {
+  granted: true,
+  policy_version: '1.0',
+  granted_at: '2026-10-06T10:00:00.000000Z',
+  revoked_at: null,
+  revoked_reason: null,
+  is_current_version: true,
+  user_id: '3f1b0c2e-0000-4000-8000-000000000001',
+};
+
+const CONSENT_HISTORY = {
+  user_id: '3f1b0c2e-0000-4000-8000-000000000001',
+  current_version: '1.0',
+  records: [
+    {
+      id: 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11',
+      event: 'granted',
+      policy_version: '1.0',
+      reason: null,
+      revoked_record_id: null,
+      created_at: '2026-10-06T10:00:00.000000Z',
+    },
+  ],
+};
+
+const REVOCATION = {
+  message: 'Revocamos el consentimiento que habías otorgado.',
+  revoked_at: '2026-10-06T11:00:00.000000Z',
+  policy_version: '1.0',
+  consequences: [
+    'MediTrace deja de usar tus datos para las finalidades descritas.',
+    'Tu cuenta sigue activa.',
+  ],
+  available_options: [
+    {
+      code: 'contact_privacy_team',
+      label: 'Escribir al equipo de privacidad',
+      description: 'Escribí a privacidad@meditrace.example.',
+      available: true,
+    },
+    {
+      code: 'delete_account',
+      label: 'Solicitar la eliminación de la cuenta',
+      description: 'Se atiende a pedido.',
+      available: false,
+    },
+  ],
 };
 
 function renderApp(path = '/registro') {
@@ -45,21 +128,39 @@ async function audit(element: HTMLElement) {
   expect(summary, 'violaciones de accesibilidad detectadas').toEqual([]);
 }
 
+async function renderAuthenticatedPrivacyPage() {
+  refreshSessionMock.mockReset().mockResolvedValue(AUTHENTICATED_SESSION);
+  fetchConsentStateMock.mockReset().mockResolvedValue(CONSENT_STATE);
+  fetchConsentHistoryMock.mockReset().mockResolvedValue(CONSENT_HISTORY);
+  const { container } = renderApp('/privacidad');
+
+  await screen.findByRole('heading', { level: 1, name: /privacidad y consentimiento/i });
+  await screen.findByText(/tu consentimiento está vigente/i);
+
+  return container;
+}
+
 beforeEach(() => {
   refreshSessionMock.mockReset().mockRejectedValue(new Error('sin cookie'));
   loginUserMock.mockReset();
+  fetchPrivacyNoticeMock.mockReset().mockResolvedValue(PRIVACY_NOTICE);
+  fetchConsentStateMock.mockReset();
+  fetchConsentHistoryMock.mockReset();
+  revokeConsentMock.mockReset();
 });
 
 describe('accesibilidad WCAG 2.2 AA', () => {
   it('la pantalla de registro no tiene violaciones', async () => {
     const { container } = renderApp();
 
+    await screen.findByText(/qué datos tratamos y para qué/i);
     await audit(container);
   });
 
   it('la pantalla con errores visibles no tiene violaciones', async () => {
     const user = userEvent.setup();
     const { container } = renderApp();
+    await waitForSubmitEnabled();
 
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
     expect(await screen.findByText(/revisá los campos marcados/i)).toBeInTheDocument();
@@ -125,4 +226,55 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     await screen.findByRole('heading', { level: 1, name: /iniciar sesión/i });
     await audit(document.body);
   });
+
+  it('la pantalla de privacidad autenticada no tiene violaciones', async () => {
+    const container = await renderAuthenticatedPrivacyPage();
+
+    await audit(container);
+  });
+
+  it('el formulario de confirmación de revocación no tiene violaciones', async () => {
+    const user = userEvent.setup();
+    const container = await renderAuthenticatedPrivacyPage();
+
+    await user.click(screen.getByRole('button', { name: /revocar el consentimiento/i }));
+    await screen.findByRole('heading', { name: /revocar el consentimiento/i });
+
+    await audit(container);
+  });
+
+  it('la pantalla con las consecuencias de la revocación no tiene violaciones', async () => {
+    const user = userEvent.setup();
+    revokeConsentMock.mockReset().mockResolvedValue(REVOCATION);
+    const container = await renderAuthenticatedPrivacyPage();
+
+    await user.click(screen.getByRole('button', { name: /revocar el consentimiento/i }));
+    await user.click(await screen.findByRole('button', { name: /confirmar revocación/i }));
+    await screen.findByRole('heading', { name: /qué pasa ahora/i });
+
+    await audit(container);
+  });
+
+  it('la pantalla de privacidad sin consentimiento vigente no tiene violaciones', async () => {
+    refreshSessionMock.mockReset().mockResolvedValue(AUTHENTICATED_SESSION);
+    fetchConsentStateMock.mockReset().mockResolvedValue({
+      ...CONSENT_STATE,
+      granted: false,
+      revoked_at: '2026-10-06T11:00:00.000000Z',
+    });
+    fetchConsentHistoryMock.mockReset().mockResolvedValue(CONSENT_HISTORY);
+    const { container } = renderApp('/privacidad');
+
+    await screen.findByRole('heading', { level: 1, name: /privacidad y consentimiento/i });
+    await screen.findByText(/no tenés un consentimiento vigente/i);
+
+    await audit(container);
+  });
 });
+
+async function waitForSubmitEnabled() {
+  const button = await screen.findByRole('button', { name: /crear cuenta/i });
+  await waitFor(() => {
+    expect(button).toBeEnabled();
+  });
+}

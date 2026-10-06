@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  CONSENT_REQUIRED_MESSAGE,
   MIN_FULL_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
   VALIDATION_SUMMARY_MESSAGE,
@@ -12,6 +13,7 @@ const VALID_VALUES: RegisterFormValues = {
   email: 'ana.perez@example.com',
   fullName: 'Ana Pérez',
   password: 'Synthetic#2026',
+  consent: true,
 };
 
 function buildValues(overrides: Partial<RegisterFormValues> = {}): RegisterFormValues {
@@ -24,11 +26,17 @@ describe('validateRegisterForm', () => {
   });
 
   it('rejects every mandatory field when the form is empty', () => {
-    const errors = validateRegisterForm({ email: '', fullName: '', password: '' });
+    const errors = validateRegisterForm({
+      email: '',
+      fullName: '',
+      password: '',
+      consent: false,
+    });
 
     expect(errors.email).toBeDefined();
     expect(errors.fullName).toBeDefined();
     expect(errors.password).toBeDefined();
+    expect(errors.consent).toBe(CONSENT_REQUIRED_MESSAGE);
   });
 
   it.each([
@@ -59,7 +67,24 @@ describe('validateRegisterForm', () => {
   });
 
   it(`rejects a password shorter than ${MIN_PASSWORD_LENGTH} characters`, () => {
-    expect(validateRegisterForm(buildValues({ password: '1234567' })).password).toBeDefined();
+    expect(validateRegisterForm(buildValues({ password: '1234567' })).password)
+      .toBeDefined();
+  });
+
+  it('rejects an otherwise valid form when the consent box is not ticked', () => {
+    const errors = validateRegisterForm(buildValues({ consent: false }));
+
+    expect(errors).toEqual({ consent: CONSENT_REQUIRED_MESSAGE });
+  });
+
+  it('accepts the form only with an explicit acceptance', () => {
+    expect(validateRegisterForm(buildValues({ consent: true }))).toEqual({});
+  });
+
+  it('exposes the consent message used as the accessible error', () => {
+    expect(CONSENT_REQUIRED_MESSAGE).toBe(
+      'Aceptá las condiciones de privacidad para crear la cuenta.',
+    );
   });
 
   it('exposes a summary message for assistive technology', () => {

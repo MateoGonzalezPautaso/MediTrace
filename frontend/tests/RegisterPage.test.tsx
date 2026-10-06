@@ -5,11 +5,30 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as AuthServiceModule from '../src/services/authService';
+import type * as ConsentServiceModule from '../src/services/consentService';
 import { RegisterPage } from '../src/features/auth/RegisterPage';
 
 const VALID_EMAIL = 'ana.perez@example.com';
 const VALID_FULL_NAME = 'Ana Pérez';
 const VALID_PASSWORD = 'Synthetic#2026';
+
+const PRIVACY_NOTICE = {
+  policy_version: '1.0',
+  effective_from: '2026-10-01',
+  summary: 'MediTrace trata datos personales y datos de salud para tu tratamiento.',
+  data_categories: [
+    {
+      category: 'Datos de salud',
+      purpose: 'Los medicamentos y horarios que registrás.',
+      required: true,
+    },
+    {
+      category: 'Cuidadores autorizados',
+      purpose: 'Las cuentas que vos vinculás.',
+      required: false,
+    },
+  ],
+};
 
 const CREATED_SESSION = {
   user: {
@@ -23,10 +42,16 @@ const CREATED_SESSION = {
 };
 
 const registerUserMock = vi.hoisted(() => vi.fn());
+const fetchPrivacyNoticeMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/services/authService', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthServiceModule>();
   return { ...actual, registerUser: registerUserMock };
+});
+
+vi.mock('../src/services/consentService', async (importOriginal) => {
+  const actual = await importOriginal<typeof ConsentServiceModule>();
+  return { ...actual, fetchPrivacyNotice: fetchPrivacyNoticeMock };
 });
 
 function buildAxiosError(status: number, data: unknown): Error {
@@ -39,42 +64,57 @@ function buildAxiosError(status: number, data: unknown): Error {
   );
 }
 
-function renderRegisterPage() {
-  return render(
+async function renderRegisterPage() {
+  render(
     <MemoryRouter initialEntries={['/registro']}>
       <Routes>
         <Route path="/registro" element={<RegisterPage />} />
       </Routes>
     </MemoryRouter>,
   );
+  // Sin aviso cargado no hay versión que aceptar y el botón queda deshabilitado:
+  // los tests arrancan cuando el formulario está listo para enviar.
+  await waitFor(() => {
+    expect(screen.getByRole('button', { name: /crear cuenta/i })).toBeEnabled();
+  });
 }
 
-async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
+async function fillTextFields(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/^correo electrónico/i), VALID_EMAIL);
   await user.type(screen.getByLabelText(/^nombre completo/i), VALID_FULL_NAME);
   await user.type(screen.getByLabelText(/^contraseña/i), VALID_PASSWORD);
 }
 
+async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
+  await fillTextFields(user);
+  await user.click(screen.getByRole('checkbox', { name: /acepto las condiciones/i }));
+}
+
+const consentCheckbox = () => screen.getByRole('checkbox', { name: /acepto las condiciones/i });
+
 beforeEach(() => {
   registerUserMock.mockReset();
+  fetchPrivacyNoticeMock.mockReset().mockResolvedValue(PRIVACY_NOTICE);
 });
 
 describe('RegisterPage', () => {
-  it('exposes every field with an accessible label', () => {
-    renderRegisterPage();
+  it('exposes every field with an accessible label, including the consent box', async () => {
+    await renderRegisterPage();
 
     expect(screen.getByLabelText(/^correo electrónico/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^nombre completo/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^contraseña/i)).toBeInTheDocument();
+    expect(consentCheckbox()).toBeInTheDocument();
   });
 
-  it('marks every field as required for assistive technology', () => {
-    renderRegisterPage();
+  it('marks every field as required for assistive technology', async () => {
+    await renderRegisterPage();
 
     const fields = [
       screen.getByLabelText(/^correo electrónico/i),
       screen.getByLabelText(/^nombre completo/i),
       screen.getByLabelText(/^contraseña/i),
+      consentCheckbox(),
     ];
 
     for (const field of fields) {
@@ -83,9 +123,28 @@ describe('RegisterPage', () => {
     }
   });
 
+  it('starts with the consent box unchecked', async () => {
+    await renderRegisterPage();
+
+    expect(consentCheckbox()).not.toBeChecked();
+  });
+
+  it('shows what data is processed before creating the account', async () => {
+    await renderRegisterPage();
+
+    expect(
+      screen.getByRole('heading', { name: /qué datos tratamos y para qué/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Datos de salud')).toBeInTheDocument();
+    expect(screen.getByText('Los medicamentos y horarios que registrás.')).toBeInTheDocument();
+    expect(screen.getByText('Obligatorio')).toBeInTheDocument();
+    expect(screen.getByText('Opcional')).toBeInTheDocument();
+    expect(screen.getByText(/publicadas el 1 de octubre de 2026/i)).toBeInTheDocument();
+  });
+
   it('blocks the request and shows an accessible error when the form is empty', async () => {
     const user = userEvent.setup();
-    renderRegisterPage();
+    await renderRegisterPage();
 
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
 
@@ -95,11 +154,12 @@ describe('RegisterPage', () => {
       'aria-invalid',
       'true',
     );
+    expect(consentCheckbox()).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('moves the focus to the first invalid field', async () => {
     const user = userEvent.setup();
-    renderRegisterPage();
+    await renderRegisterPage();
 
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
 
@@ -110,7 +170,7 @@ describe('RegisterPage', () => {
 
   it('does not submit an email with an invalid format', async () => {
     const user = userEvent.setup();
-    renderRegisterPage();
+    await renderRegisterPage();
 
     await user.type(screen.getByLabelText(/^correo electrónico/i), 'no-es-mail');
     await user.type(screen.getByLabelText(/^nombre completo/i), VALID_FULL_NAME);
@@ -125,7 +185,7 @@ describe('RegisterPage', () => {
 
   it('does not submit a password shorter than the minimum', async () => {
     const user = userEvent.setup();
-    renderRegisterPage();
+    await renderRegisterPage();
 
     await user.type(screen.getByLabelText(/^correo electrónico/i), VALID_EMAIL);
     await user.type(screen.getByLabelText(/^nombre completo/i), VALID_FULL_NAME);
@@ -138,9 +198,45 @@ describe('RegisterPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('does not submit when the consent box is unchecked even with everything valid', async () => {
+    const user = userEvent.setup();
+    await renderRegisterPage();
+
+    await fillTextFields(user);
+    expect(consentCheckbox()).not.toBeChecked();
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+
+    expect(registerUserMock).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText(/aceptá las condiciones de privacidad para crear la cuenta/i),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(consentCheckbox()).toHaveFocus();
+    });
+  });
+
+  it('clears the consent error as soon as the box is ticked', async () => {
+    const user = userEvent.setup();
+    await renderRegisterPage();
+
+    await fillTextFields(user);
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+    expect(
+      await screen.findByText(/aceptá las condiciones de privacidad para crear la cuenta/i),
+    ).toBeInTheDocument();
+
+    await user.click(consentCheckbox());
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/aceptá las condiciones de privacidad para crear la cuenta/i),
+      ).not.toBeInTheDocument();
+    });
+    expect(consentCheckbox()).toBeChecked();
+  });
+
   it('clears the field error as soon as the user types again', async () => {
     const user = userEvent.setup();
-    renderRegisterPage();
+    await renderRegisterPage();
 
     const emailInput = screen.getByLabelText(/^correo electrónico/i);
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
@@ -153,14 +249,15 @@ describe('RegisterPage', () => {
     });
   });
 
-  it('sends the trimmed payload when the data is valid', async () => {
+  it('sends the trimmed payload with the accepted version when the data is valid', async () => {
     const user = userEvent.setup();
     registerUserMock.mockResolvedValue(CREATED_SESSION);
-    renderRegisterPage();
+    await renderRegisterPage();
 
     await user.type(screen.getByLabelText(/^correo electrónico/i), `  ${VALID_EMAIL}  `);
     await user.type(screen.getByLabelText(/^nombre completo/i), `  ${VALID_FULL_NAME}  `);
     await user.type(screen.getByLabelText(/^contraseña/i), VALID_PASSWORD);
+    await user.click(consentCheckbox());
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
 
     await waitFor(() => {
@@ -168,14 +265,15 @@ describe('RegisterPage', () => {
         email: VALID_EMAIL,
         full_name: VALID_FULL_NAME,
         password: VALID_PASSWORD,
+        consent: { granted: true, policy_version: '1.0' },
       });
     });
   });
 
-  it('confirms the registration and shows the created account', async () => {
+  it('confirms the registration and shows the created account and the accepted version', async () => {
     const user = userEvent.setup();
     registerUserMock.mockResolvedValue(CREATED_SESSION);
-    renderRegisterPage();
+    await renderRegisterPage();
 
     await fillValidForm(user);
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
@@ -184,6 +282,10 @@ describe('RegisterPage', () => {
       await screen.findByText(/tu cuenta fue creada correctamente/i),
     ).toBeInTheDocument();
     expect(await screen.findByText(VALID_EMAIL)).toBeInTheDocument();
+    expect(
+      screen.getByText(/registramos tu aceptación de las condiciones de privacidad versión/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText('1.0')).toBeInTheDocument();
   });
 
   it('surfaces the conflict message when the email is already registered', async () => {
@@ -193,7 +295,7 @@ describe('RegisterPage', () => {
         detail: 'Ya existe una cuenta registrada con ese correo electrónico.',
       }),
     );
-    renderRegisterPage();
+    await renderRegisterPage();
 
     await fillValidForm(user);
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
@@ -203,10 +305,30 @@ describe('RegisterPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps the form blocked and explains the issue when the notice cannot be loaded', async () => {
+    fetchPrivacyNoticeMock.mockReset().mockRejectedValue(new Error('sin red'));
+    render(
+      <MemoryRouter initialEntries={['/registro']}>
+        <Routes>
+          <Route path="/registro" element={<RegisterPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText(/hoy no se puede crear una cuenta/i),
+    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /crear cuenta/i })).toBeDisabled();
+    });
+
+    expect(registerUserMock).not.toHaveBeenCalled();
+  });
+
   it('can be completed using only the keyboard', async () => {
     const user = userEvent.setup();
     registerUserMock.mockResolvedValue(CREATED_SESSION);
-    renderRegisterPage();
+    await renderRegisterPage();
 
     const emailInput = screen.getByLabelText(/^correo electrónico/i);
     emailInput.focus();
@@ -223,8 +345,11 @@ describe('RegisterPage', () => {
     await user.tab();
     expect(screen.getByRole('button', { name: /mostrar contraseña/i })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('button', { name: /crear cuenta/i })).toHaveFocus();
+    expect(consentCheckbox()).toHaveFocus();
+    await user.keyboard(' ');
 
+    await user.tab();
+    expect(screen.getByRole('button', { name: /crear cuenta/i })).toHaveFocus();
     await user.keyboard('{Enter}');
 
     await waitFor(() => {
@@ -234,7 +359,7 @@ describe('RegisterPage', () => {
 
   it('toggles the password visibility with an accessible button', async () => {
     const user = userEvent.setup();
-    renderRegisterPage();
+    await renderRegisterPage();
 
     const passwordInput = screen.getByLabelText(/^contraseña/i);
     await user.type(passwordInput, VALID_PASSWORD);
