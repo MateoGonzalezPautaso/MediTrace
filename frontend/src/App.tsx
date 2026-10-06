@@ -6,6 +6,7 @@ import { AuthProvider } from './context/AuthProvider';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
 import { MedicationsPage } from './features/medications/MedicationPage';
+import { PrivacyPage } from './features/privacy/PrivacyPage';
 
 export function App() {
   return (
@@ -19,6 +20,9 @@ export function App() {
           <Route element={<ProtectedRoute />}>
             <Route path="/medicamentos" element={<MedicationsPage />} />
           </Route>
+
+          {/* La página decide sola a dónde mandar si no hay sesión abierta. */}
+          <Route path="/privacidad" element={<PrivacyPage />} />
 
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Route>

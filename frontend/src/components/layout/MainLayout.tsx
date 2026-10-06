@@ -1,13 +1,17 @@
 import { useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 
+import { useAuth } from '../../context/AuthContext';
+
 const ROUTE_TITLES: Record<string, string> = {
   '/registro': 'Crear tu cuenta',
   '/login': 'Iniciar sesión',
+  '/privacidad': 'Privacidad y consentimiento',
 };
 
 export function MainLayout() {
   const location = useLocation();
+  const { status } = useAuth();
   const routeTitle = ROUTE_TITLES[location.pathname] ?? 'MediTrace';
 
   useEffect(() => {
@@ -31,9 +35,26 @@ export function MainLayout() {
           >
             MediTrace
           </Link>
-          <p className="text-sm text-slate-700">
-            Gestión y seguimiento de tratamientos farmacológicos
-          </p>
+          <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
+            <p className="text-sm text-slate-700">
+              Gestión y seguimiento de tratamientos farmacológicos
+            </p>
+
+            {/*
+              El consentimiento es revocable, así que el acceso a la pantalla tiene
+              que estar a la vista y no escondido detrás de la sesión.
+            */}
+            {status === 'authenticated' ? (
+              <nav aria-label="Secciones">
+                <Link
+                  to="/privacidad"
+                  className="rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
+                >
+                  Privacidad y consentimiento
+                </Link>
+              </nav>
+            ) : null}
+          </div>
         </div>
       </header>
 

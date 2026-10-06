@@ -42,6 +42,7 @@ describe('registerUser', () => {
       email: 'ana.perez@example.com',
       full_name: 'Ana Pérez',
       password: 'Synthetic#2026',
+      consent: { granted: true, policy_version: '1.0' },
     };
     const spy = vi.spyOn(api, 'post').mockResolvedValue(VALIDATED_RESPONSE as never);
 
@@ -58,6 +59,7 @@ describe('registerUser', () => {
       email: 'ana.perez@example.com',
       full_name: 'Ana Pérez',
       password: 'Synthetic#2026',
+      consent: { granted: true, policy_version: '1.0' },
     });
 
     expect(response.user.email).toBe('ana.perez@example.com');

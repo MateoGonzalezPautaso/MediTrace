@@ -1,7 +1,10 @@
+import type { ConsentGrantPayload } from './consent';
+
 export interface RegisterPayload {
   email: string;
   full_name: string;
   password: string;
+  consent: ConsentGrantPayload;
 }
 
 export interface LoginPayload {

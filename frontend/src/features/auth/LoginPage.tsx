@@ -77,6 +77,11 @@ export function LoginPage() {
             <Button asChild>
               <Link to="/medicamentos">Ir a mis medicamentos</Link>
             </Button>
+
+            <Button asChild variant="secondary">
+              <Link to="/privacidad">Privacidad y consentimiento</Link>
+            </Button>
+
             <Button
               type="button"
               variant="secondary"

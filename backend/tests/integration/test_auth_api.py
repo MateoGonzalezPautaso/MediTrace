@@ -1,9 +1,12 @@
 from httpx import AsyncClient
 
+from app.core.privacy import POLICY_VERSION
+
 VALID_REGISTRATION = {
     "email": "ana.perez@example.com",
     "full_name": "Ana Pérez",
     "password": "Synthetic#2026",
+    "consent": {"granted": True, "policy_version": POLICY_VERSION},
 }
 
 
@@ -64,7 +67,7 @@ async def test_register_rejects_duplicated_email_case_insensitively(
 
 
 async def test_register_requires_every_mandatory_field(client: AsyncClient) -> None:
-    for missing_field in ("email", "full_name", "password"):
+    for missing_field in ("email", "full_name", "password", "consent"):
         payload = {
             key: value
             for key, value in VALID_REGISTRATION.items()

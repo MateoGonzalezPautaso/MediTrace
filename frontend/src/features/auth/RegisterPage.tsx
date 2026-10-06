@@ -3,11 +3,20 @@ import type { RefObject } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { ConsentCheckbox } from '../../components/ui/ConsentCheckbox';
 import { TextField } from '../../components/ui/TextField';
 import { MIN_PASSWORD_LENGTH, useRegisterForm } from '../../hooks/useRegisterForm';
 import type { RegisterFormField } from '../../hooks/useRegisterForm';
+import { usePrivacyNotice } from '../../hooks/usePrivacyNotice';
+import { PrivacyNotice } from '../privacy/PrivacyNotice';
 
 export function RegisterPage() {
+  const {
+    notice,
+    isLoading: isNoticeLoading,
+    loadError: noticeError,
+    reload: reloadNotice,
+  } = usePrivacyNotice();
   const {
     values,
     errors,
@@ -17,12 +26,14 @@ export function RegisterPage() {
     submitAttempt,
     firstInvalidField,
     handleChange,
+    handleConsentChange,
     handleSubmit,
-  } = useRegisterForm();
+  } = useRegisterForm(notice?.policy_version ?? null);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const fullNameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const consentRef = useRef<HTMLInputElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
 
   const fieldRefs = useMemo<Record<RegisterFormField, RefObject<HTMLInputElement | null>>>(
@@ -30,6 +41,7 @@ export function RegisterPage() {
       email: emailRef,
       fullName: fullNameRef,
       password: passwordRef,
+      consent: consentRef,
     }),
     [],
   );
@@ -61,11 +73,20 @@ export function RegisterPage() {
               <span className="font-semibold break-all">{registeredUser.email}</span>. Ya
               podés acceder a MediTrace para gestionar tus tratamientos.
             </p>
+            <p className="mt-2">
+              Registramos tu aceptación de las condiciones de privacidad versión{' '}
+              <span className="font-semibold">{notice?.policy_version}</span>. Guardamos
+              la fecha y hora de esa aceptación; la podés consultar y revocar en cualquier
+              momento desde{' '}
+              <span className="font-semibold">Privacidad y consentimiento</span>.
+            </p>
           </Alert>
         </div>
       </main>
     );
   }
+
+  const cannotSubmit = isNoticeLoading || noticeError !== null;
 
   return (
     <main id="contenido-principal" className="mx-auto w-full max-w-xl px-4 py-10">
@@ -76,6 +97,27 @@ export function RegisterPage() {
         <p className="mt-2 text-slate-700">
           Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.
         </p>
+
+        {isNoticeLoading ? (
+          <p aria-live="polite" className="mt-6 text-slate-700">
+            Cargando las condiciones de privacidad…
+          </p>
+        ) : null}
+
+        {noticeError !== null ? (
+          <div className="mt-6">
+            <Alert tone="error" title="No pudimos cargar las condiciones">
+              <p>{noticeError}</p>
+            </Alert>
+            <Button type="button" variant="secondary" className="mt-3" onClick={reloadNotice}>
+              Reintentar
+            </Button>
+          </div>
+        ) : null}
+
+        {notice !== null ? (
+          <PrivacyNotice notice={notice} className="mt-6 border-t border-slate-200 pt-6" />
+        ) : null}
 
         <form
           noValidate
@@ -120,11 +162,22 @@ export function RegisterPage() {
             inputRef={passwordRef}
           />
 
+          {notice !== null ? (
+            <ConsentCheckbox
+              checked={values.consent}
+              onChange={handleConsentChange}
+              policyVersion={notice.policy_version}
+              error={errors.consent}
+              disabled={isSubmitting}
+              inputRef={consentRef}
+            />
+          ) : null}
+
           <div aria-live="assertive">
             {formError !== null ? <Alert tone="error" title={formError} /> : null}
           </div>
 
-          <Button type="submit" disabled={isSubmitting}>
+          <Button type="submit" disabled={isSubmitting || cannotSubmit}>
             {isSubmitting ? 'Creando cuenta…' : 'Crear cuenta'}
           </Button>
         </form>
