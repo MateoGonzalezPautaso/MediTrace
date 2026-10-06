@@ -4,7 +4,9 @@ from typing import Annotated, Self
 from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
-Presentation = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+Presentation = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
 
 
 class MedicationCreate(BaseModel):

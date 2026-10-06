@@ -17,7 +17,7 @@ export interface UseMedicationsResult {
   medications: Medication[];
   isLoading: boolean;
   loadError: string | null;
-  reload: () => Promise<void>;
+  reload: () => void;
   createMedication: (payload: MedicationPayload) => Promise<Medication>;
   updateMedication: (id: number, payload: MedicationPayload) => Promise<Medication>;
   removeMedication: (id: number) => Promise<void>;
@@ -28,6 +28,8 @@ export function useMedications(): UseMedicationsResult {
   const [medications, setMedications] = useState<Medication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Sube cada vez que se pide recargar; el efecto de abajo depende de este valor.
+  const [reloadKey, setReloadKey] = useState(0);
 
   const withToken = useCallback(
     async <T>(request: (token: string) => Promise<T>): Promise<T> => {
@@ -40,22 +42,37 @@ export function useMedications(): UseMedicationsResult {
     [getValidAccessToken],
   );
 
-  const reload = useCallback(async () => {
+  useEffect(() => {
+    let cancelled = false;
+
+    withToken(medicationService.listMedications)
+      .then((items) => {
+        if (!cancelled) {
+          setMedications(sortByName(items));
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setLoadError(extractErrorMessage(error));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [withToken, reloadKey]);
+
+  // Para el botón "Reintentar".
+  const reload = useCallback(() => {
     setIsLoading(true);
     setLoadError(null);
-    try {
-      const items = await withToken(medicationService.listMedications);
-      setMedications(sortByName(items));
-    } catch (error) {
-      setLoadError(extractErrorMessage(error));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [withToken]);
-
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+    setReloadKey((current) => current + 1);
+  }, []);
 
   const createMedication = useCallback(
     async (payload: MedicationPayload) => {

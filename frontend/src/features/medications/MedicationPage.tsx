@@ -88,7 +88,7 @@ export function MedicationsPage() {
             <Alert tone="error" title="No pudimos cargar tus medicamentos">
               <p>{loadError}</p>
             </Alert>
-            <Button type="button" variant="secondary" onClick={() => void reload()}>
+            <Button type="button" variant="secondary" onClick={reload}>
               Reintentar
             </Button>
           </div>

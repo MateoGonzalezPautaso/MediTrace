@@ -16,7 +16,10 @@ async def get_owned_medication(db: AsyncSession, user: User, medication_id: int)
     )
     if medication is None:
         # 404 (not 403) so we don't reveal that it exists for another user
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Medicamento no encontrado.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Medicamento no encontrado.",
+        )
     return medication
 
 
@@ -86,4 +89,4 @@ async def delete_medication(db: AsyncSession, user: User, medication_id: int) ->
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="No se puede eliminar un medicamento con historial de tratamientos.",
-        )
+        ) from None
