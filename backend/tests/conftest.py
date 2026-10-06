@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.db.base import Base
 from app.main import app
 from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metadata
+    consent_record,
     refresh_token,
     user,
 )

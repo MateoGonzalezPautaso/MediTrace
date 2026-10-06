@@ -49,6 +49,38 @@ describe('axios instance', () => {
   });
 });
 
+describe('interceptor de autorización', () => {
+  async function authorizationHeaderSent(): Promise<unknown> {
+    const originalAdapter = api.defaults.adapter;
+    let sent: unknown;
+    api.defaults.adapter = async (config) => {
+      sent = config.headers.get('Authorization');
+      throw new axios.AxiosError('sin respuesta en el test');
+    };
+    try {
+      await api.get('/auth/me').catch(() => undefined);
+    } finally {
+      api.defaults.adapter = originalAdapter;
+    }
+    return sent;
+  }
+
+  it('adjunta el access token en memoria como Bearer', async () => {
+    storeAccessToken({ access_token: 'abc', token_type: 'bearer', expires_in: 900 });
+    try {
+      expect(await authorizationHeaderSent()).toBe('Bearer abc');
+    } finally {
+      clearAccessToken();
+    }
+  });
+
+  it('no agrega el header cuando no hay token', async () => {
+    clearAccessToken();
+
+    expect(await authorizationHeaderSent()).toBeUndefined();
+  });
+});
+
 describe('loginUser', () => {
   it('posts the credentials to the login endpoint', async () => {
     const spy = vi.spyOn(api, 'post').mockResolvedValue(SESSION as never);
