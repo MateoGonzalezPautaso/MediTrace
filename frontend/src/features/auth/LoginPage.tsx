@@ -74,6 +74,10 @@ export function LoginPage() {
           </Alert>
 
           <div className="mt-6 flex flex-wrap gap-3">
+            <Button asChild>
+              <Link to="/medicamentos">Ir a mis medicamentos</Link>
+            </Button>
+
             <Button asChild variant="secondary">
               <Link to="/privacidad">Privacidad y consentimiento</Link>
             </Button>
