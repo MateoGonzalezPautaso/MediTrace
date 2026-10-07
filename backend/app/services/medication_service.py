@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.medication import Medication
+from app.models.treatment import Treatment
 from app.models.user import User
 from app.schemas.medication import MedicationCreate, MedicationUpdate
 
@@ -25,12 +26,6 @@ async def get_owned_medication(db: AsyncSession, user: User, medication_id: int)
 
 async def _has_active_treatment(db: AsyncSession, medication_id: int) -> bool:
     """A treatment is active if it is continuous or has not reached its end date yet."""
-    try:
-        # TODO: pasar a import normal (arriba del archivo) cuando exista el modelo Treatment.
-        from app.models.treatment import Treatment
-    except ImportError:
-        return False  # todavía no hay tratamientos: ningún medicamento está en uso
-
     active_id = await db.scalar(
         select(Treatment.id)
         .where(

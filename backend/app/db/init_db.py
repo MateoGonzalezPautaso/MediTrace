@@ -3,6 +3,7 @@ from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metad
     consent_record,
     medication,
     refresh_token,
+    treatment,
     user,
 )
 

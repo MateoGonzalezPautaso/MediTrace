@@ -1,0 +1,82 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { App } from '../src/App';
+import type * as AuthServiceModule from '../src/services/authService';
+
+const refreshSession = vi.hoisted(() => vi.fn());
+const listMedications = vi.hoisted(() => vi.fn());
+const createTreatment = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/authService', async (importOriginal) => ({
+  ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
+}));
+vi.mock('../src/services/medicationService', () => ({ listMedications }));
+vi.mock('../src/services/treatmentService', () => ({ createTreatment }));
+
+const SESSION = {
+  user: { id: 'synthetic-user', full_name: 'Synthetic User', email: 'synthetic@example.com',
+    is_active: true, created_at: '2026-10-07T00:00:00Z' },
+  token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
+};
+const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' }];
+
+function renderPage() {
+  return render(<MemoryRouter initialEntries={['/tratamientos/nuevo']}><App /></MemoryRouter>);
+}
+
+beforeEach(() => {
+  refreshSession.mockReset().mockResolvedValue(SESSION);
+  listMedications.mockReset().mockResolvedValue(MEDICATIONS);
+  createTreatment.mockReset();
+});
+
+describe('TreatmentPage', () => {
+  it('loads owned medications and saves with the session token', async () => {
+    const user = userEvent.setup();
+    const payload = { medication_id: 7, quantity: '0.5', frequency_hours: 8,
+      start_date: '2026-10-07', end_date: '2026-10-21', is_continuous: false };
+    createTreatment.mockResolvedValue({ ...payload, id: 1, user_id: 'synthetic-user', created_at: '2026-10-07T00:00:00Z' });
+    const { container } = renderPage();
+    await user.selectOptions(await screen.findByLabelText(/^medicamento/i), '7');
+    await user.type(screen.getByLabelText(/^cantidad por toma/i), '0.5');
+    await user.type(screen.getByLabelText(/^frecuencia/i), '8');
+    fireEvent.change(screen.getByLabelText(/^fecha de inicio/i), { target: { value: '2026-10-07' } });
+    fireEvent.change(screen.getByLabelText(/^fecha de finalización/i), { target: { value: '2026-10-21' } });
+    await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
+    expect(await screen.findByText('Tratamiento creado correctamente')).toBeInTheDocument();
+    expect(listMedications).toHaveBeenCalledWith('synthetic-token');
+    expect(createTreatment).toHaveBeenCalledExactlyOnceWith('synthetic-token', payload);
+    expect(screen.getByText(/7 de octubre de 2026/)).toBeInTheDocument();
+    expect(document.title).toBe('Crear tratamiento | MediTrace');
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('shows a link to register a medication when none are available', async () => {
+    listMedications.mockResolvedValue([]);
+    renderPage();
+    expect(await screen.findByRole('link', { name: 'Ir a mis medicamentos' })).toHaveAttribute('href', '/medicamentos');
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(createTreatment).not.toHaveBeenCalled();
+  });
+
+  it('allows retry when medications cannot be loaded', async () => {
+    listMedications.mockRejectedValueOnce(new Error('synthetic network failure'));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByLabelText(/^medicamento/i)).toBeInTheDocument();
+    expect(listMedications).toHaveBeenCalledTimes(2);
+  });
+
+  it('redirects an unauthenticated user to login', async () => {
+    refreshSession.mockRejectedValue(new Error('no session'));
+    renderPage();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeInTheDocument());
+    expect(listMedications).not.toHaveBeenCalled();
+    expect(createTreatment).not.toHaveBeenCalled();
+  });
+});

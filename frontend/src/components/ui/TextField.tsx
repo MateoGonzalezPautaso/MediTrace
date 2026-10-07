@@ -9,7 +9,10 @@ export interface TextFieldProps {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  type?: 'text' | 'email' | 'password';
+  type?: 'text' | 'email' | 'password' | 'number' | 'date';
+  min?: string | number;
+  max?: string | number;
+  step?: string | number;
   name: string;
   autoComplete: string;
   error?: string;
@@ -26,6 +29,9 @@ export function TextField({
   value,
   onChange,
   type = 'text',
+  min,
+  max,
+  step,
   name,
   autoComplete,
   error,
@@ -68,6 +74,9 @@ export function TextField({
           id={inputId}
           name={name}
           type={resolvedType}
+          min={min}
+          max={max}
+          step={step}
           value={value}
           autoComplete={autoComplete}
           disabled={isSubmitting}
