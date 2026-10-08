@@ -35,6 +35,8 @@ _STATIC_MESSAGES: dict[str, str] = {
     "date_from_datetime_parsing": "Este campo debe ser una fecha válida.",
     "date_from_datetime_inexact": "Ingresá una fecha sin hora.",
     "date_type": "Este campo debe ser una fecha válida.",
+    "time_parsing": "Ingresá un horario válido, por ejemplo 08:00.",
+    "time_type": "Ingresá un horario válido, por ejemplo 08:00.",
     "decimal_parsing": "Este campo debe ser un número válido.",
     "decimal_type": "Este campo debe ser un número.",
     "decimal_max_digits": "La cantidad supera la precisión permitida.",
