@@ -1,0 +1,113 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
+import { describe, expect, it, vi } from 'vitest';
+
+import { ScheduleForm } from '../src/features/treatments/ScheduleForm';
+
+function setTime(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
+}
+
+describe('ScheduleForm', () => {
+  it('starts with as many empty times as the frequency asks for', () => {
+    render(<ScheduleForm savedTimes={[]} requiredTimes={3} frequencyHours={8} onSubmit={vi.fn()} />);
+    expect(screen.getAllByLabelText(/^horario \d/i)).toHaveLength(3);
+    expect(screen.getByText('El tratamiento es cada 8 horas: indicá 3 horarios por día.')).toBeInTheDocument();
+  });
+
+  it('submits the times sorted chronologically', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockResolvedValue(undefined);
+    render(<ScheduleForm savedTimes={[]} requiredTimes={2} frequencyHours={12} onSubmit={submit} />);
+    setTime('Horario 1', '20:00');
+    setTime('Horario 2', '08:00');
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+    expect(submit).toHaveBeenCalledExactlyOnceWith({ times: ['08:00', '20:00'] });
+    await waitFor(() => expect(screen.getByLabelText(/^horario 1/i)).toHaveValue('08:00'));
+  });
+
+  it('loads saved times so they can be modified', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockResolvedValue(undefined);
+    render(<ScheduleForm savedTimes={['09:00']} requiredTimes={1} frequencyHours={24} onSubmit={submit} />);
+    expect(screen.getByLabelText(/^horario 1/i)).toHaveValue('09:00');
+    setTime('Horario 1', '21:30');
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+    expect(submit).toHaveBeenCalledWith({ times: ['21:30'] });
+  });
+
+  it('blocks invalid and repeated times and focuses the first one', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    const { container } = render(
+      <ScheduleForm savedTimes={[]} requiredTimes={2} frequencyHours={12} onSubmit={submit} />,
+    );
+    setTime('Horario 1', '08:00');
+    setTime('Horario 2', '08:00');
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+    expect(submit).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^horario 2/i)).toHaveFocus();
+    expect(screen.getByLabelText(/^horario 2/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/ya está cargado/)).toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('reports when the amount does not match the frequency', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    render(<ScheduleForm savedTimes={[]} requiredTimes={3} frequencyHours={8} onSubmit={submit} />);
+    setTime('Horario 1', '08:00');
+    setTime('Horario 2', '16:00');
+    await user.click(screen.getByRole('button', { name: 'Quitar horario 3' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+    expect(submit).not.toHaveBeenCalled();
+    expect(screen.getByText('El tratamiento es cada 8 horas: indicá 3 horarios por día.', { selector: 'p.font-semibold' }))
+      .toBeInTheDocument();
+  });
+
+  it('adds and removes times with the keyboard', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleForm savedTimes={['08:00']} requiredTimes={null} frequencyHours={5} onSubmit={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Quitar horario 1' })).toBeDisabled();
+    screen.getByRole('button', { name: 'Agregar horario' }).focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.getByLabelText(/^horario 2/i)).toHaveFocus());
+    await user.click(screen.getByRole('button', { name: 'Quitar horario 2' }));
+    expect(screen.queryByLabelText(/^horario 2/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByLabelText(/^horario 1/i)).toHaveFocus());
+  });
+
+  it('keeps the times and shows the server error when saving fails', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockRejectedValue(Object.assign(new Error(), {
+      isAxiosError: true, response: { data: { detail: 'Tratamiento no encontrado.' } },
+    }));
+    render(<ScheduleForm savedTimes={[]} requiredTimes={1} frequencyHours={24} onSubmit={submit} />);
+    setTime('Horario 1', '08:00');
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+    expect(await screen.findByText('Tratamiento no encontrado.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^horario 1/i)).toHaveValue('08:00');
+    expect(screen.getByRole('button', { name: 'Guardar horarios' })).toBeEnabled();
+  });
+
+  it('prevents duplicate submissions while saving', async () => {
+    const user = userEvent.setup();
+    let finish: (() => void) | undefined;
+    const submit = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    render(<ScheduleForm savedTimes={['08:00']} requiredTimes={1} frequencyHours={24} onSubmit={submit} />);
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+    expect(screen.getByRole('button', { name: 'Guardando…' })).toBeDisabled();
+    expect(screen.getByLabelText(/^horario 1/i)).toBeDisabled();
+    finish?.();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar horarios' })).toBeEnabled());
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no axe violations', async () => {
+    const { container } = render(
+      <ScheduleForm savedTimes={['08:00', '20:00']} requiredTimes={2} frequencyHours={12} onSubmit={vi.fn()} />,
+    );
+    expect((await axe(container)).violations).toEqual([]);
+  });
+});

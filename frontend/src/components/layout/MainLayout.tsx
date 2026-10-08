@@ -12,12 +12,19 @@ const ROUTE_TITLES: Record<string, string> = {
   '/tratamientos': 'Mis tratamientos',
 };
 
+function resolveRouteTitle(pathname: string): string {
+  if (/^\/tratamientos\/\d+\/horarios$/.test(pathname)) return 'Configurar horarios';
+  return (
+    ROUTE_TITLES[pathname] ??
+    (pathname.startsWith('/tratamientos/') ? 'Detalle del tratamiento' : 'MediTrace')
+  );
+}
+
 export function MainLayout() {
   const location = useLocation();
   const { status } = useAuth();
-  const routeTitle =
-    ROUTE_TITLES[location.pathname] ??
-    (location.pathname.startsWith('/tratamientos/') ? 'Detalle del tratamiento' : 'MediTrace');
+  const routeTitle = resolveRouteTitle(location.pathname);
+
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
   }, [routeTitle]);

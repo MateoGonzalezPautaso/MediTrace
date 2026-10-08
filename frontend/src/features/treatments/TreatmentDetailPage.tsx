@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Clock } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
@@ -80,6 +80,15 @@ export function TreatmentDetailPage() {
               </dd>
             </div>
           </dl>
+
+          <div className="mt-6">
+            <Button asChild variant="secondary" className="w-full sm:w-auto">
+              <Link to={`/tratamientos/${treatment.id}/horarios`}>
+                <Clock className="size-5" aria-hidden="true" />
+                Configurar horarios
+              </Link>
+            </Button>
+          </div>
         </>
       ) : null}
     </main>

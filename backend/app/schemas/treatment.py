@@ -44,6 +44,7 @@ class TreatmentRead(BaseModel):
     is_continuous: bool
     created_at: datetime
 
+
 class TreatmentStatus(StrEnum):
     ACTIVE = "active"
     FINISHED = "finished"

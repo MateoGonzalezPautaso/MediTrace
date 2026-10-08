@@ -51,6 +51,8 @@ describe('TreatmentPage', () => {
     expect(listMedications).toHaveBeenCalledWith('synthetic-token');
     expect(createTreatment).toHaveBeenCalledExactlyOnceWith('synthetic-token', payload);
     expect(screen.getByText(/7 de octubre de 2026/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Configurar los horarios de las tomas' }))
+      .toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(document.title).toBe('Crear tratamiento | MediTrace');
     expect((await axe(container)).violations).toEqual([]);
   });

@@ -1,7 +1,7 @@
 from datetime import date
 
 from fastapi import HTTPException, status
-from sqlalchemy import case, or_, select
+from sqlalchemy import ColumnElement, case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -12,7 +12,7 @@ from app.schemas.treatment import TreatmentCreate, TreatmentStatusFilter
 from app.services.medication_service import get_owned_medication
 
 
-def _active_clause():
+def _active_clause() -> ColumnElement[bool]:
     """Misma regla que Treatment.is_active, expresada en SQL."""
     return or_(Treatment.is_continuous.is_(True), Treatment.end_date >= date.today())
 
