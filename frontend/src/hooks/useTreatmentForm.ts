@@ -1,0 +1,134 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+
+import { extractErrorMessage, extractValidationIssues } from '../services/authService';
+import type { TreatmentPayload } from '../types/treatment';
+
+export interface TreatmentFormValues {
+  medication_id: string;
+  quantity: string;
+  frequency_hours: string;
+  start_date: string;
+  end_date: string;
+  is_continuous: boolean;
+}
+
+export type TreatmentFormField = keyof TreatmentFormValues;
+export type TreatmentFormErrors = Partial<Record<TreatmentFormField, string>>;
+
+const EMPTY_VALUES: TreatmentFormValues = {
+  medication_id: '',
+  quantity: '',
+  frequency_hours: '',
+  start_date: '',
+  end_date: '',
+  is_continuous: false,
+};
+
+function isValidDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+export function validateTreatmentForm(values: TreatmentFormValues): TreatmentFormErrors {
+  const errors: TreatmentFormErrors = {};
+  if (!/^[1-9]\d*$/.test(values.medication_id)) {
+    errors.medication_id = 'Seleccioná un medicamento registrado.';
+  }
+  if (!/^\d{1,9}(\.\d{1,3})?$/.test(values.quantity) || Number(values.quantity) <= 0) {
+    errors.quantity = 'Ingresá una cantidad mayor que cero, con hasta 9 enteros y 3 decimales.';
+  }
+  if (!/^[1-9]\d*$/.test(values.frequency_hours) || Number(values.frequency_hours) > 2147483647) {
+    errors.frequency_hours = 'Ingresá una frecuencia válida en horas enteras y mayor que cero.';
+  }
+  if (!isValidDate(values.start_date)) {
+    errors.start_date = 'Ingresá una fecha de inicio válida.';
+  }
+  if (!values.is_continuous) {
+    if (!isValidDate(values.end_date)) {
+      errors.end_date = 'Ingresá una fecha de finalización o elegí tratamiento continuo.';
+    } else if (!errors.start_date && values.end_date < values.start_date) {
+      errors.end_date = 'La fecha de finalización no puede ser anterior a la de inicio.';
+    }
+  }
+  return errors;
+}
+
+export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promise<void>) {
+  const [values, setValues] = useState<TreatmentFormValues>(EMPTY_VALUES);
+  const [errors, setErrors] = useState<TreatmentFormErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitAttempt, setSubmitAttempt] = useState(0);
+  const [successCount, setSuccessCount] = useState(0);
+  const [firstInvalidField, setFirstInvalidField] = useState<TreatmentFormField | null>(null);
+
+  function handleChange<K extends TreatmentFormField>(field: K, value: TreatmentFormValues[K]) {
+    setValues((current) => ({
+      ...current,
+      [field]: value,
+      ...(field === 'is_continuous' && value === true ? { end_date: '' } : {}),
+    }));
+    setErrors((current) => ({
+      ...current,
+      [field]: undefined,
+      ...(field === 'is_continuous' ? { end_date: undefined } : {}),
+    }));
+    setFormError(null);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (isSubmitting) return;
+    setSubmitAttempt((current) => current + 1);
+    setFormError(null);
+    const validation = validateTreatmentForm(values);
+    const firstInvalid = (Object.keys(validation) as TreatmentFormField[])[0] ?? null;
+    setErrors(validation);
+    setFirstInvalidField(firstInvalid);
+    if (firstInvalid !== null) {
+      setFormError('Revisá los campos marcados para poder continuar.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await onSubmit({
+        medication_id: Number(values.medication_id),
+        quantity: values.quantity,
+        frequency_hours: Number(values.frequency_hours),
+        start_date: values.start_date,
+        end_date: values.is_continuous ? null : values.end_date,
+        is_continuous: values.is_continuous,
+      });
+      setValues(EMPTY_VALUES);
+      setSuccessCount((current) => current + 1);
+    } catch (error) {
+      const issues = extractValidationIssues(error);
+      const serverErrors: TreatmentFormErrors = {};
+      for (const issue of issues) {
+        const field = String(issue.loc[issue.loc.length - 1]);
+        if (field in EMPTY_VALUES) serverErrors[field as TreatmentFormField] = issue.msg;
+      }
+      setErrors(serverErrors);
+      setFirstInvalidField((Object.keys(serverErrors) as TreatmentFormField[])[0] ?? null);
+      setFormError(
+        issues.length ? issues.map((issue) => issue.msg).join(' ') : extractErrorMessage(error),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return {
+    values,
+    errors,
+    formError,
+    isSubmitting,
+    submitAttempt,
+    successCount,
+    firstInvalidField,
+    handleChange,
+    handleSubmit,
+  };
+}

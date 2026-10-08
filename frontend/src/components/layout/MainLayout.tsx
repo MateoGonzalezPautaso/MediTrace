@@ -7,6 +7,8 @@ const ROUTE_TITLES: Record<string, string> = {
   '/registro': 'Crear tu cuenta',
   '/login': 'Iniciar sesión',
   '/privacidad': 'Privacidad y consentimiento',
+  '/medicamentos': 'Mis medicamentos',
+  '/tratamientos/nuevo': 'Crear tratamiento',
 };
 
 export function MainLayout() {
@@ -45,7 +47,13 @@ export function MainLayout() {
               que estar a la vista y no escondido detrás de la sesión.
             */}
             {status === 'authenticated' ? (
-              <nav aria-label="Secciones">
+              <nav aria-label="Secciones" className="flex flex-wrap items-center gap-4">
+                <Link to="/medicamentos" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+                  Mis medicamentos
+                </Link>
+                <Link to="/tratamientos/nuevo" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+                  Crear tratamiento
+                </Link>
                 <Link
                   to="/privacidad"
                   className="rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
