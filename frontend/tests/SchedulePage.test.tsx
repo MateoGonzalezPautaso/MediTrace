@@ -1,0 +1,73 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { App } from '../src/App';
+import type * as AuthServiceModule from '../src/services/authService';
+
+const refreshSession = vi.hoisted(() => vi.fn());
+const getSchedule = vi.hoisted(() => vi.fn());
+const updateSchedule = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/authService', async (importOriginal) => ({
+  ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
+}));
+vi.mock('../src/services/scheduleService', () => ({ getSchedule, updateSchedule }));
+
+const SESSION = {
+  user: { id: 'synthetic-user', full_name: 'Synthetic User', email: 'synthetic@example.com',
+    is_active: true, created_at: '2026-10-07T00:00:00Z' },
+  token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
+};
+const SCHEDULE = { treatment_id: 3, frequency_hours: 12, required_times: 2, times: [] };
+
+function renderPage(path = '/tratamientos/3/horarios') {
+  return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+}
+
+beforeEach(() => {
+  refreshSession.mockReset().mockResolvedValue(SESSION);
+  getSchedule.mockReset().mockResolvedValue(SCHEDULE);
+  updateSchedule.mockReset();
+});
+
+describe('SchedulePage', () => {
+  it('loads the treatment schedule and saves it with the session token', async () => {
+    const user = userEvent.setup();
+    updateSchedule.mockResolvedValue({ ...SCHEDULE, times: ['08:00', '20:00'] });
+    const { container } = renderPage();
+    fireEvent.change(await screen.findByLabelText(/^horario 1/i), { target: { value: '20:00' } });
+    fireEvent.change(screen.getByLabelText(/^horario 2/i), { target: { value: '08:00' } });
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+    expect(await screen.findByText('Horarios guardados correctamente')).toBeInTheDocument();
+    expect(screen.getByText('Tomas a las 08:00, 20:00.')).toBeInTheDocument();
+    expect(getSchedule).toHaveBeenCalledWith('synthetic-token', 3);
+    expect(updateSchedule).toHaveBeenCalledExactlyOnceWith('synthetic-token', 3, { times: ['08:00', '20:00'] });
+    expect(document.title).toBe('Configurar horarios | MediTrace');
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('allows retry when the schedule cannot be loaded', async () => {
+    getSchedule.mockRejectedValueOnce(new Error('synthetic network failure'));
+    const user = userEvent.setup();
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByLabelText(/^horario 1/i)).toBeInTheDocument();
+    expect(getSchedule).toHaveBeenCalledTimes(2);
+  });
+
+  it('redirects an invalid treatment id to the treatment form', async () => {
+    renderPage('/tratamientos/abc/horarios');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Crear tratamiento' })).toBeInTheDocument();
+    expect(getSchedule).not.toHaveBeenCalled();
+  });
+
+  it('redirects an unauthenticated user to login', async () => {
+    refreshSession.mockRejectedValue(new Error('no session'));
+    renderPage();
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeInTheDocument());
+    expect(getSchedule).not.toHaveBeenCalled();
+  });
+});

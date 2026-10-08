@@ -63,6 +63,9 @@ export function TreatmentPage() {
                 ? 'Tratamiento continuo, sin fecha de finalización.'
                 : `Finalización: ${formatEffectiveDate(created.end_date)}.`}
             </p>
+            <Link to={`/tratamientos/${created.id}/horarios`} className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+              Configurar los horarios de las tomas
+            </Link>
           </Alert>
         ) : null}
       </div>
