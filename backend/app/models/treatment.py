@@ -3,9 +3,10 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Numeric, Uuid, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+from app.models.medication import Medication
 
 
 class Treatment(Base):
@@ -33,3 +34,9 @@ class Treatment(Base):
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     is_continuous: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    medication: Mapped[Medication] = relationship(lazy="raise")
+
+    @property
+    def is_active(self) -> bool:
+        """Misma regla que medication_service._has_active_treatment."""
+        return self.is_continuous or (self.end_date is not None and self.end_date >= date.today())
