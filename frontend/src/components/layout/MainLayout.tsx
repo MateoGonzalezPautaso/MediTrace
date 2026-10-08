@@ -9,13 +9,15 @@ const ROUTE_TITLES: Record<string, string> = {
   '/privacidad': 'Privacidad y consentimiento',
   '/medicamentos': 'Mis medicamentos',
   '/tratamientos/nuevo': 'Crear tratamiento',
+  '/tratamientos': 'Mis tratamientos',
 };
 
 export function MainLayout() {
   const location = useLocation();
   const { status } = useAuth();
-  const routeTitle = ROUTE_TITLES[location.pathname] ?? 'MediTrace';
-
+  const routeTitle =
+    ROUTE_TITLES[location.pathname] ??
+    (location.pathname.startsWith('/tratamientos/') ? 'Detalle del tratamiento' : 'MediTrace');
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
   }, [routeTitle]);
@@ -50,6 +52,9 @@ export function MainLayout() {
               <nav aria-label="Secciones" className="flex flex-wrap items-center gap-4">
                 <Link to="/medicamentos" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
                   Mis medicamentos
+                </Link>
+                <Link to="/tratamientos" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+                  Mis tratamientos
                 </Link>
                 <Link to="/tratamientos/nuevo" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
                   Crear tratamiento

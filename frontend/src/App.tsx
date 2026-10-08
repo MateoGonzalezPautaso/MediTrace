@@ -8,6 +8,8 @@ import { RegisterPage } from './features/auth/RegisterPage';
 import { MedicationsPage } from './features/medications/MedicationPage';
 import { PrivacyPage } from './features/privacy/PrivacyPage';
 import { TreatmentPage } from './features/treatments/TreatmentPage';
+import { TreatmentDetailPage } from './features/treatments/TreatmentDetailPage';
+import { TreatmentListPage } from './features/treatments/TreatmentListPage';
 
 export function App() {
   return (
@@ -21,6 +23,9 @@ export function App() {
           <Route element={<ProtectedRoute />}>
             <Route path="/medicamentos" element={<MedicationsPage />} />
             <Route path="/tratamientos/nuevo" element={<TreatmentPage />} />
+            <Route path="/tratamientos" element={<TreatmentListPage />} />
+            <Route path="/tratamientos/nuevo" element={<TreatmentPage />} />
+            <Route path="/tratamientos/:id" element={<TreatmentDetailPage />} />
           </Route>
 
           {/* La página decide sola a dónde mandar si no hay sesión abierta. */}
