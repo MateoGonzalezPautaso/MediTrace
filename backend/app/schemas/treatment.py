@@ -1,11 +1,13 @@
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field,computed_field, model_validator
-from enum import StrEnum
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+
 from app.schemas.medication import MedicationRead
+
 
 class TreatmentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")

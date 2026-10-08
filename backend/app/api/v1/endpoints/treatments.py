@@ -29,8 +29,10 @@ async def create_treatment(
 async def list_treatments(
     db: DbSession,
     current_user: CurrentUser,
-    status_filter: Annotated[TreatmentStatusFilter, Query(alias="status")] = TreatmentStatusFilter.ALL,
-) -> list[TreatmentDetailRead]:
+    status_filter: Annotated[
+        TreatmentStatusFilter, Query(alias="status")
+    ] = TreatmentStatusFilter.ALL,
+    ) -> list[TreatmentDetailRead]:
     treatments = await treatment_service.list_treatments(db, current_user, status_filter)
     return [TreatmentDetailRead.model_validate(t) for t in treatments]
 

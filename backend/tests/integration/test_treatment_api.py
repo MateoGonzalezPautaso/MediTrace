@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -7,8 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
 from app.models.treatment import Treatment
-
-from datetime import date, timedelta
 
 VALID_TREATMENT = {
     "quantity": "0.5",
