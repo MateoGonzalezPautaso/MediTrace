@@ -1,7 +1,12 @@
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.treatment import TreatmentCreate
+from app.models.treatment import Treatment
+from app.schemas.treatment import TreatmentCreate, TreatmentDetailRead
 
 VALID_TREATMENT = {
     "medication_id": 1,
@@ -58,3 +63,50 @@ def test_accepts_continuous_treatment_without_end_date() -> None:
 def test_accepts_single_day_treatment() -> None:
     data = TreatmentCreate.model_validate({**VALID_TREATMENT, "end_date": "2026-10-07"})
     assert data.start_date == data.end_date
+
+
+TODAY = date.today()
+
+
+@pytest.mark.parametrize(
+    ("is_continuous", "end_date", "expected"),
+    [
+        (True, None, True),
+        (False, TODAY + timedelta(days=1), True),
+        (False, TODAY, True),                      # el último día todavía cuenta como activo
+        (False, TODAY - timedelta(days=1), False),
+    ],
+)
+def test_treatment_is_active_rule(
+    is_continuous: bool, end_date: date | None, expected: bool
+) -> None:
+    treatment = Treatment(is_continuous=is_continuous, end_date=end_date)
+    assert treatment.is_active is expected
+
+
+def _detail(is_active: bool) -> TreatmentDetailRead:
+    return TreatmentDetailRead.model_validate(
+        SimpleNamespace(
+            id=1,
+            medication=SimpleNamespace(
+                id=1, name="Medicamento Demo", presentation="Comprimidos", created_at=datetime.now()
+            ),
+            quantity=Decimal("1"),
+            frequency_hours=8,
+            start_date=TODAY,
+            end_date=None,
+            is_continuous=True,
+            is_active=is_active,
+            created_at=datetime.now(),
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("is_active", "status", "label"),
+    [(True, "active", "Activo"), (False, "finished", "Finalizado")],
+)
+def test_detail_exposes_status_and_text_label(is_active: bool, status: str, label: str) -> None:
+    dumped = _detail(is_active).model_dump(mode="json")
+    assert dumped["status"] == status
+    assert dumped["status_label"] == label
