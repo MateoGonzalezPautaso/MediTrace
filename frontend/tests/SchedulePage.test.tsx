@@ -15,11 +15,20 @@ vi.mock('../src/services/authService', async (importOriginal) => ({
   ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
 }));
 vi.mock('../src/services/scheduleService', () => ({ getSchedule, updateSchedule }));
+const getTreatment = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/treatmentService', () => ({
+  listTreatments: vi.fn().mockResolvedValue([]), getTreatment,
+}));
 
 const SESSION = {
   user: { id: 'synthetic-user', full_name: 'Synthetic User', email: 'synthetic@example.com',
     is_active: true, created_at: '2026-10-07T00:00:00Z' },
   token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
+};
+const TREATMENT = {
+  id: 3, medication: { id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' },
+  quantity: '1', frequency_hours: 12, start_date: '2026-10-07', end_date: null, is_continuous: true,
+  is_active: true, status: 'active', status_label: 'Activo', created_at: '2026-10-07T00:00:00Z',
 };
 const SCHEDULE = { treatment_id: 3, frequency_hours: 12, required_times: 2, times: [] };
 
@@ -46,7 +55,14 @@ describe('SchedulePage', () => {
     expect(getSchedule).toHaveBeenCalledWith('synthetic-token', 3);
     expect(updateSchedule).toHaveBeenCalledExactlyOnceWith('synthetic-token', 3, { times: ['08:00', '20:00'] });
     expect(document.title).toBe('Configurar horarios | MediTrace');
+    expect(screen.getByRole('link', { name: 'Volver al tratamiento' })).toHaveAttribute('href', '/tratamientos/3');
     expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('is reachable from the treatment detail', async () => {
+    getTreatment.mockResolvedValue(TREATMENT);
+    renderPage('/tratamientos/3');
+    expect(await screen.findByRole('link', { name: 'Configurar horarios' })).toHaveAttribute('href', '/tratamientos/3/horarios');
   });
 
   it('allows retry when the schedule cannot be loaded', async () => {
@@ -58,9 +74,9 @@ describe('SchedulePage', () => {
     expect(getSchedule).toHaveBeenCalledTimes(2);
   });
 
-  it('redirects an invalid treatment id to the treatment form', async () => {
+  it('redirects an invalid treatment id to the treatment list', async () => {
     renderPage('/tratamientos/abc/horarios');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Crear tratamiento' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mis tratamientos' })).toBeInTheDocument();
     expect(getSchedule).not.toHaveBeenCalled();
   });
 

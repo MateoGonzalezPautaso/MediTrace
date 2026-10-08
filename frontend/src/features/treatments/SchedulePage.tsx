@@ -1,5 +1,6 @@
+import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
-import { Navigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useParams } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -11,7 +12,7 @@ export function SchedulePage() {
   const { treatmentId } = useParams();
   const id = Number(treatmentId);
   if (!/^[1-9]\d*$/.test(treatmentId ?? '')) {
-    return <Navigate to="/tratamientos/nuevo" replace />;
+    return <Navigate to="/tratamientos" replace />;
   }
   return <ScheduleContent key={id} treatmentId={id} />;
 }
@@ -28,7 +29,11 @@ function ScheduleContent({ treatmentId }: { treatmentId: number }) {
 
   return (
     <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-10">
-      <h1 className="text-2xl font-bold text-slate-900">Configurar horarios</h1>
+      <Link to={`/tratamientos/${treatmentId}`} className="inline-flex min-h-11 items-center gap-2 rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+        <ArrowLeft className="size-5" aria-hidden="true" />
+        Volver al tratamiento
+      </Link>
+      <h1 className="mt-6 text-2xl font-bold text-slate-900">Configurar horarios</h1>
       <p className="mt-2 text-slate-700">
         Definí a qué hora corresponde cada toma, según tu indicación profesional. Los campos
         marcados con <span aria-hidden="true">*</span> son obligatorios.
