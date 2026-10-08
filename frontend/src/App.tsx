@@ -25,7 +25,6 @@ export function App() {
             <Route path="/medicamentos" element={<MedicationsPage />} />
             <Route path="/tratamientos/nuevo" element={<TreatmentPage />} />
             <Route path="/tratamientos" element={<TreatmentListPage />} />
-            <Route path="/tratamientos/nuevo" element={<TreatmentPage />} />
             <Route path="/tratamientos/:id" element={<TreatmentDetailPage />} />
             <Route path="/tratamientos/:treatmentId/horarios" element={<SchedulePage />} />
           </Route>
