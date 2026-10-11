@@ -1,0 +1,175 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, parsePath, useLocation, useNavigate } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { App } from '../src/App';
+import type * as AuthServiceModule from '../src/services/authService';
+import type * as TreatmentServiceModule from '../src/services/treatmentService';
+import type * as MedicationServiceModule from '../src/services/medicationService';
+import { clearAccessToken, getAccessToken } from '../src/services/accessTokenStore';
+
+const refreshSessionMock = vi.hoisted(() => vi.fn());
+const loginUserMock = vi.hoisted(() => vi.fn());
+const logoutUserMock = vi.hoisted(() => vi.fn());
+const listTreatmentsMock = vi.hoisted(() => vi.fn());
+const listMedicationsMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/authService', async (importOriginal) => ({
+  ...await importOriginal<typeof AuthServiceModule>(),
+  refreshSession: refreshSessionMock, loginUser: loginUserMock, logoutUser: logoutUserMock,
+}));
+vi.mock('../src/services/treatmentService', async (importOriginal) => ({
+  ...await importOriginal<typeof TreatmentServiceModule>(), listTreatments: listTreatmentsMock,
+}));
+vi.mock('../src/services/medicationService', async (importOriginal) => ({
+  ...await importOriginal<typeof MedicationServiceModule>(), listMedications: listMedicationsMock,
+}));
+
+const SESSION = {
+  user: { id: '00000000-0000-4000-8000-000000000001', full_name: 'Persona Sintética', email: 'persona@example.invalid', is_active: true, created_at: '2026-10-11T00:00:00Z' },
+  token: { access_token: 'synthetic-routing-test-token', token_type: 'bearer', expires_in: 900 },
+};
+
+function NavigationProbe() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  return <><span data-testid="location">{location.pathname}{location.search}{location.hash}</span><button onClick={() => void navigate(-1)}>History back</button></>;
+}
+
+function renderAt(path: string, state?: unknown) {
+  return render(
+    <MemoryRouter initialEntries={['/medicamentos', { ...parsePath(path), state }]} initialIndex={1}>
+      <NavigationProbe />
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+async function signIn(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(await screen.findByLabelText(/^Correo electrónico/), SESSION.user.email);
+  await user.type(screen.getByLabelText(/^Contraseña/), 'Synthetic#2026');
+  await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+}
+
+beforeEach(() => {
+  clearAccessToken();
+  refreshSessionMock.mockReset().mockRejectedValue(new Error('No cookie'));
+  loginUserMock.mockReset().mockResolvedValue(SESSION);
+  logoutUserMock.mockReset().mockResolvedValue({ message: 'Sesión cerrada.' });
+  listTreatmentsMock.mockReset().mockResolvedValue([]);
+  listMedicationsMock.mockReset().mockResolvedValue([]);
+});
+
+describe('Authentication navigation', () => {
+  it('restores a session on / without mounting the landing first', async () => {
+    let finishRestore: ((session: typeof SESSION) => void) | undefined;
+    refreshSessionMock.mockReturnValue(new Promise<typeof SESSION>((resolve) => { finishRestore = resolve; }));
+    renderAt('/');
+    expect(screen.getByRole('status')).toHaveTextContent('Verificando tu sesión…');
+    expect(screen.queryByRole('heading', { name: /Más claridad/ })).not.toBeInTheDocument();
+    expect(listTreatmentsMock).not.toHaveBeenCalled();
+    await act(async () => { finishRestore?.(SESSION); });
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tratamientos$/);
+    expect(screen.queryByRole('link', { name: 'Crear cuenta' })).not.toBeInTheDocument();
+    expect(getAccessToken()).toBe(SESSION.token.access_token);
+  });
+
+  it('shows the landing only after anonymous restoration finishes', async () => {
+    let finishRestore: (() => void) | undefined;
+    refreshSessionMock.mockReturnValue(new Promise((_, reject) => { finishRestore = () => reject(new Error('No cookie')); }));
+    renderAt('/');
+    expect(screen.queryByRole('heading', { name: /Más claridad/ })).not.toBeInTheDocument();
+    await act(async () => { finishRestore?.(); });
+    expect(await screen.findByRole('heading', { name: /Más claridad/ })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
+  });
+
+  it('returns to the requested private URL after login, preserving query and fragment', async () => {
+    const user = userEvent.setup();
+    renderAt('/medicamentos?vista=lista#contenido-principal');
+    await screen.findByRole('heading', { name: 'Iniciá sesión' });
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/login$/);
+    expect(listMedicationsMock).not.toHaveBeenCalled();
+    await signIn(user);
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/medicamentos\?vista=lista#contenido-principal$/));
+    expect(await screen.findByRole('heading', { name: 'Mis medicamentos' })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveFocus();
+    expect(listMedicationsMock).toHaveBeenCalledWith(SESSION.token.access_token);
+  });
+
+  it('preserves the private destination across a rejected login and retry', async () => {
+    const user = userEvent.setup();
+    loginUserMock.mockRejectedValueOnce(Object.assign(new Error('Synthetic rejected login'), {
+      isAxiosError: true, response: { data: { detail: 'Credenciales inválidas.' } },
+    })).mockResolvedValueOnce(SESSION);
+    renderAt('/medicamentos');
+    await signIn(user);
+    await screen.findByText('Credenciales inválidas.');
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/login$/);
+    expect(screen.getByLabelText(/^Correo electrónico/)).toHaveValue(SESSION.user.email);
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    expect(await screen.findByRole('heading', { name: 'Mis medicamentos' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/medicamentos$/);
+  });
+
+  it('uses treatments for a direct login and keeps authentication out of back history', async () => {
+    const user = userEvent.setup();
+    renderAt('/login');
+    await signIn(user);
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tratamientos$/);
+    await user.click(screen.getByRole('button', { name: 'History back' }));
+    await screen.findByRole('heading', { name: 'Mis medicamentos' });
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/medicamentos$/);
+    expect(screen.queryByRole('heading', { name: 'Iniciá sesión' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Más claridad/ })).not.toBeInTheDocument();
+  });
+
+  it.each(['/login', '/registro', '/unknown-route'])('opens treatments for an existing session at %s', async (path) => {
+    refreshSessionMock.mockResolvedValue(SESSION);
+    renderAt(path);
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tratamientos$/);
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(loginUserMock).not.toHaveBeenCalled();
+  });
+
+  it('ignores an external return destination after restoring login', async () => {
+    refreshSessionMock.mockResolvedValue(SESSION);
+    renderAt('/login', { returnTo: '//example.invalid/tratamientos' });
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tratamientos$/);
+  });
+
+  it.each([false, true])('returns to the public landing and clears the token on logout (network failure: %s)', async (fails) => {
+    const user = userEvent.setup();
+    refreshSessionMock.mockResolvedValue(SESSION);
+    if (fails) logoutUserMock.mockRejectedValue(new Error('Synthetic network failure'));
+    renderAt('/medicamentos');
+    await screen.findByRole('heading', { name: 'Mis medicamentos' });
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(await screen.findByRole('heading', { name: /Más claridad/ })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
+    expect(logoutUserMock).toHaveBeenCalledTimes(1);
+    expect(getAccessToken()).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Iniciá sesión' })).not.toBeInTheDocument();
+  });
+
+  it('blocks duplicate logout while the real request is pending', async () => {
+    const user = userEvent.setup();
+    let finishLogout: (() => void) | undefined;
+    logoutUserMock.mockReturnValue(new Promise((resolve) => { finishLogout = () => resolve({ message: 'Sesión cerrada.' }); }));
+    refreshSessionMock.mockResolvedValue(SESSION);
+    renderAt('/tratamientos');
+    await screen.findByRole('heading', { name: 'Mis tratamientos' });
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(screen.getByRole('button', { name: 'Cerrando sesión…' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'Cerrando sesión…' }));
+    expect(logoutUserMock).toHaveBeenCalledTimes(1);
+    await act(async () => { finishLogout?.(); });
+    expect(await screen.findByRole('heading', { name: /Más claridad/ })).toBeInTheDocument();
+  });
+});

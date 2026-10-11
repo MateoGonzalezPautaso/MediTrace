@@ -7,7 +7,6 @@ import { AuthContext } from '../src/context/AuthContext';
 import type { AuthContextValue, AuthStatus } from '../src/context/AuthContext';
 import { MainLayout } from '../src/components/layout/MainLayout';
 import { RegistrationRoute } from '../src/features/auth/RegistrationRoute';
-import { HomePage } from '../src/features/home/HomePage';
 
 function HistoryBack() {
   const navigate = useNavigate();
@@ -29,7 +28,7 @@ function renderRoute(status: AuthStatus) {
         <Routes>
           <Route path="/previous" element={<h1>Previous page</h1>} />
           <Route element={<MainLayout />}>
-            <Route path="/" element={<HomePage />} />
+            <Route path="/tratamientos" element={<main id="contenido-principal"><h1>Mis tratamientos</h1></main>} />
             <Route element={<RegistrationRoute />}>
               <Route path="/registro" element={<form aria-label="Registration form" />} />
             </Route>
@@ -53,13 +52,13 @@ describe('RegistrationRoute', () => {
     expect(screen.getByRole('form')).toBeInTheDocument();
   });
 
-  it('replaces registration with the home page for an active session', async () => {
+  it('replaces registration with treatments for an active session', async () => {
     const user = userEvent.setup();
     renderRoute('authenticated');
-    expect(await screen.findByRole('heading', { level: 1, name: /Más claridad/ })).toBeInTheDocument();
-    expect(document.title).toBe('Inicio | MediTrace');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(document.title).toBe('Mis tratamientos | MediTrace');
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Navegación principal' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Secciones' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { name: 'Previous page' })).toBeInTheDocument();
   });

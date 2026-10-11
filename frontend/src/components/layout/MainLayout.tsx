@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { startTransition, useEffect, useRef, useState } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../../context/AuthContext';
+import { Button } from '../ui/Button';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Inicio',
@@ -13,6 +14,10 @@ const ROUTE_TITLES: Record<string, string> = {
   '/tratamientos': 'Mis tratamientos',
 };
 
+export interface MainLayoutContext {
+  isLoggingOut: boolean;
+}
+
 function resolveRouteTitle(pathname: string): string {
   if (/^\/tratamientos\/\d+\/horarios$/.test(pathname)) return 'Configurar horarios';
   return (
@@ -23,13 +28,40 @@ function resolveRouteTitle(pathname: string): string {
 
 export function MainLayout() {
   const location = useLocation();
-  const { status } = useAuth();
+  const { status, logout } = useAuth();
+  const navigate = useNavigate();
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const previousPath = useRef(location.pathname);
   const routeTitle = resolveRouteTitle(location.pathname);
   const isStandalonePage = ['/', '/login', '/registro'].includes(location.pathname);
 
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
   }, [routeTitle]);
+
+  useEffect(() => {
+    const hasNavigated = previousPath.current !== location.pathname;
+    previousPath.current = location.pathname;
+    if (!hasNavigated || ['/login', '/registro'].includes(location.pathname)) return;
+    const main = document.getElementById('contenido-principal');
+    if (main !== null) {
+      main.setAttribute('tabindex', '-1');
+      main.classList.add('focus:outline-none');
+      main.focus({ preventScroll: true });
+    }
+  }, [location.pathname, isStandalonePage]);
+
+  async function handleLogout() {
+    setIsLoggingOut(true);
+    try {
+      await logout();
+    } finally {
+      startTransition(() => {
+        void navigate('/', { replace: true });
+        setIsLoggingOut(false);
+      });
+    }
+  }
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -75,6 +107,9 @@ export function MainLayout() {
                   >
                     Privacidad y consentimiento
                   </Link>
+                  <Button type="button" variant="secondary" disabled={isLoggingOut} onClick={() => void handleLogout()}>
+                    {isLoggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
+                  </Button>
                 </nav>
               ) : null}
             </div>
@@ -91,7 +126,7 @@ export function MainLayout() {
       </div>
 
       <div className={isStandalonePage ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
-        <Outlet />
+        <Outlet context={{ isLoggingOut }} />
       </div>
 
       {!isStandalonePage ? (

@@ -6,7 +6,7 @@ import { AuthProvider } from './context/AuthProvider';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
 import { RegistrationRoute } from './features/auth/RegistrationRoute';
-import { HomePage } from './features/home/HomePage';
+import { HomeRoute } from './features/home/HomeRoute';
 import { MedicationsPage } from './features/medications/MedicationPage';
 import { PrivacyPage } from './features/privacy/PrivacyPage';
 import { SchedulePage } from './features/treatments/SchedulePage';
@@ -19,7 +19,7 @@ export function App() {
     <AuthProvider>
       <Routes>
         <Route element={<MainLayout />}>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<HomeRoute />} />
           <Route path="/login" element={<LoginPage />} />
           <Route element={<RegistrationRoute />}>
             <Route path="/registro" element={<RegisterPage />} />
@@ -31,10 +31,8 @@ export function App() {
             <Route path="/tratamientos" element={<TreatmentListPage />} />
             <Route path="/tratamientos/:id" element={<TreatmentDetailPage />} />
             <Route path="/tratamientos/:treatmentId/horarios" element={<SchedulePage />} />
+            <Route path="/privacidad" element={<PrivacyPage />} />
           </Route>
-
-          {/* La página decide sola a dónde mandar si no hay sesión abierta. */}
-          <Route path="/privacidad" element={<PrivacyPage />} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

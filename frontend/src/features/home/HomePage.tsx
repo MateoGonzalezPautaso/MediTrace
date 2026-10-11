@@ -14,7 +14,6 @@ import { Link } from 'react-router-dom';
 
 import transparentLogo from '../../assets/meditrace-logo-transparent.png';
 import { Button } from '../../components/ui/Button';
-import { useAuth } from '../../context/AuthContext';
 import { LoginPrivacyNotice } from '../auth/LoginPrivacyNotice';
 
 const FEATURES = [
@@ -107,11 +106,9 @@ function TreatmentIllustration() {
 }
 
 export function HomePage() {
-  const { status } = useAuth();
-  const isAuthenticated = status === 'authenticated';
-  const primaryDestination = isAuthenticated ? '/tratamientos' : '/registro';
-  const primaryLabel = isAuthenticated ? 'Ir a mis tratamientos' : 'Crear cuenta';
-  const secondaryLabel = isAuthenticated ? 'Mi cuenta' : 'Iniciar sesión';
+  const primaryDestination = '/registro';
+  const primaryLabel = 'Crear cuenta';
+  const secondaryLabel = 'Iniciar sesión';
 
   return (
     <div className="landing-shell">
@@ -150,7 +147,7 @@ export function HomePage() {
                 </Link>
               </Button>
               <Link to="/login" className="landing-text-link">
-                {isAuthenticated ? 'Ver mi cuenta' : 'Ya tengo cuenta'}
+                Ya tengo cuenta
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
             </div>
@@ -225,11 +222,6 @@ export function HomePage() {
                 Desde tu cuenta podés consultar su estado y su historial, y revocarlo cuando lo decidas.
               </p>
               <div className="mt-6"><LoginPrivacyNotice /></div>
-              {isAuthenticated ? (
-                <Link to="/privacidad" className="landing-text-link mt-4 text-on-brand">
-                  Administrar mi consentimiento<ArrowRight className="size-4" aria-hidden="true" />
-                </Link>
-              ) : null}
             </div>
           </div>
         </section>

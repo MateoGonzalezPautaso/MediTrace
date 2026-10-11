@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -8,10 +8,12 @@ import { TextField } from '../../components/ui/TextField';
 import { useAuth } from '../../context/AuthContext';
 import { useLoginForm } from '../../hooks/useLoginForm';
 import type { LoginFormField } from '../../hooks/useLoginForm';
+import { getLoginDestination } from '../../utils/authNavigation';
 import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {
-  const { user, status, logout } = useAuth();
+  const { status } = useAuth();
+  const location = useLocation();
   const {
     values,
     errors,
@@ -23,10 +25,8 @@ export function LoginPage() {
     handleSubmit,
   } = useLoginForm();
 
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
-  const successRef = useRef<HTMLDivElement>(null);
 
   const fieldRefs = useMemo<Record<LoginFormField, RefObject<HTMLInputElement | null>>>(
     () => ({
@@ -43,12 +43,6 @@ export function LoginPage() {
     fieldRefs[firstInvalidField].current?.focus();
   }, [fieldRefs, firstInvalidField, submitAttempt]);
 
-  useEffect(() => {
-    if (status === 'authenticated' && user !== null) {
-      successRef.current?.focus();
-    }
-  }, [status, user]);
-
   if (status === 'restoring') {
     return (
       <AuthLayout>
@@ -60,56 +54,8 @@ export function LoginPage() {
     );
   }
 
-  if (user !== null) {
-    return (
-      <AuthLayout>
-        <h1 className="mb-6 text-3xl font-semibold tracking-tight">Tu sesión está iniciada</h1>
-        <div
-          ref={successRef}
-          tabIndex={-1}
-          className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
-        >
-          <Alert tone="success" title="Iniciaste sesión correctamente">
-            <p>
-              Estás conectado como{' '}
-              <span className="font-semibold break-all">{user.email}</span>.
-            </p>
-          </Alert>
-
-          <div className="mt-6 flex flex-col gap-3">
-            <nav aria-label="Secciones" className="flex flex-col gap-3">
-              <Button appearance="brand" asChild>
-                <Link to="/medicamentos">Ir a mis medicamentos</Link>
-              </Button>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Button appearance="brand" asChild variant="secondary">
-                  <Link to="/tratamientos">Mis tratamientos</Link>
-                </Button>
-                <Button appearance="brand" asChild variant="secondary">
-                  <Link to="/tratamientos/nuevo">Crear tratamiento</Link>
-                </Button>
-              </div>
-              <Button appearance="brand" asChild variant="secondary">
-                <Link to="/privacidad">Privacidad y consentimiento</Link>
-              </Button>
-            </nav>
-
-            <Button
-              appearance="brand"
-              type="button"
-              variant="secondary"
-              disabled={isLoggingOut}
-              onClick={() => {
-                setIsLoggingOut(true);
-                void logout().finally(() => setIsLoggingOut(false));
-              }}
-            >
-              {isLoggingOut ? 'Cerrando sesión…' : 'Cerrar sesión'}
-            </Button>
-          </div>
-        </div>
-      </AuthLayout>
-    );
+  if (status === 'authenticated') {
+    return <Navigate to={getLoginDestination(location.state)} replace />;
   }
 
   return (

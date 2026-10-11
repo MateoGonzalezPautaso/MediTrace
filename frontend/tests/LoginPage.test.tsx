@@ -1,13 +1,15 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as AuthServiceModule from '../src/services/authService';
 import type * as StoreModule from '../src/services/accessTokenStore';
 import { AuthProvider } from '../src/context/AuthProvider';
 import { LoginPage } from '../src/features/auth/LoginPage';
+import { MainLayout } from '../src/components/layout/MainLayout';
+import { HomeRoute } from '../src/features/home/HomeRoute';
 
 const VALID_EMAIL = 'ana.perez@example.com';
 const VALID_PASSWORD = 'Synthetic#2026';
@@ -75,7 +77,13 @@ function renderLoginPage() {
   return render(
     <MemoryRouter initialEntries={['/login']}>
       <AuthProvider>
-        <LoginPage />
+        <Routes>
+          <Route element={<MainLayout />}>
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/tratamientos" element={<main id="contenido-principal"><h1>Mis tratamientos</h1></main>} />
+            <Route path="/" element={<HomeRoute />} />
+          </Route>
+        </Routes>
       </AuthProvider>
     </MemoryRouter>,
   );
@@ -207,7 +215,7 @@ describe('LoginPage', () => {
     expect(window.sessionStorage.getItem('access_token')).toBeNull();
   });
 
-  it('confirms the login and shows the authenticated account', async () => {
+  it('opens treatments directly after a successful login', async () => {
     const user = userEvent.setup();
     loginUserMock.mockResolvedValue(SESSION);
     renderLoginPage();
@@ -215,14 +223,15 @@ describe('LoginPage', () => {
     await fillValidForm(user);
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
 
-    expect(await screen.findByText(/iniciaste sesión correctamente/i)).toBeInTheDocument();
-    expect(await screen.findByText(VALID_EMAIL)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(document.title).toBe('Mis tratamientos | MediTrace');
     expect(screen.getByRole('link', { name: 'Mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
     expect(screen.getByRole('link', { name: 'Crear tratamiento' })).toHaveAttribute('href', '/tratamientos/nuevo');
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');
   });
 
-  it('moves the focus to the confirmation once logged in', async () => {
+  it('moves the focus to the destination content once logged in', async () => {
     const user = userEvent.setup();
     loginUserMock.mockResolvedValue(SESSION);
     renderLoginPage();
@@ -231,7 +240,7 @@ describe('LoginPage', () => {
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/iniciaste sesión correctamente/i).closest('[tabindex]')).toHaveFocus();
+      expect(screen.getByRole('main')).toHaveFocus();
     });
   });
 
@@ -271,7 +280,7 @@ describe('LoginPage', () => {
 
     expect(await screen.findByText(/credenciales inválidas/i)).toBeInTheDocument();
     expect(storeAccessTokenMock).not.toHaveBeenCalled();
-    expect(screen.queryByText(/iniciaste sesión correctamente/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Mis tratamientos' })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^correo electrónico/i)).toHaveValue(VALID_EMAIL);
     expect(screen.getByLabelText(/^contraseña/i)).toHaveValue(VALID_PASSWORD);
   });
@@ -359,14 +368,14 @@ describe('LoginPage', () => {
 
     await fillValidForm(user);
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
-    await screen.findByText(/iniciaste sesión correctamente/i);
+    await screen.findByRole('heading', { name: 'Mis tratamientos' });
 
     await user.click(screen.getByRole('button', { name: /cerrar sesión/i }));
 
     await waitFor(() => {
       expect(clearAccessTokenMock).toHaveBeenCalled();
     });
-    expect(await screen.findByRole('button', { name: /iniciar sesión/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: /Más claridad/ })).toBeInTheDocument();
   });
 
   it('closes the local session even when the logout request fails', async () => {
@@ -377,7 +386,7 @@ describe('LoginPage', () => {
 
     await fillValidForm(user);
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
-    await screen.findByText(/iniciaste sesión correctamente/i);
+    await screen.findByRole('heading', { name: 'Mis tratamientos' });
 
     await user.click(screen.getByRole('button', { name: /cerrar sesión/i }));
 
@@ -391,7 +400,7 @@ describe('LoginPage', () => {
 
     renderLoginPage();
 
-    expect(await screen.findByText(/iniciaste sesión correctamente/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
     expect(loginUserMock).not.toHaveBeenCalled();
     expect(screen.queryByLabelText(/^contraseña/i)).not.toBeInTheDocument();
   });
@@ -454,6 +463,6 @@ describe('LoginPage', () => {
     expect(loginUserMock).toHaveBeenCalledTimes(1);
 
     finishLogin?.(SESSION);
-    expect(await screen.findByText(/iniciaste sesión correctamente/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
   });
 });

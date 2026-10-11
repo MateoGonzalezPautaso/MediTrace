@@ -6,11 +6,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/App';
 import type * as AuthServiceModule from '../src/services/authService';
+import type * as TreatmentServiceModule from '../src/services/treatmentService';
 import type * as ConsentServiceModule from '../src/services/consentService';
 import { clearAccessToken } from '../src/services/accessTokenStore';
 
 const refreshSessionMock = vi.hoisted(() => vi.fn());
 const fetchPrivacyNoticeMock = vi.hoisted(() => vi.fn());
+const listTreatmentsMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/services/authService', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthServiceModule>();
@@ -20,6 +22,11 @@ vi.mock('../src/services/authService', async (importOriginal) => {
 vi.mock('../src/services/consentService', async (importOriginal) => {
   const actual = await importOriginal<typeof ConsentServiceModule>();
   return { ...actual, fetchPrivacyNotice: fetchPrivacyNoticeMock };
+});
+
+vi.mock('../src/services/treatmentService', async (importOriginal) => {
+  const actual = await importOriginal<typeof TreatmentServiceModule>();
+  return { ...actual, listTreatments: listTreatmentsMock };
 });
 
 const NOTICE = {
@@ -35,6 +42,7 @@ function renderHome(path = '/') {
 
 beforeEach(() => {
   clearAccessToken();
+  listTreatmentsMock.mockReset().mockResolvedValue([]);
   refreshSessionMock.mockReset().mockRejectedValue(new Error('No session'));
   fetchPrivacyNoticeMock.mockReset().mockResolvedValue(NOTICE);
 });
@@ -54,32 +62,32 @@ describe('Public landing page', () => {
     expect(fetchPrivacyNoticeMock).not.toHaveBeenCalled();
   });
 
-  it('keeps the landing available while restoring the session', () => {
+  it('waits for restoration without flashing the landing', () => {
     refreshSessionMock.mockReturnValue(new Promise(() => {}));
     renderHome();
-    expect(screen.getByRole('heading', { level: 1, name: /Más claridad/ })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ya tengo cuenta' })).toHaveAttribute('href', '/login');
-    expect(screen.queryByText('Verificando tu sesión…')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Verificando tu sesión…');
+    expect(screen.queryByRole('heading', { level: 1, name: /Más claridad/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Crear cuenta' })).not.toBeInTheDocument();
+    expect(listTreatmentsMock).not.toHaveBeenCalled();
   });
 
-  it('offers existing treatment and account routes after a session is restored', async () => {
+  it('opens treatments without marketing content after a session is restored', async () => {
     refreshSessionMock.mockResolvedValue({
       user: { id: '00000000-0000-4000-8000-000000000001', email: 'persona@example.invalid', full_name: 'Persona Sintética', is_active: true, created_at: '2026-10-11T00:00:00Z' },
       token: { access_token: 'synthetic-test-token', token_type: 'bearer', expires_in: 900 },
     });
     renderHome();
-    await screen.findAllByRole('link', { name: 'Ir a mis tratamientos' });
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: /Más claridad/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Crear cuenta' })).not.toBeInTheDocument();
-    for (const link of screen.getAllByRole('link', { name: 'Ir a mis tratamientos' })) {
-      expect(link).toHaveAttribute('href', '/tratamientos');
-    }
-    expect(screen.getByRole('link', { name: 'Administrar mi consentimiento' })).toHaveAttribute('href', '/privacidad');
-    expect(screen.getByRole('link', { name: 'Ver mi cuenta' })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
   });
 
   it('takes a visitor to the real login page', async () => {
     const user = userEvent.setup();
     renderHome();
+    await screen.findByRole('heading', { level: 1, name: /Más claridad/ });
     await user.click(screen.getByRole('link', { name: 'Ya tengo cuenta' }));
     expect(await screen.findByRole('heading', { name: 'Iniciá sesión' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Correo electrónico/)).toHaveValue('');
@@ -88,6 +96,7 @@ describe('Public landing page', () => {
   it('takes a visitor to registration with consent still unchecked', async () => {
     const user = userEvent.setup();
     renderHome();
+    await screen.findByRole('heading', { level: 1, name: /Más claridad/ });
     await user.click(screen.getAllByRole('link', { name: 'Crear cuenta' })[0]);
     expect(await screen.findByRole('heading', { name: 'Creá tu cuenta' })).toBeInTheDocument();
     expect(await screen.findByRole('checkbox', { name: /Acepto las condiciones/ })).not.toBeChecked();
@@ -97,6 +106,7 @@ describe('Public landing page', () => {
     const user = userEvent.setup();
     fetchPrivacyNoticeMock.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce(NOTICE);
     renderHome();
+    await screen.findByRole('heading', { level: 1, name: /Más claridad/ });
     expect(fetchPrivacyNoticeMock).not.toHaveBeenCalled();
     await user.click(screen.getByText('Leer el aviso de privacidad'));
     expect(await screen.findByText('No pudimos cargar el aviso de privacidad')).toBeInTheDocument();
@@ -121,7 +131,7 @@ describe('Public landing page', () => {
   it('supports expandable questions and passes the automated accessibility scan', async () => {
     const user = userEvent.setup();
     const { container } = renderHome();
-    await waitFor(() => expect(refreshSessionMock).toHaveBeenCalled());
+    await screen.findByRole('heading', { level: 1, name: /Más claridad/ });
     const question = screen.getByText('¿MediTrace me indica qué medicamento tomar?');
     await user.click(question);
     expect(question.closest('details')).toHaveAttribute('open');
