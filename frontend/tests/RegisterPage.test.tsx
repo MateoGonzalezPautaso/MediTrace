@@ -102,6 +102,26 @@ beforeEach(() => {
 });
 
 describe('RegisterPage', () => {
+  it('validates consent and then submits with Enter from password confirmation', async () => {
+    const user = userEvent.setup();
+    registerUserMock.mockResolvedValue(CREATED_SESSION);
+    await renderRegisterPage();
+    await fillTextFields(user);
+    await user.keyboard('{Enter}');
+    expect(registerUserMock).not.toHaveBeenCalled();
+    expect(consentCheckbox()).toHaveFocus();
+    await user.keyboard(' ');
+    await user.click(screen.getByLabelText(/^repetir contraseña/i));
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(registerUserMock).toHaveBeenCalledExactlyOnceWith({
+      email: VALID_EMAIL,
+      full_name: VALID_FULL_NAME,
+      password: VALID_PASSWORD,
+      consent: { granted: true, policy_version: PRIVACY_NOTICE.policy_version },
+    }));
+    expect(await screen.findByText('Tu cuenta fue creada correctamente')).toBeInTheDocument();
+  });
+
   it('exposes every field with an accessible label, including the consent box', async () => {
     await renderRegisterPage();
 

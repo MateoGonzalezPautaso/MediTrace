@@ -13,7 +13,7 @@ function RequirementBadge({ required }: { required: boolean }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ring-1',
+        'inline-flex min-w-20 items-center justify-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold ring-1',
         required ? REQUIRED_BADGE_CLASSES : OPTIONAL_BADGE_CLASSES,
       )}
     >
@@ -26,7 +26,7 @@ function RequirementBadge({ required }: { required: boolean }) {
 function CategoryItem({ category, isBrand }: { category: DataCategory; isBrand: boolean }) {
   return (
     <li className={cn('flex flex-col gap-1', isBrand ? 'border-t border-control-border/40 py-3' : 'rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200')}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
         <span className={cn('font-semibold', isBrand ? 'text-ink' : 'text-slate-900')}>{category.category}</span>
         <RequirementBadge required={category.required} />
       </div>
