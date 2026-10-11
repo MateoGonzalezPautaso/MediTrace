@@ -24,7 +24,8 @@ export function MainLayout() {
   const location = useLocation();
   const { status } = useAuth();
   const routeTitle = resolveRouteTitle(location.pathname);
-  const isLoginPage = location.pathname === '/login';
+  const isAuthPage = ['/login', '/registro'].includes(location.pathname);
+  const showSessionNavigation = location.pathname === '/registro' && status === 'authenticated';
 
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
@@ -39,19 +40,19 @@ export function MainLayout() {
         Saltar al contenido principal
       </a>
 
-      {!isLoginPage ? (
+      {!isAuthPage || showSessionNavigation ? (
         <header className="border-b border-slate-300 bg-white">
           <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
-            <Link
+            {!isAuthPage ? <Link
               to="/login"
               className="rounded text-xl font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
             >
               MediTrace
-            </Link>
+            </Link> : null}
             <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
-              <p className="text-sm text-slate-700">
+              {!isAuthPage ? <p className="text-sm text-slate-700">
                 Gestión y seguimiento de tratamientos farmacológicos
-              </p>
+              </p> : null}
 
               {/*
                 El consentimiento es revocable, así que el acceso a la pantalla tiene
@@ -89,11 +90,11 @@ export function MainLayout() {
         {routeTitle}
       </div>
 
-      <div className={isLoginPage ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
+      <div className={isAuthPage ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
         <Outlet />
       </div>
 
-      {!isLoginPage ? (
+      {!isAuthPage ? (
         <footer className="border-t border-slate-300 bg-white">
           <div className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-slate-700">
             <p>

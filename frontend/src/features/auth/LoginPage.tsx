@@ -8,7 +8,7 @@ import { TextField } from '../../components/ui/TextField';
 import { useAuth } from '../../context/AuthContext';
 import { useLoginForm } from '../../hooks/useLoginForm';
 import type { LoginFormField } from '../../hooks/useLoginForm';
-import { LoginLayout } from './LoginLayout';
+import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {
   const { user, status, logout } = useAuth();
@@ -51,18 +51,18 @@ export function LoginPage() {
 
   if (status === 'restoring') {
     return (
-      <LoginLayout>
+      <AuthLayout>
         <h1 className="text-3xl font-semibold tracking-tight">Iniciá sesión</h1>
         <p role="status" className="mt-6 text-muted">
           Verificando tu sesión…
         </p>
-      </LoginLayout>
+      </AuthLayout>
     );
   }
 
   if (user !== null) {
     return (
-      <LoginLayout>
+      <AuthLayout>
         <h1 className="mb-6 text-3xl font-semibold tracking-tight">Tu sesión está iniciada</h1>
         <div
           ref={successRef}
@@ -108,12 +108,12 @@ export function LoginPage() {
             </Button>
           </div>
         </div>
-      </LoginLayout>
+      </AuthLayout>
     );
   }
 
   return (
-    <LoginLayout>
+    <AuthLayout>
       <p className="mb-5 text-xs font-semibold tracking-wide text-focus">
         BIENVENIDA A TU ESPACIO
       </p>
@@ -184,6 +184,6 @@ export function LoginPage() {
         Al ingresar accedés a la información de tu propia cuenta. Los terceros solo
         consultan lo que autorizás. No compartas tu contraseña.
       </p>
-    </LoginLayout>
+    </AuthLayout>
   );
 }

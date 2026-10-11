@@ -172,7 +172,7 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     renderApp();
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: /crear tu cuenta/i }),
+      await screen.findByRole('heading', { level: 1, name: /creá tu cuenta/i }),
     ).toBeInTheDocument();
     await audit(document.body);
   });

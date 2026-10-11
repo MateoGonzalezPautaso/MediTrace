@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CONSENT_REQUIRED_MESSAGE,
-  MIN_FULL_NAME_LENGTH,
   MIN_PASSWORD_LENGTH,
   VALIDATION_SUMMARY_MESSAGE,
   validateRegisterForm,
@@ -11,7 +10,9 @@ import type { RegisterFormValues } from '../src/hooks/useRegisterForm';
 
 const VALID_VALUES: RegisterFormValues = {
   email: 'ana.perez@example.com',
-  fullName: 'Ana Pérez',
+  firstName: 'Ana',
+  lastName: 'Pérez',
+  passwordConfirmation: 'Synthetic#2026',
   password: 'Synthetic#2026',
   consent: true,
 };
@@ -28,13 +29,17 @@ describe('validateRegisterForm', () => {
   it('rejects every mandatory field when the form is empty', () => {
     const errors = validateRegisterForm({
       email: '',
-      fullName: '',
+      firstName: '',
+      lastName: '',
+      passwordConfirmation: '',
       password: '',
       consent: false,
     });
 
     expect(errors.email).toBeDefined();
-    expect(errors.fullName).toBeDefined();
+    expect(errors.firstName).toBeDefined();
+    expect(errors.lastName).toBeDefined();
+    expect(errors.passwordConfirmation).toBeDefined();
     expect(errors.password).toBeDefined();
     expect(errors.consent).toBe(CONSENT_REQUIRED_MESSAGE);
   });
@@ -54,12 +59,26 @@ describe('validateRegisterForm', () => {
       .toBeUndefined();
   });
 
-  it('rejects a blank full name', () => {
-    expect(validateRegisterForm(buildValues({ fullName: '   ' })).fullName).toBeDefined();
+  it('rejects blank names and surnames', () => {
+    const errors = validateRegisterForm(buildValues({ firstName: '   ', lastName: '  ' }));
+    expect(errors.firstName).toBeDefined();
+    expect(errors.lastName).toBeDefined();
   });
 
-  it(`rejects a full name shorter than ${MIN_FULL_NAME_LENGTH} characters`, () => {
-    expect(validateRegisterForm(buildValues({ fullName: 'A' })).fullName).toBeDefined();
+  it('accepts initials and compound names without imposing extra name rules', () => {
+    expect(validateRegisterForm(buildValues({ firstName: 'A', lastName: 'B' }))).toEqual({});
+    expect(validateRegisterForm(buildValues({ firstName: 'Ana María', lastName: 'Pérez del Río' }))).toEqual({});
+  });
+
+  it('requires a matching password confirmation without trimming either password', () => {
+    expect(validateRegisterForm(buildValues({ passwordConfirmation: '' })).passwordConfirmation).toBeDefined();
+    expect(validateRegisterForm(buildValues({ passwordConfirmation: 'Different#2026' })).passwordConfirmation).toBeDefined();
+    expect(validateRegisterForm(buildValues({ passwordConfirmation: 'Synthetic#2026 ' })).passwordConfirmation).toBeDefined();
+    expect(validateRegisterForm(buildValues({ password: ' Synthetic#2026 ', passwordConfirmation: ' Synthetic#2026 ' }))).toEqual({});
+  });
+
+  it('keeps the eight-character minimum required by the current API', () => {
+    expect(validateRegisterForm(buildValues({ password: '12345678', passwordConfirmation: '12345678' }))).toEqual({});
   });
 
   it('rejects a blank password', () => {

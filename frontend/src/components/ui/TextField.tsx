@@ -20,6 +20,7 @@ export interface TextFieldProps {
   isSubmitting?: boolean;
   inputRef?: Ref<HTMLInputElement>;
   appearance?: 'default' | 'brand';
+  passwordVisibilityLabel?: string;
 }
 
 const CONTROL_CLASSES =
@@ -40,6 +41,7 @@ export function TextField({
   isSubmitting = false,
   inputRef,
   appearance = 'default',
+  passwordVisibilityLabel = 'contraseña',
 }: TextFieldProps) {
   const generatedId = useId();
   const inputId = `${name}-${generatedId}`;
@@ -101,7 +103,7 @@ export function TextField({
           <button
             type="button"
             onClick={() => setIsPasswordVisible((current) => !current)}
-            aria-label={isPasswordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+            aria-label={`${isPasswordVisible ? 'Ocultar' : 'Mostrar'} ${passwordVisibilityLabel}`}
             aria-pressed={isPasswordVisible}
             className={cn(
               'absolute right-0 top-0 flex size-11 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800',

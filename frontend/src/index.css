@@ -19,7 +19,7 @@
 }
 
 @layer components {
-  .login-shell {
+  .auth-shell {
     display: grid;
     min-height: 100svh;
     grid-template-areas: "brand" "form" "information";
@@ -28,41 +28,49 @@
     color: var(--color-ink);
   }
 
-  .login-brand {
+  .auth-brand {
     grid-area: brand;
     padding: 1.5rem;
     background: var(--color-brand);
   }
 
-  .login-form {
+  .auth-form {
     grid-area: form;
     padding: 2rem 1.5rem 2.5rem;
   }
 
-  .login-information {
+  .auth-information {
     grid-area: information;
     padding: 2.5rem 1.5rem;
     background: var(--color-brand);
     color: var(--color-on-brand-muted);
   }
 
+  .auth-shell-register .auth-form {
+    padding-top: 2.5rem;
+  }
+
   @media (min-width: 64rem) {
-    .login-shell {
+    .auth-shell {
       grid-template-areas: "brand form" "information form";
       grid-template-columns: minmax(20rem, 34.4%) minmax(0, 1fr);
       grid-template-rows: auto 1fr;
     }
 
-    .login-brand {
+    .auth-brand {
       padding: 2.75rem clamp(2rem, 3.4vw, 4rem) 0;
     }
 
-    .login-information {
+    .auth-information {
       padding: 2.75rem clamp(2rem, 3.4vw, 4rem) 3rem;
     }
 
-    .login-form {
+    .auth-form {
       padding: clamp(3rem, 9.5vh, 6rem) clamp(3rem, 7vw, 7.5rem) 3rem;
+    }
+
+    .auth-shell-register .auth-form {
+      padding-top: 3.5rem;
     }
   }
 }

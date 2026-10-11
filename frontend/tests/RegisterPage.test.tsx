@@ -9,7 +9,9 @@ import type * as ConsentServiceModule from '../src/services/consentService';
 import { RegisterPage } from '../src/features/auth/RegisterPage';
 
 const VALID_EMAIL = 'ana.perez@example.com';
-const VALID_FULL_NAME = 'Ana Pérez';
+const VALID_FIRST_NAME = 'Ana';
+const VALID_LAST_NAME = 'Pérez';
+const VALID_FULL_NAME = `${VALID_FIRST_NAME} ${VALID_LAST_NAME}`;
 const VALID_PASSWORD = 'Synthetic#2026';
 
 const PRIVACY_NOTICE = {
@@ -81,8 +83,10 @@ async function renderRegisterPage() {
 
 async function fillTextFields(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/^correo electrónico/i), VALID_EMAIL);
-  await user.type(screen.getByLabelText(/^nombre completo/i), VALID_FULL_NAME);
+  await user.type(screen.getByLabelText(/^nombre/i), VALID_FIRST_NAME);
+  await user.type(screen.getByLabelText(/^apellido/i), VALID_LAST_NAME);
   await user.type(screen.getByLabelText(/^contraseña/i), VALID_PASSWORD);
+  await user.type(screen.getByLabelText(/^repetir contraseña/i), VALID_PASSWORD);
 }
 
 async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
@@ -102,7 +106,9 @@ describe('RegisterPage', () => {
     await renderRegisterPage();
 
     expect(screen.getByLabelText(/^correo electrónico/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^nombre completo/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^nombre/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^apellido/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^repetir contraseña/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^contraseña/i)).toBeInTheDocument();
     expect(consentCheckbox()).toBeInTheDocument();
   });
@@ -112,7 +118,9 @@ describe('RegisterPage', () => {
 
     const fields = [
       screen.getByLabelText(/^correo electrónico/i),
-      screen.getByLabelText(/^nombre completo/i),
+      screen.getByLabelText(/^nombre/i),
+      screen.getByLabelText(/^apellido/i),
+      screen.getByLabelText(/^repetir contraseña/i),
       screen.getByLabelText(/^contraseña/i),
       consentCheckbox(),
     ];
@@ -164,7 +172,7 @@ describe('RegisterPage', () => {
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText(/^correo electrónico/i)).toHaveFocus();
+      expect(screen.getByLabelText(/^nombre/i)).toHaveFocus();
     });
   });
 
@@ -173,8 +181,10 @@ describe('RegisterPage', () => {
     await renderRegisterPage();
 
     await user.type(screen.getByLabelText(/^correo electrónico/i), 'no-es-mail');
-    await user.type(screen.getByLabelText(/^nombre completo/i), VALID_FULL_NAME);
+    await user.type(screen.getByLabelText(/^nombre/i), VALID_FIRST_NAME);
+    await user.type(screen.getByLabelText(/^apellido/i), VALID_LAST_NAME);
     await user.type(screen.getByLabelText(/^contraseña/i), VALID_PASSWORD);
+    await user.type(screen.getByLabelText(/^repetir contraseña/i), VALID_PASSWORD);
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
 
     expect(registerUserMock).not.toHaveBeenCalled();
@@ -188,7 +198,8 @@ describe('RegisterPage', () => {
     await renderRegisterPage();
 
     await user.type(screen.getByLabelText(/^correo electrónico/i), VALID_EMAIL);
-    await user.type(screen.getByLabelText(/^nombre completo/i), VALID_FULL_NAME);
+    await user.type(screen.getByLabelText(/^nombre/i), VALID_FIRST_NAME);
+    await user.type(screen.getByLabelText(/^apellido/i), VALID_LAST_NAME);
     await user.type(screen.getByLabelText(/^contraseña/i), '1234567');
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
 
@@ -255,8 +266,10 @@ describe('RegisterPage', () => {
     await renderRegisterPage();
 
     await user.type(screen.getByLabelText(/^correo electrónico/i), `  ${VALID_EMAIL}  `);
-    await user.type(screen.getByLabelText(/^nombre completo/i), `  ${VALID_FULL_NAME}  `);
+    await user.type(screen.getByLabelText(/^nombre/i), `  ${VALID_FIRST_NAME}  `);
+    await user.type(screen.getByLabelText(/^apellido/i), `  ${VALID_LAST_NAME}  `);
     await user.type(screen.getByLabelText(/^contraseña/i), VALID_PASSWORD);
+    await user.type(screen.getByLabelText(/^repetir contraseña/i), VALID_PASSWORD);
     await user.click(consentCheckbox());
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
 
@@ -330,24 +343,29 @@ describe('RegisterPage', () => {
     registerUserMock.mockResolvedValue(CREATED_SESSION);
     await renderRegisterPage();
 
-    const emailInput = screen.getByLabelText(/^correo electrónico/i);
-    emailInput.focus();
-    expect(emailInput).toHaveFocus();
-
-    await user.keyboard(VALID_EMAIL);
+    const firstNameInput = screen.getByLabelText(/^nombre/i);
+    firstNameInput.focus();
+    expect(firstNameInput).toHaveFocus();
+    await user.keyboard(VALID_FIRST_NAME);
     await user.tab();
-    expect(screen.getByLabelText(/^nombre completo/i)).toHaveFocus();
-    await user.keyboard(VALID_FULL_NAME);
+    expect(screen.getByLabelText(/^apellido/i)).toHaveFocus();
+    await user.keyboard(VALID_LAST_NAME);
+    await user.tab();
+    expect(screen.getByLabelText(/^correo electrónico/i)).toHaveFocus();
+    await user.keyboard(VALID_EMAIL);
     await user.tab();
     expect(screen.getByLabelText(/^contraseña/i)).toHaveFocus();
     await user.keyboard(VALID_PASSWORD);
-
     await user.tab();
-    expect(screen.getByRole('button', { name: /mostrar contraseña/i })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Mostrar contraseña' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText(/^repetir contraseña/i)).toHaveFocus();
+    await user.keyboard(VALID_PASSWORD);
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Mostrar confirmación de contraseña' })).toHaveFocus();
     await user.tab();
     expect(consentCheckbox()).toHaveFocus();
     await user.keyboard(' ');
-
     await user.tab();
     expect(screen.getByRole('button', { name: /crear cuenta/i })).toHaveFocus();
     await user.keyboard('{Enter}');
@@ -370,5 +388,53 @@ describe('RegisterPage', () => {
 
     await user.click(screen.getByRole('button', { name: /ocultar contraseña/i }));
     expect(passwordInput).toHaveAttribute('type', 'password');
+  });
+
+  it('blocks mismatched passwords, focuses confirmation and allows correction', async () => {
+    const user = userEvent.setup();
+    registerUserMock.mockResolvedValue(CREATED_SESSION);
+    await renderRegisterPage();
+    await fillValidForm(user);
+    const confirmation = screen.getByLabelText(/^repetir contraseña/i);
+    await user.clear(confirmation);
+    await user.type(confirmation, 'Different#2026');
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+
+    expect(registerUserMock).not.toHaveBeenCalled();
+    expect(await screen.findByText('Las contraseñas no coinciden.')).toBeInTheDocument();
+    expect(confirmation).toHaveFocus();
+    await user.clear(confirmation);
+    await user.type(confirmation, VALID_PASSWORD);
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+    expect(await screen.findByText(/tu cuenta fue creada correctamente/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute('href', '/login');
+  });
+
+  it('associates a server full-name error with the first name field', async () => {
+    const user = userEvent.setup();
+    registerUserMock.mockRejectedValue(buildAxiosError(422, {
+      detail: [{ loc: ['body', 'full_name'], msg: 'Invalid full name', type: 'value_error' }],
+    }));
+    await renderRegisterPage();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+
+    await waitFor(() => expect(screen.getByLabelText(/^nombre/i)).toHaveFocus());
+    expect(screen.getByLabelText(/^nombre/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByText(/tu cuenta fue creada correctamente/i)).not.toBeInTheDocument();
+  });
+
+  it('retries the privacy notice without losing data or accepting consent', async () => {
+    const user = userEvent.setup();
+    fetchPrivacyNoticeMock.mockRejectedValueOnce(new Error('offline'));
+    render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+    await screen.findByText(/hoy no se puede crear una cuenta/i);
+    await user.type(screen.getByLabelText(/^nombre/i), VALID_FIRST_NAME);
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /crear cuenta/i })).toBeEnabled());
+    expect(screen.getByLabelText(/^nombre/i)).toHaveValue(VALID_FIRST_NAME);
+    expect(consentCheckbox()).not.toBeChecked();
+    expect(registerUserMock).not.toHaveBeenCalled();
   });
 });

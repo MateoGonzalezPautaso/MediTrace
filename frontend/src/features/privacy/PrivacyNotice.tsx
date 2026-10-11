@@ -23,14 +23,14 @@ function RequirementBadge({ required }: { required: boolean }) {
   );
 }
 
-function CategoryItem({ category }: { category: DataCategory }) {
+function CategoryItem({ category, isBrand }: { category: DataCategory; isBrand: boolean }) {
   return (
-    <li className="flex flex-col gap-1 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+    <li className={cn('flex flex-col gap-1', isBrand ? 'border-t border-control-border/40 py-3' : 'rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200')}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold text-slate-900">{category.category}</span>
+        <span className={cn('font-semibold', isBrand ? 'text-ink' : 'text-slate-900')}>{category.category}</span>
         <RequirementBadge required={category.required} />
       </div>
-      <p className="text-sm text-slate-700">{category.purpose}</p>
+      <p className={cn('text-sm', isBrand ? 'leading-relaxed text-muted' : 'text-slate-700')}>{category.purpose}</p>
     </li>
   );
 }
@@ -39,30 +39,32 @@ export interface PrivacyNoticeProps {
   notice: PrivacyNoticeData;
   className?: string;
   heading?: string;
+  appearance?: 'default' | 'brand';
 }
 
-export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING }: PrivacyNoticeProps) {
+export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, appearance = 'default' }: PrivacyNoticeProps) {
+  const isBrand = appearance === 'brand';
   return (
     <section
       aria-labelledby="aviso-privacidad-titulo"
       className={cn('flex flex-col gap-3', className)}
     >
       <div className="flex items-start gap-2">
-        <ClipboardList className="mt-0.5 size-5 shrink-0 text-blue-800" aria-hidden="true" />
-        <h2 id="aviso-privacidad-titulo" className="text-lg font-bold text-slate-900">
+        {!isBrand ? <ClipboardList className="mt-0.5 size-5 shrink-0 text-blue-800" aria-hidden="true" /> : null}
+        <h2 id="aviso-privacidad-titulo" className={isBrand ? 'text-2xl font-semibold tracking-tight text-ink' : 'text-lg font-bold text-slate-900'}>
           {heading}
         </h2>
       </div>
 
-      <p className="text-sm text-slate-700">{notice.summary}</p>
+      <p className={isBrand ? 'mt-2 text-base leading-relaxed text-ink' : 'text-sm text-slate-700'}>{notice.summary}</p>
 
-      <ul className="flex flex-col gap-2" data-testid="categorias-datos">
+      <ul className={isBrand ? 'grid gap-x-6 min-[80rem]:grid-cols-2' : 'flex flex-col gap-2'} data-testid="categorias-datos">
         {notice.data_categories.map((category) => (
-          <CategoryItem key={category.category} category={category} />
+          <CategoryItem key={category.category} category={category} isBrand={isBrand} />
         ))}
       </ul>
 
-      <p className="text-sm text-slate-700">
+      <p className={isBrand ? 'text-sm text-muted' : 'text-sm text-slate-700'}>
         Condiciones vigentes: versión{' '}
         <span className="font-semibold">{notice.policy_version}</span>, publicadas el{' '}
         {formatEffectiveDate(notice.effective_from)}.
