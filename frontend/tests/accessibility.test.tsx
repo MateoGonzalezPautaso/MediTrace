@@ -5,12 +5,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as AuthServiceModule from '../src/services/authService';
+import type * as TreatmentServiceModule from '../src/services/treatmentService';
 import type * as ConsentServiceModule from '../src/services/consentService';
 import { App } from '../src/App';
 
 const refreshSessionMock = vi.hoisted(() => vi.fn());
 const loginUserMock = vi.hoisted(() => vi.fn());
 const fetchPrivacyNoticeMock = vi.hoisted(() => vi.fn());
+const listTreatmentsMock = vi.hoisted(() => vi.fn());
 const fetchConsentStateMock = vi.hoisted(() => vi.fn());
 const fetchConsentHistoryMock = vi.hoisted(() => vi.fn());
 const revokeConsentMock = vi.hoisted(() => vi.fn());
@@ -29,6 +31,11 @@ vi.mock('../src/services/consentService', async (importOriginal) => {
     fetchConsentHistory: fetchConsentHistoryMock,
     revokeConsent: revokeConsentMock,
   };
+});
+
+vi.mock('../src/services/treatmentService', async (importOriginal) => {
+  const actual = await importOriginal<typeof TreatmentServiceModule>();
+  return { ...actual, listTreatments: listTreatmentsMock };
 });
 
 const AUTHENTICATED_SESSION = {
@@ -143,6 +150,7 @@ async function renderAuthenticatedPrivacyPage() {
 beforeEach(() => {
   refreshSessionMock.mockReset().mockRejectedValue(new Error('sin cookie'));
   loginUserMock.mockReset();
+  listTreatmentsMock.mockReset().mockResolvedValue([]);
   fetchPrivacyNoticeMock.mockReset().mockResolvedValue(PRIVACY_NOTICE);
   fetchConsentStateMock.mockReset();
   fetchConsentHistoryMock.mockReset();
@@ -228,11 +236,11 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     await audit(container);
   });
 
-  it('la pantalla de sesión iniciada no tiene violaciones', async () => {
+  it('el destino del login con sesión activa no tiene violaciones', async () => {
     refreshSessionMock.mockReset().mockResolvedValue(AUTHENTICATED_SESSION);
     const { container } = renderApp('/login');
 
-    expect(await screen.findByText(/iniciaste sesión correctamente/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
     await audit(container);
   });
 

@@ -1,0 +1,24 @@
+export const DEFAULT_AUTHENTICATED_PATH = '/tratamientos';
+
+const INTERNAL_ORIGIN = 'https://meditrace.invalid';
+const PRIVATE_PATH_PATTERN = /^\/(?:medicamentos|privacidad|tratamientos(?:\/(?:nuevo|\d+(?:\/horarios)?))?)\/?$/i;
+
+export function getLoginDestination(state: unknown): string {
+  if (
+    typeof state !== 'object' || state === null ||
+    !('returnTo' in state) || typeof state.returnTo !== 'string' ||
+    !state.returnTo.startsWith('/')
+  ) {
+    return DEFAULT_AUTHENTICATED_PATH;
+  }
+
+  try {
+    const destination = new URL(state.returnTo, INTERNAL_ORIGIN);
+    if (destination.origin !== INTERNAL_ORIGIN || !PRIVATE_PATH_PATTERN.test(destination.pathname)) {
+      return DEFAULT_AUTHENTICATED_PATH;
+    }
+    return `${destination.pathname}${destination.search}${destination.hash}`;
+  } catch {
+    return DEFAULT_AUTHENTICATED_PATH;
+  }
+}

@@ -1,6 +1,7 @@
 import { Navigate, Outlet } from 'react-router-dom';
 
 import { useAuth } from '../../context/AuthContext';
+import { DEFAULT_AUTHENTICATED_PATH } from '../../utils/authNavigation';
 import { AuthLayout } from './AuthLayout';
 
 export function RegistrationRoute() {
@@ -16,7 +17,7 @@ export function RegistrationRoute() {
   }
 
   if (status === 'authenticated') {
-    return <Navigate to="/" replace />;
+    return <Navigate to={DEFAULT_AUTHENTICATED_PATH} replace />;
   }
 
   return <Outlet />;
