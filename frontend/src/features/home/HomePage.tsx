@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-import brandSheet from '../../assets/meditrace-brand.png';
+import transparentLogo from '../../assets/meditrace-logo-transparent.png';
 import { Button } from '../../components/ui/Button';
 import { useAuth } from '../../context/AuthContext';
 import { LoginPrivacyNotice } from '../auth/LoginPrivacyNotice';
@@ -58,9 +58,7 @@ const QUESTIONS = [
 
 function BrandMark() {
   return (
-    <svg role="img" aria-label="MediTrace" viewBox="200 150 912 160" className="h-auto w-44 max-w-full mix-blend-multiply">
-      <image href={brandSheet} width="1312" height="1199" />
-    </svg>
+    <img src={transparentLogo} alt="MediTrace" width={912} height={160} className="h-auto w-36 max-w-full md:w-44" />
   );
 }
 

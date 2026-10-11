@@ -137,11 +137,11 @@
     margin-top: 2rem;
   }
 
-  .landing-shell a > svg:last-child {
+  .landing-shell a:not(.landing-brand-link) > svg:last-child {
     transition: transform 150ms ease;
   }
 
-  .landing-shell a:hover > svg:last-child {
+  .landing-shell a:not(.landing-brand-link):hover > svg:last-child {
     transform: translateX(3px);
   }
 
@@ -442,7 +442,6 @@
   @media (max-width: 47.99rem) {
     .landing-container { width: calc(100% - 2.5rem); }
     .landing-header { gap: .75rem; padding-block: 1rem; }
-    .landing-brand-link > svg { width: 9rem; }
     .landing-navigation { gap: .75rem; }
     .landing-hero { grid-template-columns: minmax(0, 1fr); padding-block: 2.5rem 1.5rem; gap: 2.5rem; }
     .landing-title { font-size: clamp(2.45rem, 7.5vw, 3.5rem); }
@@ -464,8 +463,8 @@
 
   @media (prefers-reduced-motion: reduce) {
     .landing-hero-copy, .landing-illustration { animation: none; }
-    .landing-shell a > svg:last-child, .landing-question summary > svg { transition: none; }
-    .landing-shell a:hover > svg:last-child { transform: none; }
+    .landing-shell a:not(.landing-brand-link) > svg:last-child, .landing-question summary > svg { transition: none; }
+    .landing-shell a:not(.landing-brand-link):hover > svg:last-child { transform: none; }
   }
 
   .auth-shell {
