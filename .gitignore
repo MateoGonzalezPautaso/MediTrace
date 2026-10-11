@@ -41,3 +41,6 @@ postgres_data/
 
 # AI related
 .agents/
+
+# docs
+/clases_pdf
