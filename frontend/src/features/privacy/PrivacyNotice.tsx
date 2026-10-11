@@ -40,10 +40,18 @@ export interface PrivacyNoticeProps {
   className?: string;
   heading?: string;
   appearance?: 'default' | 'brand';
+  collapsibleCategories?: boolean;
 }
 
-export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, appearance = 'default' }: PrivacyNoticeProps) {
+export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, appearance = 'default', collapsibleCategories = false }: PrivacyNoticeProps) {
   const isBrand = appearance === 'brand';
+  const categories = (
+    <ul className={isBrand ? 'grid gap-x-6 min-[80rem]:grid-cols-2' : 'flex flex-col gap-2'} data-testid="categorias-datos">
+      {notice.data_categories.map((category) => (
+        <CategoryItem key={category.category} category={category} isBrand={isBrand} />
+      ))}
+    </ul>
+  );
   return (
     <section
       aria-labelledby="aviso-privacidad-titulo"
@@ -58,11 +66,14 @@ export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, app
 
       <p className={isBrand ? 'mt-2 text-base leading-relaxed text-ink' : 'text-sm text-slate-700'}>{notice.summary}</p>
 
-      <ul className={isBrand ? 'grid gap-x-6 min-[80rem]:grid-cols-2' : 'flex flex-col gap-2'} data-testid="categorias-datos">
-        {notice.data_categories.map((category) => (
-          <CategoryItem key={category.category} category={category} isBrand={isBrand} />
-        ))}
-      </ul>
+      {collapsibleCategories ? (
+        <details className="rounded-md">
+          <summary className="min-h-11 cursor-pointer content-center rounded font-semibold text-focus underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
+            Ver qué datos tratamos y para qué
+          </summary>
+          <div className="pt-3">{categories}</div>
+        </details>
+      ) : categories}
 
       <p className={isBrand ? 'text-sm text-muted' : 'text-sm text-slate-700'}>
         Condiciones vigentes: versión{' '}

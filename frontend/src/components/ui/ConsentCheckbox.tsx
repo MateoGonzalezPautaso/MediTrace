@@ -51,9 +51,10 @@ export function ConsentCheckbox({
           </label>
 
           <p id={hintId} className="text-sm leading-relaxed text-muted">
-            Aceptás la versión <span className="font-semibold">{policyVersion}</span> de
-            las condiciones. Es una acción explícita: la cuenta no se crea sin esta
-            casilla marcada. Podés revocar el consentimiento cuando quieras.
+            Al crear la cuenta se registrarán tu aceptación de la versión{' '}
+            <span className="font-semibold">{policyVersion}</span> y su fecha y hora.
+            La cuenta no se crea sin esta casilla marcada. Podés consultar y revocar
+            el consentimiento desde Privacidad y consentimiento al iniciar sesión.
           </p>
         </div>
       </div>

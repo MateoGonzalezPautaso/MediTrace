@@ -25,7 +25,6 @@ export function MainLayout() {
   const { status } = useAuth();
   const routeTitle = resolveRouteTitle(location.pathname);
   const isAuthPage = ['/login', '/registro'].includes(location.pathname);
-  const showSessionNavigation = location.pathname === '/registro' && status === 'authenticated';
 
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
@@ -40,19 +39,19 @@ export function MainLayout() {
         Saltar al contenido principal
       </a>
 
-      {!isAuthPage || showSessionNavigation ? (
+      {!isAuthPage ? (
         <header className="border-b border-slate-300 bg-white">
           <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
-            {!isAuthPage ? <Link
+            <Link
               to="/login"
               className="rounded text-xl font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
             >
               MediTrace
-            </Link> : null}
+            </Link>
             <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
-              {!isAuthPage ? <p className="text-sm text-slate-700">
+              <p className="text-sm text-slate-700">
                 Gestión y seguimiento de tratamientos farmacológicos
-              </p> : null}
+              </p>
 
               {/*
                 El consentimiento es revocable, así que el acceso a la pantalla tiene

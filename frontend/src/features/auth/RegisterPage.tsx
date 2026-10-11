@@ -213,7 +213,7 @@ export function RegisterPage() {
             </Button>
           ) : null}
           {notice !== null ? (
-            <PrivacyNotice notice={notice} appearance="brand" heading="Antes de aceptar: qué datos tratamos y para qué" />
+            <PrivacyNotice notice={notice} appearance="brand" heading="Antes de aceptar: qué datos tratamos y para qué" collapsibleCategories />
           ) : null}
         </section>
 
@@ -227,12 +227,6 @@ export function RegisterPage() {
               disabled={isSubmitting}
               inputRef={consentRef}
             />
-            <Alert tone="info" title="Tu aceptación se registra al crear la cuenta" className="bg-brand/5 text-ink ring-0 [&>svg]:text-ink">
-              <p>
-                Se guardarán la fecha y hora de aceptación y la versión {notice.policy_version} de
-                estas condiciones. Todavía no otorgaste tu consentimiento.
-              </p>
-            </Alert>
           </>
         ) : null}
 
@@ -249,10 +243,6 @@ export function RegisterPage() {
         </Button>
       </form>
 
-      <p className="mt-6 text-sm leading-relaxed text-muted">
-        Para crear la cuenta, completá los datos obligatorios y aceptá el consentimiento.
-        Podés consultarlo y revocarlo desde Privacidad y consentimiento al iniciar sesión.
-      </p>
       <Link
         to="/login"
         className="mt-5 inline-flex min-h-11 items-center rounded text-sm font-semibold text-focus underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"

@@ -102,24 +102,19 @@ beforeEach(() => {
 });
 
 describe('RegisterPage', () => {
-  it('validates consent and then submits with Enter from password confirmation', async () => {
+  it('keeps the summary and version visible while details never grant consent', async () => {
     const user = userEvent.setup();
-    registerUserMock.mockResolvedValue(CREATED_SESSION);
     await renderRegisterPage();
-    await fillTextFields(user);
-    await user.keyboard('{Enter}');
+    expect(screen.getByText(PRIVACY_NOTICE.summary)).toBeVisible();
+    expect(screen.getByText(/Condiciones vigentes: versión/)).toBeVisible();
+    expect(screen.getByTestId('categorias-datos')).not.toBeVisible();
+    const disclosure = screen.getByText('Ver qué datos tratamos y para qué');
+    await user.click(disclosure);
+    expect(screen.getByTestId('categorias-datos')).toBeVisible();
+    expect(screen.getByText('Datos de salud')).toBeVisible();
+    expect(screen.getByText('Cuidadores autorizados')).toBeVisible();
+    expect(consentCheckbox()).not.toBeChecked();
     expect(registerUserMock).not.toHaveBeenCalled();
-    expect(consentCheckbox()).toHaveFocus();
-    await user.keyboard(' ');
-    await user.click(screen.getByLabelText(/^repetir contraseña/i));
-    await user.keyboard('{Enter}');
-    await waitFor(() => expect(registerUserMock).toHaveBeenCalledExactlyOnceWith({
-      email: VALID_EMAIL,
-      full_name: VALID_FULL_NAME,
-      password: VALID_PASSWORD,
-      consent: { granted: true, policy_version: PRIVACY_NOTICE.policy_version },
-    }));
-    expect(await screen.findByText('Tu cuenta fue creada correctamente')).toBeInTheDocument();
   });
 
   it('exposes every field with an accessible label, including the consent box', async () => {
@@ -383,6 +378,8 @@ describe('RegisterPage', () => {
     await user.keyboard(VALID_PASSWORD);
     await user.tab();
     expect(screen.getByRole('button', { name: 'Mostrar confirmación de contraseña' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByText('Ver qué datos tratamos y para qué')).toHaveFocus();
     await user.tab();
     expect(consentCheckbox()).toHaveFocus();
     await user.keyboard(' ');

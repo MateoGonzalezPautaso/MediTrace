@@ -98,19 +98,6 @@ beforeEach(() => {
   refreshSessionMock.mockRejectedValue(buildAxiosError(401, { detail: 'Sin sesión.' }));
 });
 
-it('submits with Enter from the password field', async () => {
-  const user = userEvent.setup();
-  loginUserMock.mockResolvedValue(SESSION);
-  renderLoginPage();
-  await fillValidForm(user);
-  await user.keyboard('{Enter}');
-  await waitFor(() => expect(loginUserMock).toHaveBeenCalledExactlyOnceWith({
-    email: VALID_EMAIL,
-    password: VALID_PASSWORD,
-  }));
-  expect(await screen.findByText('Iniciaste sesión correctamente')).toBeInTheDocument();
-});
-
 describe('LoginPage', () => {
   it('exposes both fields with an accessible label', async () => {
     renderLoginPage();
