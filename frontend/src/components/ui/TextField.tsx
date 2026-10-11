@@ -19,6 +19,7 @@ export interface TextFieldProps {
   hint?: string;
   isSubmitting?: boolean;
   inputRef?: Ref<HTMLInputElement>;
+  appearance?: 'default' | 'brand';
 }
 
 const CONTROL_CLASSES =
@@ -38,6 +39,7 @@ export function TextField({
   hint,
   isSubmitting = false,
   inputRef,
+  appearance = 'default',
 }: TextFieldProps) {
   const generatedId = useId();
   const inputId = `${name}-${generatedId}`;
@@ -48,6 +50,7 @@ export function TextField({
   const isPassword = type === 'password';
   const resolvedType = isPassword && isPasswordVisible ? 'text' : type;
   const hasError = Boolean(error);
+  const isBrand = appearance === 'brand';
 
   const describedBy = [hint ? hintId : null, hasError ? errorId : null]
     .filter((entry): entry is string => entry !== null)
@@ -55,14 +58,14 @@ export function TextField({
 
   return (
     <div className="flex flex-col gap-2">
-      <Label.Root htmlFor={inputId} className="text-base font-semibold text-slate-900">
+      <Label.Root htmlFor={inputId} className={cn('text-base font-semibold text-slate-900', isBrand && 'text-ink')}>
         {label}
-        <span aria-hidden="true" className="ml-1 text-red-700">
+        <span aria-hidden="true" className={cn('ml-1 text-red-700', isBrand && 'text-danger')}>
           *
         </span>
       </Label.Root>
 
-      {hint ? (
+      {hint && !isBrand ? (
         <p id={hintId} className="text-sm text-slate-700">
           {hint}
         </p>
@@ -88,6 +91,8 @@ export function TextField({
           className={cn(
             CONTROL_CLASSES,
             hasError ? 'border-red-700' : 'border-slate-400',
+            isBrand && 'min-h-12 rounded-md border bg-surface text-ink focus-visible:outline-focus disabled:bg-canvas disabled:text-muted',
+            isBrand && (hasError ? 'border-danger' : 'border-control-border'),
             isPassword ? 'pr-12' : undefined,
           )}
         />
@@ -98,7 +103,10 @@ export function TextField({
             onClick={() => setIsPasswordVisible((current) => !current)}
             aria-label={isPasswordVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             aria-pressed={isPasswordVisible}
-            className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
+            className={cn(
+              'absolute right-0 top-0 flex size-11 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800',
+              isBrand && 'top-0.5 right-0.5 rounded-md text-muted hover:bg-canvas focus-visible:outline-focus',
+            )}
           >
             {isPasswordVisible ? (
               <EyeOff className="size-5" aria-hidden="true" />
@@ -109,9 +117,13 @@ export function TextField({
         ) : null}
       </div>
 
+      {hint && isBrand ? (
+        <p id={hintId} className="text-sm text-muted">{hint}</p>
+      ) : null}
+
       {hasError ? (
-        <p id={errorId} className="flex items-center gap-2 text-sm font-medium text-red-800">
-          <AlertCircle className="size-4 shrink-0 text-red-700" aria-hidden="true" />
+        <p id={errorId} className={cn('flex items-center gap-2 text-sm font-medium text-red-800', isBrand && 'text-danger')}>
+          <AlertCircle className={cn('size-4 shrink-0 text-red-700', isBrand && 'text-danger')} aria-hidden="true" />
           <span>{error}</span>
         </p>
       ) : null}

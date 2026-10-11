@@ -28,6 +28,18 @@ const logoutUserMock = vi.hoisted(() => vi.fn());
 const refreshSessionMock = vi.hoisted(() => vi.fn());
 const storeAccessTokenMock = vi.hoisted(() => vi.fn());
 const clearAccessTokenMock = vi.hoisted(() => vi.fn());
+const fetchPrivacyNoticeMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/consentService', () => ({
+  fetchPrivacyNotice: fetchPrivacyNoticeMock,
+}));
+
+const PUBLIC_NOTICE = {
+  policy_version: '1.0',
+  effective_from: '2026-10-01',
+  summary: 'Aviso sintético para las pruebas de acceso.',
+  data_categories: [{ category: 'Datos de cuenta', purpose: 'Permitir el acceso.', required: true }],
+};
 
 vi.mock('../src/services/authService', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthServiceModule>();
@@ -81,6 +93,7 @@ beforeEach(() => {
   refreshSessionMock.mockReset();
   storeAccessTokenMock.mockReset();
   clearAccessTokenMock.mockReset();
+  fetchPrivacyNoticeMock.mockReset().mockResolvedValue(PUBLIC_NOTICE);
   // Sin cookie en el navegador: la restauracion inicial falla y queda deslogueado.
   refreshSessionMock.mockRejectedValue(buildAxiosError(401, { detail: 'Sin sesión.' }));
 });
@@ -204,6 +217,9 @@ describe('LoginPage', () => {
 
     expect(await screen.findByText(/iniciaste sesión correctamente/i)).toBeInTheDocument();
     expect(await screen.findByText(VALID_EMAIL)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
+    expect(screen.getByRole('link', { name: 'Crear tratamiento' })).toHaveAttribute('href', '/tratamientos/nuevo');
+    expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');
   });
 
   it('moves the focus to the confirmation once logged in', async () => {
@@ -329,7 +345,7 @@ describe('LoginPage', () => {
   it('offers a link to create an account', async () => {
     renderLoginPage();
 
-    expect(await screen.findByRole('link', { name: /creá una cuenta/i })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: /crear cuenta/i })).toHaveAttribute(
       'href',
       '/registro',
     );
@@ -384,5 +400,60 @@ describe('LoginPage', () => {
     renderLoginPage();
 
     expect(screen.getByText(/verificando tu sesión/i)).toBeInTheDocument();
+  });
+
+  it('loads the public notice only on demand and preserves the form when it closes', async () => {
+    const user = userEvent.setup();
+    renderLoginPage();
+    const email = await screen.findByLabelText(/^correo electrónico/i);
+    await user.type(email, VALID_EMAIL);
+    expect(fetchPrivacyNoticeMock).not.toHaveBeenCalled();
+
+    const disclosure = screen.getByText('Leer el aviso de privacidad');
+    await user.click(disclosure);
+    expect(await screen.findByText(PUBLIC_NOTICE.summary)).toBeVisible();
+    expect(fetchPrivacyNoticeMock).toHaveBeenCalledTimes(1);
+
+    await user.click(disclosure);
+    expect(screen.getByText(PUBLIC_NOTICE.summary)).not.toBeVisible();
+    expect(email).toHaveValue(VALID_EMAIL);
+    await user.click(disclosure);
+    expect(screen.getByText(PUBLIC_NOTICE.summary)).toBeVisible();
+    expect(fetchPrivacyNoticeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('can retry the public notice without blocking login', async () => {
+    const user = userEvent.setup();
+    fetchPrivacyNoticeMock.mockRejectedValueOnce(new Error('offline'));
+    renderLoginPage();
+    const submit = await screen.findByRole('button', { name: /^iniciar sesión$/i });
+
+    await user.click(screen.getByText('Leer el aviso de privacidad'));
+    expect(await screen.findByText('No pudimos cargar el aviso de privacidad')).toBeVisible();
+    expect(submit).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByText(PUBLIC_NOTICE.summary)).toBeVisible();
+    expect(fetchPrivacyNoticeMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('No pudimos cargar el aviso de privacidad')).not.toBeInTheDocument();
+  });
+
+  it('disables submission while waiting for the login response', async () => {
+    const user = userEvent.setup();
+    let finishLogin: ((session: typeof SESSION) => void) | undefined;
+    loginUserMock.mockReturnValue(new Promise<typeof SESSION>((resolve) => {
+      finishLogin = resolve;
+    }));
+    renderLoginPage();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: /^iniciar sesión$/i }));
+
+    expect(await screen.findByRole('button', { name: 'Iniciando sesión…' })).toBeDisabled();
+    expect(screen.getByLabelText(/^correo electrónico/i)).toBeDisabled();
+    expect(screen.getByLabelText(/^contraseña/i)).toBeDisabled();
+    expect(loginUserMock).toHaveBeenCalledTimes(1);
+
+    finishLogin?.(SESSION);
+    expect(await screen.findByText(/iniciaste sesión correctamente/i)).toBeInTheDocument();
   });
 });

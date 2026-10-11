@@ -3,6 +3,68 @@
 @theme {
   --color-medi-primary: #1d4ed8;
   --color-medi-primary-hover: #1e40af;
+  --color-canvas: #f8f9f7;
+  --color-surface: #ffffff;
+  --color-ink: #1b3e50;
+  --color-muted: #52636b;
+  --color-brand: #1b3e50;
+  --color-brand-hover: #102f40;
+  --color-on-brand: #ffffff;
+  --color-on-brand-muted: #d5e3e7;
+  --color-accent: #b8e6e0;
+  --color-focus: #256e6b;
+  --color-control-border: #7b8b91;
+  --color-danger: #943e38;
+  --color-danger-surface: #fcf0ed;
+}
+
+@layer components {
+  .login-shell {
+    display: grid;
+    min-height: 100svh;
+    grid-template-areas: "brand" "form" "information";
+    grid-template-columns: minmax(0, 1fr);
+    background: var(--color-canvas);
+    color: var(--color-ink);
+  }
+
+  .login-brand {
+    grid-area: brand;
+    padding: 1.5rem;
+    background: var(--color-brand);
+  }
+
+  .login-form {
+    grid-area: form;
+    padding: 2rem 1.5rem 2.5rem;
+  }
+
+  .login-information {
+    grid-area: information;
+    padding: 2.5rem 1.5rem;
+    background: var(--color-brand);
+    color: var(--color-on-brand-muted);
+  }
+
+  @media (min-width: 64rem) {
+    .login-shell {
+      grid-template-areas: "brand form" "information form";
+      grid-template-columns: minmax(20rem, 34.4%) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+    }
+
+    .login-brand {
+      padding: 2.75rem clamp(2rem, 3.4vw, 4rem) 0;
+    }
+
+    .login-information {
+      padding: 2.75rem clamp(2rem, 3.4vw, 4rem) 3rem;
+    }
+
+    .login-form {
+      padding: clamp(3rem, 9.5vh, 6rem) clamp(3rem, 7vw, 7.5rem) 3rem;
+    }
+  }
 }
 
 html {

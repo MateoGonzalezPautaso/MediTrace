@@ -24,6 +24,7 @@ export function MainLayout() {
   const location = useLocation();
   const { status } = useAuth();
   const routeTitle = resolveRouteTitle(location.pathname);
+  const isLoginPage = location.pathname === '/login';
 
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
@@ -38,45 +39,47 @@ export function MainLayout() {
         Saltar al contenido principal
       </a>
 
-      <header className="border-b border-slate-300 bg-white">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
-          <Link
-            to="/login"
-            className="rounded text-xl font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
-          >
-            MediTrace
-          </Link>
-          <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
-            <p className="text-sm text-slate-700">
-              Gestión y seguimiento de tratamientos farmacológicos
-            </p>
+      {!isLoginPage ? (
+        <header className="border-b border-slate-300 bg-white">
+          <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
+            <Link
+              to="/login"
+              className="rounded text-xl font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
+            >
+              MediTrace
+            </Link>
+            <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
+              <p className="text-sm text-slate-700">
+                Gestión y seguimiento de tratamientos farmacológicos
+              </p>
 
-            {/*
-              El consentimiento es revocable, así que el acceso a la pantalla tiene
-              que estar a la vista y no escondido detrás de la sesión.
-            */}
-            {status === 'authenticated' ? (
-              <nav aria-label="Secciones" className="flex flex-wrap items-center gap-4">
-                <Link to="/medicamentos" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
-                  Mis medicamentos
-                </Link>
-                <Link to="/tratamientos" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
-                  Mis tratamientos
-                </Link>
-                <Link to="/tratamientos/nuevo" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
-                  Crear tratamiento
-                </Link>
-                <Link
-                  to="/privacidad"
-                  className="rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
-                >
-                  Privacidad y consentimiento
-                </Link>
-              </nav>
-            ) : null}
+              {/*
+                El consentimiento es revocable, así que el acceso a la pantalla tiene
+                que estar a la vista y no escondido detrás de la sesión.
+              */}
+              {status === 'authenticated' ? (
+                <nav aria-label="Secciones" className="flex flex-wrap items-center gap-4">
+                  <Link to="/medicamentos" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+                    Mis medicamentos
+                  </Link>
+                  <Link to="/tratamientos" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+                    Mis tratamientos
+                  </Link>
+                  <Link to="/tratamientos/nuevo" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+                    Crear tratamiento
+                  </Link>
+                  <Link
+                    to="/privacidad"
+                    className="rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
+                  >
+                    Privacidad y consentimiento
+                  </Link>
+                </nav>
+              ) : null}
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
+      ) : null}
 
       {/*
         react-router deja el foco en el body al navegar, así que este aviso
@@ -86,18 +89,20 @@ export function MainLayout() {
         {routeTitle}
       </div>
 
-      <div className="mx-auto w-full max-w-5xl flex-1 px-4">
+      <div className={isLoginPage ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
         <Outlet />
       </div>
 
-      <footer className="border-t border-slate-300 bg-white">
-        <div className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-slate-700">
-          <p>
-            MediTrace no realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de
-            salud.
-          </p>
-        </div>
-      </footer>
+      {!isLoginPage ? (
+        <footer className="border-t border-slate-300 bg-white">
+          <div className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-slate-700">
+            <p>
+              MediTrace no realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de
+              salud.
+            </p>
+          </div>
+        </footer>
+      ) : null}
     </div>
   );
 }

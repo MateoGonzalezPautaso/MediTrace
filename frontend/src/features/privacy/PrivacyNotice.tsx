@@ -38,9 +38,10 @@ function CategoryItem({ category }: { category: DataCategory }) {
 export interface PrivacyNoticeProps {
   notice: PrivacyNoticeData;
   className?: string;
+  heading?: string;
 }
 
-export function PrivacyNotice({ notice, className }: PrivacyNoticeProps) {
+export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING }: PrivacyNoticeProps) {
   return (
     <section
       aria-labelledby="aviso-privacidad-titulo"
@@ -49,7 +50,7 @@ export function PrivacyNotice({ notice, className }: PrivacyNoticeProps) {
       <div className="flex items-start gap-2">
         <ClipboardList className="mt-0.5 size-5 shrink-0 text-blue-800" aria-hidden="true" />
         <h2 id="aviso-privacidad-titulo" className="text-lg font-bold text-slate-900">
-          {NOTICE_HEADING}
+          {heading}
         </h2>
       </div>
 

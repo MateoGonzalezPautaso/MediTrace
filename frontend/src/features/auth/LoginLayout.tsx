@@ -1,0 +1,55 @@
+import { LockKeyhole } from 'lucide-react';
+import type { ReactNode } from 'react';
+
+import brandSheet from '../../assets/meditrace-brand.png';
+import { LoginPrivacyNotice } from './LoginPrivacyNotice';
+
+export function LoginLayout({ children }: { children: ReactNode }) {
+  return (
+    <main id="contenido-principal" tabIndex={-1} className="login-shell focus:outline-none">
+      <div className="login-brand">
+        {/* Display the supplied dark-background logo directly from the brand sheet. */}
+        <svg role="img" aria-label="MediTrace" viewBox="63 780 341 84" className="h-auto w-48 max-w-full mix-blend-lighten">
+          <image href={brandSheet} width="1312" height="1199" />
+        </svg>
+      </div>
+
+      <div className="login-form">
+        <div className="mx-auto w-full max-w-[39rem]">{children}</div>
+      </div>
+
+      <aside aria-label="Acerca de MediTrace" className="login-information">
+        <div className="mx-auto max-w-[39rem] lg:max-w-none">
+          <h2 className="max-w-[20rem] text-[2rem] leading-[1.2] font-semibold tracking-tight text-on-brand">
+            Tu medicación,<br />un día a la vez.
+          </h2>
+          <p className="mt-6 text-base leading-relaxed">
+            Un espacio para organizar tus tratamientos, anotar tus tomas y decidir qué compartís.
+          </p>
+
+          <div className="my-6 h-0.5 w-16 bg-accent" aria-hidden="true" />
+
+          <div className="space-y-4 text-base leading-relaxed">
+            <p>
+              Solo transcribí la indicación de tu profesional. MediTrace no diagnostica,
+              prescribe ni sugiere dosis.
+            </p>
+            <p>
+              No modifica tratamientos automáticamente, no atribuye síntomas a medicamentos
+              y no reemplaza consultas ni urgencias.
+            </p>
+          </div>
+
+          <div className="mt-10">
+            <LockKeyhole className="mb-3 size-6 text-accent" strokeWidth={1.5} aria-hidden="true" />
+            <p className="mb-2 text-base leading-relaxed">
+              Tu información de salud es sensible. Elegís qué categorías ve cada persona
+              y podés retirar los permisos.
+            </p>
+            <LoginPrivacyNotice />
+          </div>
+        </div>
+      </aside>
+    </main>
+  );
+}

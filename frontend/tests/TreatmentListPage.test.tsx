@@ -80,7 +80,7 @@ describe('TreatmentListPage', () => {
   it('redirects an unauthenticated user to login', async () => {
     refreshSession.mockRejectedValue(new Error('no session'));
     renderAt('/tratamientos');
-    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Iniciar sesión' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Iniciá sesión' })).toBeInTheDocument());
     expect(listTreatments).not.toHaveBeenCalled();
   });
 });
