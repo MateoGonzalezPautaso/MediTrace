@@ -18,10 +18,8 @@ export function App() {
   return (
     <AuthProvider>
       <Routes>
-        <Route element={<ProtectedRoute />}>
-          <Route path="/" element={<HomePage />} />
-        </Route>
         <Route element={<MainLayout />}>
+          <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route element={<RegistrationRoute />}>
             <Route path="/registro" element={<RegisterPage />} />
@@ -38,7 +36,7 @@ export function App() {
           {/* La página decide sola a dónde mandar si no hay sesión abierta. */}
           <Route path="/privacidad" element={<PrivacyPage />} />
 
-          <Route path="*" element={<Navigate to="/login" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </AuthProvider>

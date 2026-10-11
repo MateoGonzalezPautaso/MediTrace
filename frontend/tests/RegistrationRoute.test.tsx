@@ -27,9 +27,9 @@ function renderRoute(status: AuthStatus) {
       <MemoryRouter initialEntries={['/previous', '/registro']} initialIndex={1}>
         <HistoryBack />
         <Routes>
-          <Route path="/" element={<HomePage />} />
           <Route path="/previous" element={<h1>Previous page</h1>} />
           <Route element={<MainLayout />}>
+            <Route path="/" element={<HomePage />} />
             <Route element={<RegistrationRoute />}>
               <Route path="/registro" element={<form aria-label="Registration form" />} />
             </Route>
@@ -56,10 +56,10 @@ describe('RegistrationRoute', () => {
   it('replaces registration with the home page for an active session', async () => {
     const user = userEvent.setup();
     renderRoute('authenticated');
-    expect(await screen.findByRole('heading', { name: 'Bienvenido a MediTrace.' })).toHaveFocus();
+    expect(await screen.findByRole('heading', { level: 1, name: /Más claridad/ })).toBeInTheDocument();
     expect(document.title).toBe('Inicio | MediTrace');
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Navegación principal' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('heading', { name: 'Previous page' })).toBeInTheDocument();
   });

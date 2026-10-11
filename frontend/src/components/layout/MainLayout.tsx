@@ -4,6 +4,7 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 
 const ROUTE_TITLES: Record<string, string> = {
+  '/': 'Inicio',
   '/registro': 'Crear tu cuenta',
   '/login': 'Iniciar sesión',
   '/privacidad': 'Privacidad y consentimiento',
@@ -24,7 +25,7 @@ export function MainLayout() {
   const location = useLocation();
   const { status } = useAuth();
   const routeTitle = resolveRouteTitle(location.pathname);
-  const isAuthPage = ['/login', '/registro'].includes(location.pathname);
+  const isStandalonePage = ['/', '/login', '/registro'].includes(location.pathname);
 
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
@@ -39,11 +40,11 @@ export function MainLayout() {
         Saltar al contenido principal
       </a>
 
-      {!isAuthPage ? (
+      {!isStandalonePage ? (
         <header className="border-b border-slate-300 bg-white">
           <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
             <Link
-              to="/login"
+              to="/"
               className="rounded text-xl font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
             >
               MediTrace
@@ -89,11 +90,11 @@ export function MainLayout() {
         {routeTitle}
       </div>
 
-      <div className={isAuthPage ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
+      <div className={isStandalonePage ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
         <Outlet />
       </div>
 
-      {!isAuthPage ? (
+      {!isStandalonePage ? (
         <footer className="border-t border-slate-300 bg-white">
           <div className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-slate-700">
             <p>
