@@ -5,6 +5,8 @@ import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { AuthProvider } from './context/AuthProvider';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
+import { RegistrationRoute } from './features/auth/RegistrationRoute';
+import { HomePage } from './features/home/HomePage';
 import { MedicationsPage } from './features/medications/MedicationPage';
 import { PrivacyPage } from './features/privacy/PrivacyPage';
 import { SchedulePage } from './features/treatments/SchedulePage';
@@ -16,10 +18,14 @@ export function App() {
   return (
     <AuthProvider>
       <Routes>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/" element={<HomePage />} />
+        </Route>
         <Route element={<MainLayout />}>
-          <Route path="/" element={<Navigate to="/login" replace />} />
           <Route path="/login" element={<LoginPage />} />
-          <Route path="/registro" element={<RegisterPage />} />
+          <Route element={<RegistrationRoute />}>
+            <Route path="/registro" element={<RegisterPage />} />
+          </Route>
 
           <Route element={<ProtectedRoute />}>
             <Route path="/medicamentos" element={<MedicationsPage />} />

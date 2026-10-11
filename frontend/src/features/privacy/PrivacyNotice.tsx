@@ -13,7 +13,7 @@ function RequirementBadge({ required }: { required: boolean }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded px-2 py-0.5 text-xs font-semibold ring-1',
+        'inline-flex min-w-20 items-center justify-center whitespace-nowrap rounded px-2 py-0.5 text-xs font-semibold ring-1',
         required ? REQUIRED_BADGE_CLASSES : OPTIONAL_BADGE_CLASSES,
       )}
     >
@@ -23,14 +23,14 @@ function RequirementBadge({ required }: { required: boolean }) {
   );
 }
 
-function CategoryItem({ category }: { category: DataCategory }) {
+function CategoryItem({ category, isBrand }: { category: DataCategory; isBrand: boolean }) {
   return (
-    <li className="flex flex-col gap-1 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-semibold text-slate-900">{category.category}</span>
+    <li className={cn('flex flex-col gap-1', isBrand ? 'border-t border-control-border/40 py-3' : 'rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200')}>
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+        <span className={cn('font-semibold', isBrand ? 'text-ink' : 'text-slate-900')}>{category.category}</span>
         <RequirementBadge required={category.required} />
       </div>
-      <p className="text-sm text-slate-700">{category.purpose}</p>
+      <p className={cn('text-sm', isBrand ? 'leading-relaxed text-muted' : 'text-slate-700')}>{category.purpose}</p>
     </li>
   );
 }
@@ -38,30 +38,44 @@ function CategoryItem({ category }: { category: DataCategory }) {
 export interface PrivacyNoticeProps {
   notice: PrivacyNoticeData;
   className?: string;
+  heading?: string;
+  appearance?: 'default' | 'brand';
+  collapsibleCategories?: boolean;
 }
 
-export function PrivacyNotice({ notice, className }: PrivacyNoticeProps) {
+export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, appearance = 'default', collapsibleCategories = false }: PrivacyNoticeProps) {
+  const isBrand = appearance === 'brand';
+  const categories = (
+    <ul className={isBrand ? 'grid gap-x-6 min-[80rem]:grid-cols-2' : 'flex flex-col gap-2'} data-testid="categorias-datos">
+      {notice.data_categories.map((category) => (
+        <CategoryItem key={category.category} category={category} isBrand={isBrand} />
+      ))}
+    </ul>
+  );
   return (
     <section
       aria-labelledby="aviso-privacidad-titulo"
       className={cn('flex flex-col gap-3', className)}
     >
       <div className="flex items-start gap-2">
-        <ClipboardList className="mt-0.5 size-5 shrink-0 text-blue-800" aria-hidden="true" />
-        <h2 id="aviso-privacidad-titulo" className="text-lg font-bold text-slate-900">
-          {NOTICE_HEADING}
+        {!isBrand ? <ClipboardList className="mt-0.5 size-5 shrink-0 text-blue-800" aria-hidden="true" /> : null}
+        <h2 id="aviso-privacidad-titulo" className={isBrand ? 'text-2xl font-semibold tracking-tight text-ink' : 'text-lg font-bold text-slate-900'}>
+          {heading}
         </h2>
       </div>
 
-      <p className="text-sm text-slate-700">{notice.summary}</p>
+      <p className={isBrand ? 'mt-2 text-base leading-relaxed text-ink' : 'text-sm text-slate-700'}>{notice.summary}</p>
 
-      <ul className="flex flex-col gap-2" data-testid="categorias-datos">
-        {notice.data_categories.map((category) => (
-          <CategoryItem key={category.category} category={category} />
-        ))}
-      </ul>
+      {collapsibleCategories ? (
+        <details className="rounded-md">
+          <summary className="min-h-11 cursor-pointer content-center rounded font-semibold text-focus underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
+            Ver qué datos tratamos y para qué
+          </summary>
+          <div className="pt-3">{categories}</div>
+        </details>
+      ) : categories}
 
-      <p className="text-sm text-slate-700">
+      <p className={isBrand ? 'text-sm text-muted' : 'text-sm text-slate-700'}>
         Condiciones vigentes: versión{' '}
         <span className="font-semibold">{notice.policy_version}</span>, publicadas el{' '}
         {formatEffectiveDate(notice.effective_from)}.

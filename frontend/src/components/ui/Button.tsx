@@ -15,14 +15,21 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 const BASE_CLASSES =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-5 py-3 text-base font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 disabled:cursor-not-allowed';
 
+const BRAND_VARIANT_CLASSES: Record<ButtonVariant, string> = {
+  primary: 'bg-brand text-on-brand hover:bg-brand-hover disabled:bg-control-border disabled:text-surface',
+  secondary: 'bg-surface text-ink ring-control-border hover:bg-canvas disabled:text-muted',
+};
+
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   asChild?: boolean;
+  appearance?: 'default' | 'brand';
 }
 
 export function Button({
   variant = 'primary',
   asChild = false,
+  appearance = 'default',
   className,
   type = 'button',
   ...props
@@ -31,7 +38,15 @@ export function Button({
 
   return (
     <Component
-      className={cn(BASE_CLASSES, VARIANT_CLASSES[variant], className)}
+      className={cn(
+        BASE_CLASSES,
+        VARIANT_CLASSES[variant],
+        appearance === 'brand' && [
+          'rounded-md duration-150 focus-visible:outline-focus motion-reduce:transition-none',
+          BRAND_VARIANT_CLASSES[variant],
+        ],
+        className,
+      )}
       type={asChild ? undefined : type}
       {...props}
     />

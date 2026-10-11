@@ -38,3 +38,6 @@ Thumbs.db
 
 # Local database volumes
 postgres_data/
+
+# AI related
+.agents/

@@ -27,7 +27,7 @@ export function ConsentCheckbox({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex items-start gap-3 rounded-lg bg-slate-50 p-3 ring-1 ring-slate-300">
+      <div className="flex items-start gap-3">
         <input
           ref={inputRef}
           id={inputId}
@@ -40,19 +40,21 @@ export function ConsentCheckbox({
           aria-invalid={hasError}
           aria-describedby={hasError ? `${hintId} ${errorId}` : hintId}
           onChange={(event) => onChange(event.target.checked)}
-          className="mt-0.5 size-5 shrink-0 accent-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
+          className="mt-1 size-6 shrink-0 cursor-pointer accent-focus focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus disabled:cursor-not-allowed"
         />
 
         <div className="flex flex-col gap-1">
-          <label htmlFor={inputId} className="font-semibold text-slate-900">
+          <label htmlFor={inputId} className="min-h-11 cursor-pointer content-center font-semibold text-ink">
             Acepto las condiciones de privacidad y el tratamiento de mis datos con los
             fines descritos arriba.
+            <span aria-hidden="true" className="ml-1 text-danger">*</span>
           </label>
 
-          <p id={hintId} className="text-sm text-slate-700">
-            Aceptás la versión <span className="font-semibold">{policyVersion}</span> de
-            las condiciones. Es una acción explícita: la cuenta no se crea sin esta
-            casilla marcada. Podés revocar el consentimiento cuando quieras.
+          <p id={hintId} className="text-sm leading-relaxed text-muted">
+            Al crear la cuenta se registrarán tu aceptación de la versión{' '}
+            <span className="font-semibold">{policyVersion}</span> y su fecha y hora.
+            La cuenta no se crea sin esta casilla marcada. Podés consultar y revocar
+            el consentimiento desde Privacidad y consentimiento al iniciar sesión.
           </p>
         </div>
       </div>
@@ -60,9 +62,9 @@ export function ConsentCheckbox({
       {hasError ? (
         <p
           id={errorId}
-          className="flex items-center gap-2 text-sm font-medium text-red-800"
+          className="flex items-center gap-2 text-sm font-medium text-danger"
         >
-          <AlertCircle className="size-4 shrink-0 text-red-700" aria-hidden="true" />
+          <AlertCircle className="size-4 shrink-0" aria-hidden="true" />
           <span>{error}</span>
         </p>
       ) : null}

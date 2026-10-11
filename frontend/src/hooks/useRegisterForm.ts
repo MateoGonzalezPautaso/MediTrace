@@ -9,19 +9,18 @@ import {
 import type { User } from '../types/user';
 
 export const MIN_PASSWORD_LENGTH = 8;
-export const MIN_FULL_NAME_LENGTH = 2;
 
 export interface RegisterFormValues {
   email: string;
-  fullName: string;
+  firstName: string;
+  lastName: string;
   password: string;
+  passwordConfirmation: string;
   consent: boolean;
 }
 
-/** Los campos con foco propio: se llenan tipeando. */
-export type RegisterTextField = 'email' | 'fullName' | 'password';
+export type RegisterTextField = Exclude<RegisterFormField, 'consent'>;
 
-/** Todo campo con validación propia, incluida la casilla de consentimiento. */
 export type RegisterFormField = keyof RegisterFormValues;
 
 export type RegisterFormErrors = Partial<Record<RegisterFormField, string>>;
@@ -30,8 +29,10 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const INITIAL_VALUES: RegisterFormValues = {
   email: '',
-  fullName: '',
+  firstName: '',
+  lastName: '',
   password: '',
+  passwordConfirmation: '',
   consent: false,
 };
 
@@ -46,6 +47,13 @@ export function validateRegisterForm(
 ): RegisterFormErrors {
   const errors: RegisterFormErrors = {};
 
+  if (!values.firstName.trim()) {
+    errors.firstName = 'Ingresá tu nombre.';
+  }
+  if (!values.lastName.trim()) {
+    errors.lastName = 'Ingresá tu apellido.';
+  }
+
   const email = values.email.trim();
   if (!email) {
     errors.email = 'Ingresá tu correo electrónico.';
@@ -53,17 +61,16 @@ export function validateRegisterForm(
     errors.email = 'El correo electrónico no tiene un formato válido.';
   }
 
-  const fullName = values.fullName.trim();
-  if (!fullName) {
-    errors.fullName = 'Ingresá tu nombre completo.';
-  } else if (fullName.length < MIN_FULL_NAME_LENGTH) {
-    errors.fullName = `El nombre completo debe tener al menos ${MIN_FULL_NAME_LENGTH} caracteres.`;
-  }
-
   if (!values.password) {
     errors.password = 'Ingresá una contraseña.';
   } else if (values.password.length < MIN_PASSWORD_LENGTH) {
     errors.password = `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`;
+  }
+
+  if (!values.passwordConfirmation) {
+    errors.passwordConfirmation = 'Repetí tu contraseña.';
+  } else if (values.passwordConfirmation !== values.password) {
+    errors.passwordConfirmation = 'Las contraseñas no coinciden.';
   }
 
   // Marcar la casilla nunca puede quedar implícito en el resto del formulario:
@@ -104,11 +111,12 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
   const handleChange = useCallback((field: RegisterTextField, value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
     setErrors((current) => {
-      if (!current[field]) {
+      if (!current[field] && !(field === 'password' && current.passwordConfirmation)) {
         return current;
       }
       const next = { ...current };
       delete next[field];
+      if (field === 'password') delete next.passwordConfirmation;
       return next;
     });
     setFormError(null);
@@ -156,7 +164,7 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
       try {
         const response = await registerUser({
           email: values.email.trim(),
-          full_name: values.fullName.trim(),
+          full_name: `${values.firstName.trim()} ${values.lastName.trim()}`,
           password: values.password,
           consent: { granted: true, policy_version: policyVersion },
         });
@@ -168,7 +176,7 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
         for (const issue of serverIssues) {
           const serverField = issue.loc[issue.loc.length - 1];
           if (serverField === 'email') nextErrors.email = extractErrorMessage(error);
-          if (serverField === 'full_name') nextErrors.fullName = extractErrorMessage(error);
+          if (serverField === 'full_name') nextErrors.firstName = extractErrorMessage(error);
           if (serverField === 'password') nextErrors.password = extractErrorMessage(error);
           if (serverField === 'consent') nextErrors.consent = extractErrorMessage(error);
         }

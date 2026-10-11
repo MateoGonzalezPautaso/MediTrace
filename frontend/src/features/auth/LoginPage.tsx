@@ -8,6 +8,7 @@ import { TextField } from '../../components/ui/TextField';
 import { useAuth } from '../../context/AuthContext';
 import { useLoginForm } from '../../hooks/useLoginForm';
 import type { LoginFormField } from '../../hooks/useLoginForm';
+import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {
   const { user, status, logout } = useAuth();
@@ -50,21 +51,23 @@ export function LoginPage() {
 
   if (status === 'restoring') {
     return (
-      <main id="contenido-principal" className="mx-auto w-full max-w-xl px-4 py-10">
-        <p aria-live="polite" className="text-slate-700">
+      <AuthLayout>
+        <h1 className="text-3xl font-semibold tracking-tight">Iniciá sesión</h1>
+        <p role="status" className="mt-6 text-muted">
           Verificando tu sesión…
         </p>
-      </main>
+      </AuthLayout>
     );
   }
 
   if (user !== null) {
     return (
-      <main id="contenido-principal" className="mx-auto w-full max-w-xl px-4 py-10">
+      <AuthLayout>
+        <h1 className="mb-6 text-3xl font-semibold tracking-tight">Tu sesión está iniciada</h1>
         <div
           ref={successRef}
           tabIndex={-1}
-          className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
+          className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
         >
           <Alert tone="success" title="Iniciaste sesión correctamente">
             <p>
@@ -73,16 +76,26 @@ export function LoginPage() {
             </p>
           </Alert>
 
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button asChild>
-              <Link to="/medicamentos">Ir a mis medicamentos</Link>
-            </Button>
-
-            <Button asChild variant="secondary">
-              <Link to="/privacidad">Privacidad y consentimiento</Link>
-            </Button>
+          <div className="mt-6 flex flex-col gap-3">
+            <nav aria-label="Secciones" className="flex flex-col gap-3">
+              <Button appearance="brand" asChild>
+                <Link to="/medicamentos">Ir a mis medicamentos</Link>
+              </Button>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Button appearance="brand" asChild variant="secondary">
+                  <Link to="/tratamientos">Mis tratamientos</Link>
+                </Button>
+                <Button appearance="brand" asChild variant="secondary">
+                  <Link to="/tratamientos/nuevo">Crear tratamiento</Link>
+                </Button>
+              </div>
+              <Button appearance="brand" asChild variant="secondary">
+                <Link to="/privacidad">Privacidad y consentimiento</Link>
+              </Button>
+            </nav>
 
             <Button
+              appearance="brand"
               type="button"
               variant="secondary"
               disabled={isLoggingOut}
@@ -95,70 +108,82 @@ export function LoginPage() {
             </Button>
           </div>
         </div>
-      </main>
+      </AuthLayout>
     );
   }
 
   return (
-    <main id="contenido-principal" className="mx-auto w-full max-w-xl px-4 py-10">
-      <div className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-300">
-        <h1 id="login-titulo" className="text-2xl font-bold text-slate-900">
-          Iniciar sesión
-        </h1>
-        <p className="mt-2 text-slate-700">
-          Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.
-        </p>
+    <AuthLayout>
+      <p className="mb-5 text-xs font-semibold tracking-wide text-focus">
+        BIENVENIDA A TU ESPACIO
+      </p>
+      <h1 id="login-titulo" className="text-3xl font-semibold tracking-tight text-ink">
+        Iniciá sesión
+      </h1>
+      <p className="mt-5 text-base text-muted">
+        Entrá para consultar tus medicamentos y tratamientos.
+      </p>
+      <p className="mt-2 text-sm text-muted">
+        Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.
+      </p>
 
-        <form
-          noValidate
-          aria-labelledby="login-titulo"
-          onSubmit={(event) => void handleSubmit(event)}
-          className="mt-6 flex flex-col gap-6"
-        >
-          <TextField
-            label="Correo electrónico"
-            name="email"
-            type="email"
-            autoComplete="email"
-            value={values.email}
-            onChange={(next) => handleChange('email', next)}
-            error={errors.email}
-            isSubmitting={isSubmitting}
-            inputRef={emailRef}
-          />
+      <form
+        noValidate
+        aria-labelledby="login-titulo"
+        onSubmit={(event) => void handleSubmit(event)}
+        className="mt-6 flex flex-col gap-6"
+      >
+        <TextField
+          appearance="brand"
+          label="Correo electrónico"
+          name="email"
+          type="email"
+          autoComplete="email"
+          hint="Usá el correo con el que creaste tu cuenta."
+          value={values.email}
+          onChange={(next) => handleChange('email', next)}
+          error={errors.email}
+          isSubmitting={isSubmitting}
+          inputRef={emailRef}
+        />
 
-          <TextField
-            label="Contraseña"
-            name="password"
-            type="password"
-            autoComplete="current-password"
-            value={values.password}
-            onChange={(next) => handleChange('password', next)}
-            error={errors.password}
-            isSubmitting={isSubmitting}
-            inputRef={passwordRef}
-          />
+        <TextField
+          appearance="brand"
+          label="Contraseña"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          value={values.password}
+          onChange={(next) => handleChange('password', next)}
+          error={errors.password}
+          isSubmitting={isSubmitting}
+          inputRef={passwordRef}
+        />
 
-          <div aria-live="assertive">
-            {formError !== null ? <Alert tone="error" title={formError} /> : null}
-          </div>
+        <div aria-live="assertive" aria-atomic="true" className={formError === null ? 'sr-only' : undefined}>
+          {formError !== null ? (
+            <Alert tone="error" title="No pudimos iniciar sesión" className="bg-danger-surface text-danger ring-0 [&>svg]:text-danger">
+              <p>{formError}</p>
+            </Alert>
+          ) : null}
+        </div>
 
-          <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Iniciando sesión…' : 'Iniciar sesión'}
-          </Button>
+        <Button appearance="brand" type="submit" disabled={isSubmitting}>
+          {isSubmitting ? 'Iniciando sesión…' : 'Iniciar sesión'}
+        </Button>
+      </form>
 
-          <p className="text-slate-700">
-            ¿No tenés una cuenta?{' '}
-            <Link
-              to="/registro"
-              className="rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
-            >
-              Creá una cuenta
-            </Link>
-            .
-          </p>
-        </form>
+      <div className="mt-6">
+        <p className="mb-4 text-base">¿Todavía no tenés cuenta?</p>
+        <Button appearance="brand" asChild variant="secondary" className="w-full">
+          <Link to="/registro">Crear cuenta</Link>
+        </Button>
       </div>
-    </main>
+
+      <p className="mt-8 text-sm leading-relaxed text-muted">
+        Al ingresar accedés a la información de tu propia cuenta. Los terceros solo
+        consultan lo que autorizás. No compartas tu contraseña.
+      </p>
+    </AuthLayout>
   );
 }

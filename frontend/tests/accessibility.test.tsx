@@ -151,9 +151,12 @@ beforeEach(() => {
 
 describe('accesibilidad WCAG 2.2 AA', () => {
   it('la pantalla de registro no tiene violaciones', async () => {
+    const user = userEvent.setup();
     const { container } = renderApp();
 
-    await screen.findByText(/qué datos tratamos y para qué/i);
+    await screen.findByRole('heading', { name: /qué datos tratamos y para qué/i });
+    await audit(container);
+    await user.click(screen.getByText('Ver qué datos tratamos y para qué'));
     await audit(container);
   });
 
@@ -168,11 +171,11 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     await audit(container);
   });
 
-  it('la pantalla completa con layout, header y footer no tiene violaciones', async () => {
+  it('la pantalla completa de registro con su layout no tiene violaciones', async () => {
     renderApp();
-
+    await waitForSubmitEnabled();
     expect(
-      await screen.findByRole('heading', { level: 1, name: /crear tu cuenta/i }),
+      screen.getByRole('heading', { level: 1, name: /creá tu cuenta/i }),
     ).toBeInTheDocument();
     await audit(document.body);
   });
@@ -180,7 +183,7 @@ describe('accesibilidad WCAG 2.2 AA', () => {
   it('la pantalla de inicio de sesión no tiene violaciones', async () => {
     const { container } = renderApp('/login');
 
-    await screen.findByRole('heading', { level: 1, name: /iniciar sesión/i });
+    await screen.findByRole('heading', { level: 1, name: /iniciá sesión/i });
     await audit(container);
   });
 
@@ -191,6 +194,19 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
     expect(await screen.findByText(/revisá los campos marcados/i)).toBeInTheDocument();
 
+    await audit(container);
+  });
+
+  it('the public notice has no accessibility violations when expanded', async () => {
+    const user = userEvent.setup();
+    const { container } = renderApp('/login');
+    await screen.findByLabelText(/^correo electrónico/i);
+
+    const disclosure = screen.getByText('Leer el aviso de privacidad');
+    await user.click(disclosure);
+    await screen.findByRole('heading', { name: 'Qué datos tratamos y para qué' });
+
+    expect(disclosure).toHaveFocus();
     await audit(container);
   });
 
@@ -223,7 +239,7 @@ describe('accesibilidad WCAG 2.2 AA', () => {
   it('el layout de la pantalla de inicio de sesión no tiene violaciones', async () => {
     renderApp('/login');
 
-    await screen.findByRole('heading', { level: 1, name: /iniciar sesión/i });
+    await screen.findByRole('heading', { level: 1, name: /iniciá sesión/i });
     await audit(document.body);
   });
 
