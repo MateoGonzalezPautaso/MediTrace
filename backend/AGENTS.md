@@ -10,6 +10,13 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 - `app/core/`: configuración (`config.py`), base de datos, seguridad, límites de intentos y texto versionado de privacidad (`privacy.py`).
 - Los módulos vacíos que dicen `# Planned: HUxx` son placeholders de historias pendientes; no importarlos hasta implementarlos.
 
+## Código
+
+- Type hints en todas las funciones (`AsyncSession`, schemas de Pydantic).
+- Toda entrada y salida de la API pasa por schemas de Pydantic.
+- `async`/`await` en endpoints y consultas.
+- Las reglas de negocio y los controles de vencimiento se resuelven en el backend, no en el cliente.
+
 ## Dependencias (`app/api/deps.py`)
 
 - `DbSession`: sesión async por request.
@@ -20,7 +27,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 
 ## Errores
 
-- `detail` siempre en español rioplatense, sin datos sensibles ni trazas.
+- `HTTPException` con códigos HTTP semánticos y `detail` siempre en español rioplatense, sin datos sensibles ni trazas.
 - Las validaciones de Pydantic pasan por `app/api/errors.py`: se traducen y nunca devuelven el valor recibido (podría ser la contraseña).
 - Si el frontend tiene que distinguir un error por algo más que el texto, usar `CodedHTTPException` con un `code` estable (por ejemplo `consent_required`).
 - Todo 422 tiene la misma forma: `{"detail": [{"type", "loc", "msg"}]}`. Si una regla de negocio de un servicio rechaza la entrada, usar `raise validation_error(field_path, msg)` de `app/api/errors.py`, con el `loc` más específico posible y el mensaje en español. No devolver un 422 con `detail` de texto. Ejemplos:
@@ -48,12 +55,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 - Los tests usan SQLite en memoria (`tests/conftest.py`, con claves foráneas activadas) y el fixture autouse `reset_rate_limiter` limpia los contadores de intentos entre tests. Si se define `TEST_DATABASE_URL`, la misma suite corre contra esa base de PostgreSQL, que debe estar vacía y ser descartable: cada test crea y borra las tablas. La CI lo hace en los PR hacia `main`.
 - Los tests no dependen de SQLite: nada de `PRAGMA`, SQL crudo con tipos propios de un motor ni ids de usuario inventados (las filas necesitan su usuario real por la clave foránea).
 - Integración en `tests/integration/` (contra la app con `httpx`), unitarios en `tests/unit/`.
-- Solo datos sintéticos (`@example.com`, nombres inventados). Nunca datos reales, contraseñas reales ni tokens en fixtures, logs o capturas.
-
-## Exclusiones clínicas
-
-- MediTrace organiza lo que indicó un profesional: no diagnostica, no sugiere ni modifica dosis, no infiere causalidad ni hace juicios clínicos.
-- Una toma no registrada **nunca** se marca automáticamente como «omitida»: omitirla es una acción explícita de la persona (HU14). El sistema puede mostrar estados operativos (por ejemplo, «sin registrar») sin interpretación médica.
+- Datos sintéticos en fixtures, logs y capturas: correos `@example.com` y nombres inventados.
 
 ## Alcance
 

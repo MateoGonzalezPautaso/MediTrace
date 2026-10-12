@@ -1,16 +1,31 @@
 # Frontend de MediTrace
 
-Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`.
+Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Para implementar wireframes o mejorar pantallas, responsive, accesibilidad o animaciones, activar la skill `../.agents/skills/meditrace-frontend/SKILL.md`. Los prompts de ejemplo para tareas de UI están en `../docs/ai-frontend-workflow.md`.
+
+## Alcance autorizado
+
+Aplica a las tareas de UI: pantallas, estilos, responsive, accesibilidad y animaciones.
+
+- Implementar una pantalla por vez. Si hay wireframe en `docs/wireframes/`, usarlo como referencia; si no, acordar el diseño antes de implementar.
+- No modificar `backend/`, migraciones, base de datos, contratos de API ni configuración compartida de infraestructura para resolver necesidades visuales. Se permite leerlos para entender integraciones y ejecutar servicios locales existentes.
+- Documentar las integraciones faltantes con evidencia y su impacto. No simular éxito, permisos o persistencia en producción.
+
+## Criterio y autonomía
+
+- Antes de editar, explicar los problemas de UX concretos y proponer soluciones. Corregir sin pedir aprobación ajustes menores de accesibilidad, responsive, feedback y composición dentro del objetivo solicitado.
+- Consultar antes de cambiar navegación, flujos, comportamiento de negocio o contenido importante. Continuar las partes independientes mientras se espera la respuesta.
+- Antes de editar tokens, componentes o layouts compartidos, avisar que el cambio es global y enumerar las pantallas afectadas. El usuario ya autorizó estos cambios visuales; el aviso no requiere una nueva aprobación, salvo que alteren un flujo o contenido importante.
+- Mantener logo, sesiones, privacidad, consentimiento y permisos. No retirar información importante para obtener una composición más limpia.
 
 ## Arquitectura existente
 
 - React + TypeScript estricto + Vite; rutas en `src/App.tsx`, bootstrap en `src/main.tsx`.
 - Organizar páginas y componentes de dominio en `src/features/`, UI compartida en `src/components/ui/`, layouts en `src/components/layout/`. Las carpetas con solo `.gitkeep` (`features/agenda`, `doses`, `stock`, `caregivers`, `summary`, `components/accessibility`) son placeholders de historias pendientes.
 - `src/context/` contiene la sesión: `AuthProvider` expone el estado (`restoring`, `authenticated`, `unauthenticated`) mediante `useAuth()`, y `sessionController.ts` maneja fuera de React la restauración, la renovación programada, los reintentos ante fallas transitorias y el login/logout.
-- Usar `src/hooks/` para lógica reusable, `src/services/` para HTTP, `src/types/` para contratos y `src/utils/` para utilidades. No añadir peticiones directas en JSX. No refactorizar todo el proyecto por una pantalla.
+- Usar `src/hooks/` para lógica reusable, `src/services/` para HTTP (Axios, con el cliente de `services/api.ts`), `src/types/` para contratos y `src/utils/` para utilidades. No añadir peticiones directas en JSX. No refactorizar todo el proyecto por una pantalla.
 - Interpretar los errores de la API con `src/services/errors.ts` (`extractErrorMessage`, `extractValidationIssues`, `isConsentRequiredError`). No volver a escribir ese parseo en hooks o componentes. Ante `consent_required`, mostrar `ConsentRequiredLink` dentro del `Alert`.
 - Reutilizar `Button`, `TextField`, `Alert`, `ConsentCheckbox`, `cn`, hooks y servicios existentes. Ampliarlos de forma compatible cuando sea necesario.
-- No usar `any`, assertions para ocultar errores, reglas ESLint deshabilitadas ni tests eliminados para obtener checks verdes.
+- Tipos explícitos para props y respuestas de la API. No usar `any`, assertions para ocultar errores, reglas ESLint deshabilitadas ni tests eliminados para obtener checks verdes.
 
 ## Estilos e interacción
 
@@ -37,3 +52,8 @@ Vite escucha en 5173. Para conectar con el backend local, usar `VITE_API_URL=htt
 Node: `frontend/Dockerfile` fija 22.22.2; algunos paquetes requieren 22.22.2 o superior, no basta con cualquier Node 22.
 
 Antes de entregar, ejecutar los checks y revisar en navegador escritorio, celular, teclado, zoom, errores y movimiento reducido. Ampliar tests solo para comportamiento nuevo o riesgos reales. Cambiar textos puede requerir actualizar queries sin debilitar las assertions de comportamiento.
+
+## Entrega
+
+- Revisar WCAG 2.2 AA con controles automáticos y revisión manual; no afirmar cumplimiento completo a partir de axe.
+- Informar cambios realizados, comprobaciones con resultados, capturas autorizadas de escritorio y celular, y pendientes. Distinguir verificación real de inferencias y bloqueos.

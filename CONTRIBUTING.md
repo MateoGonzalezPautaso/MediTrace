@@ -93,12 +93,30 @@ También se pueden correr con `docker compose exec backend …` y `docker compos
 
 La CI además verifica que no se versionen `node_modules`, `dist`, `__pycache__` ni archivos `.env`, que `docker compose config` sea válido y que las imágenes se construyan.
 
-## Trabajo con agentes de IA
+## Uso de IA
 
-Las instrucciones para agentes están en [`AGENTS.md`](AGENTS.md) (y en `backend/AGENTS.md` y `frontend/AGENTS.md`). Para trabajo de UI hay una skill versionada en [`.agents/skills/meditrace-frontend/`](.agents/skills/meditrace-frontend/README.md):
+Se pueden usar agentes de código para programar y documentar. Todo lo que genera un agente lo revisa una persona antes del commit, y el PR pasa por la misma revisión que cualquier otro.
+
+### Qué archivo leer y cuál editar
+
+Cada regla vive en un solo archivo. Si cambia una regla, se edita ese archivo y no se copia a otro.
+
+| Archivo | Para quién | Qué tiene | Editalo cuando cambie… |
+|---|---|---|---|
+| [`AGENTS.md`](AGENTS.md) | Agentes | Índice y reglas de todo el repo: producto, idiomas, privacidad y Git | Una regla que vale para backend y frontend |
+| [`backend/AGENTS.md`](backend/AGENTS.md) | Agentes | Capas, errores, base de datos, migraciones y tests del backend | La arquitectura o una convención del backend |
+| [`frontend/AGENTS.md`](frontend/AGENTS.md) | Agentes | Alcance de las tareas de UI, arquitectura, estilos, sesión y comandos del frontend | La arquitectura o una convención del frontend |
+| [`docs/ai-development-rules.md`](docs/ai-development-rules.md) | Agentes y equipo | Stack, accesibilidad, Definition of Done y estado de los requisitos del producto | El stack, la DoD o el estado de un requisito |
+| [`.agents/skills/meditrace-frontend/`](.agents/skills/meditrace-frontend/README.md) | Agentes | La skill de frontend: procedimiento, referencias y scripts | El procedimiento de UI, o rutas, componentes compartidos, sesión o errores del frontend (`references/repository-map.md`) |
+| [`docs/ai-frontend-workflow.md`](docs/ai-frontend-workflow.md) | Equipo | Cómo pedirle una tarea de UI a un agente, con prompts de ejemplo | La forma de trabajar el frontend con un agente |
+| [`docs/ui-decisions.md`](docs/ui-decisions.md) | Agentes y equipo | Decisiones visuales adoptadas | Se adopta una decisión visual |
+
+Los agentes que leen `AGENTS.md` (Codex, Cursor, Copilot, Gemini y otros) lo toman solos. A uno que no lo lea, pedile que empiece por ese archivo.
+
+### Skill de frontend
 
 - En Codex se invoca con `$meditrace-frontend`.
-- A otro agente pedile que lea su `SKILL.md`.
+- A otro agente pedile que lea `.agents/skills/meditrace-frontend/SKILL.md`.
 
 Sus scripts corren los checks del frontend y miden contrastes:
 
@@ -107,7 +125,9 @@ python .agents/skills/meditrace-frontend/scripts/check_frontend.py
 python .agents/skills/meditrace-frontend/scripts/contrast.py "#7b8b91" "#ffffff"
 ```
 
-La skill se modifica como el código: rama, PR y revisión. Si cambiás rutas, componentes compartidos o el manejo de sesión o de errores del frontend, actualizá su `references/repository-map.md` en el mismo PR.
+La skill y los `AGENTS.md` se modifican como el código: rama, PR y revisión. Si cambiás rutas, componentes compartidos o el manejo de sesión o de errores del frontend, actualizá `references/repository-map.md` en el mismo PR.
+
+No guardes copias de la skill fuera de `.agents/skills/`: un agente que encuentre una copia vieja puede seguir instrucciones desactualizadas.
 
 ## Pull requests
 
