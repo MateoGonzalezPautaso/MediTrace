@@ -1,0 +1,118 @@
+# Modelo de datos de MediTrace
+
+Tablas reales definidas en `backend/app/models/` al 12/10/2026. No hay migraciones: el esquema se crea con `create_all` al arrancar, que **no modifica tablas existentes**. Cualquier cambio en estos modelos exige recrear la base de desarrollo (`docker compose down -v`).
+
+## Diagrama
+
+```mermaid
+erDiagram
+    users ||--o{ consent_records : "decide"
+    users ||--o{ refresh_tokens : "tiene"
+    users ||--o{ medications : "carga"
+    users ||--o{ treatments : "sigue"
+    medications ||--o{ treatments : "se indica en"
+    treatments ||--o{ treatment_schedules : "tiene"
+    consent_records |o--o| consent_records : "revoca"
+
+    users {
+        uuid id PK
+        string email UK "255, en minúsculas"
+        string full_name "120"
+        string hashed_password "bcrypt"
+        bool is_active
+        timestamptz created_at
+        timestamptz updated_at
+    }
+    consent_records {
+        uuid id PK
+        uuid user_id FK
+        string event "granted | revoked"
+        string policy_version "32"
+        string reason "255, opcional"
+        uuid revoked_record_id FK "opcional"
+        timestamptz created_at
+    }
+    refresh_tokens {
+        uuid id PK
+        uuid user_id FK
+        string token_hash UK "SHA-256"
+        uuid family_id
+        timestamptz expires_at
+        timestamptz revoked_at "opcional"
+        string revoked_reason "rotated | reuse_detected | logout"
+        timestamptz created_at
+    }
+    medications {
+        int id PK
+        uuid user_id FK
+        string name "150"
+        string presentation "100"
+        timestamptz created_at
+        timestamptz deleted_at "opcional, borrado lógico"
+    }
+    treatments {
+        int id PK
+        uuid user_id FK
+        int medication_id FK
+        numeric quantity "12,3"
+        int frequency_hours
+        date start_date
+        date end_date "opcional"
+        bool is_continuous
+        timestamptz created_at
+    }
+    treatment_schedules {
+        int id PK
+        int treatment_id FK
+        time time_of_day "sin zona horaria"
+    }
+```
+
+## Tablas
+
+### `users`
+
+Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos y tratamientos.
+
+### `consent_records` (solo agregado)
+
+Registro de decisiones de consentimiento informado. **Nunca se actualiza ni se borra una fila:** aceptar agrega `granted`, revocar agrega `revoked` con `revoked_record_id` apuntando a la aceptación que deja sin efecto. El estado actual es la última fila. `created_at` y `policy_version` los fija el servidor (el cliente no puede antedatar una aceptación). FK a `users` con `ON DELETE CASCADE`; índice por `user_id`.
+
+### `refresh_tokens`
+
+Un refresh token emitido, guardado solo como hash SHA-256 (`token_hash`, único). Los tokens de un mismo login comparten `family_id`; cada rotación revoca el anterior con `revoked_reason = rotated`. Si vuelve un token revocado se revoca la familia (`reuse_detected`); el logout la revoca con `logout`. Índice compuesto `(user_id, family_id)`. Los vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` se purgan en el login de esa cuenta.
+
+### `medications`
+
+Catálogo personal de medicamentos.
+
+- `UNIQUE (id, user_id)` (`uq_medications_id_user`): destino de la FK compuesta de `treatments`.
+- Índice único parcial `uq_medications_user_name_presentation_live` sobre `(user_id, lower(name), lower(presentation))` **solo para filas con `deleted_at IS NULL`**: no puede haber dos medicamentos vivos iguales en una cuenta, sin distinguir mayúsculas, pero se puede volver a cargar uno eliminado.
+- **Borrado lógico:** si un medicamento borrado está en tratamientos finalizados, se marca `deleted_at` y deja de aparecer en el catálogo, pero el historial de tratamientos lo sigue mostrando. Si ningún tratamiento lo usa, se borra la fila. Si lo usa un tratamiento activo, el borrado se rechaza (409).
+
+### `treatments`
+
+Tratamiento indicado por un profesional para un medicamento.
+
+- **FK compuesta** `fk_treatments_medication_same_user`: `(medication_id, user_id)` → `medications (id, user_id)` con `ON DELETE RESTRICT`. La base rechaza un tratamiento que apunte al medicamento de otra cuenta, y no se puede borrar físicamente un medicamento con tratamientos.
+- `ck_treatment_quantity_positive`: `quantity > 0`.
+- `ck_treatment_frequency_range`: `0 < frequency_hours <= 720`.
+- `ck_treatment_duration`: continuo sin `end_date`, o no continuo con `end_date >= start_date`.
+- Un tratamiento está **activo** si es continuo o si `end_date >= hoy` (`Treatment.is_active`, misma regla en SQL en los servicios).
+
+### `treatment_schedules`
+
+Horarios del día de un tratamiento, en hora local de la persona y sin zona horaria. `UNIQUE (treatment_id, time_of_day)`; FK a `treatments` con `ON DELETE CASCADE`. Se reemplazan completos con `PUT /treatments/{id}/schedule`.
+
+## Planificado
+
+Estos modelos existen como archivos vacíos (con un comentario `# Planned`) y **no tienen tablas**:
+
+| Archivo | Para qué | Historias |
+|---|---|---|
+| `app/models/dose.py` | Tomas generadas a partir de los horarios y su registro (realizada, pospuesta, omitida) | HU08, HU10–HU15, HU17 |
+| `app/models/caregiver.py` | Vínculos con cuidadores y sus permisos | HU21–HU24 |
+| `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
+| `app/models/audit.py` | Registro de auditoría prometido en el aviso de privacidad | Sin HU asignada |
+
+El stock (HU18–HU20) todavía no tiene archivo de modelo; solo existe `app/services/stock_service.py` como placeholder.

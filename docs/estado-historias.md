@@ -1,0 +1,69 @@
+# Estado de las historias de usuario
+
+**Actualizado: 12/10/2026.** La fuente de verdad del estado es el backlog del equipo; esta tabla es un reflejo para quien lee el repositorio, con la evidencia en el código. Si no coinciden, manda el backlog y hay que corregir este archivo.
+
+## Épicas
+
+| Épica | Historias |
+|---|---|
+| Acceso y gestión de tratamientos | HU01–HU09 |
+| Agenda y seguimiento de tomas | HU10–HU17 |
+| Stock y reposición | HU18–HU20 |
+| Cuidadores | HU21–HU24 |
+| Resúmenes | HU25–HU29 |
+| Privacidad y datos | HU30–HU31 |
+
+## Sprints
+
+| Sprint | Fechas | Estado |
+|---|---|---|
+| Sprint 1 | 24/09 – 08/10 | Cerrado |
+| Sprint 2 | 08/10 – 22/10 | En curso |
+| Sprint 3 | — | Planificado |
+| Sprint 4 | — | Planificado |
+
+## Historias
+
+Rutas relativas a `backend/` (B) y `frontend/` (F).
+
+| HU | Nombre | Épica | Sprint | Estado | Evidencia |
+|---|---|---|---|---|---|
+| HU01 | Registrar cuenta | Acceso y gestión de tratamientos | 1 | Finalizada | B: `app/api/v1/endpoints/auth.py` (`POST /auth/register`), `app/services/auth_service.py`, `app/schemas/user.py`. Tests: `tests/integration/test_auth_api.py`, `tests/integration/test_validation_errors.py`, `tests/unit/test_auth_service.py`. F: `src/features/auth/RegisterPage.tsx`, `src/hooks/useRegisterForm.ts`. Tests: `tests/RegisterPage.test.tsx`, `tests/validateRegisterForm.test.ts`, `tests/RegistrationRoute.test.tsx`. |
+| HU02 | Iniciar sesión | Acceso y gestión de tratamientos | 1 | Finalizada | B: `auth.py` (`login`, `refresh`, `logout`, `me`), `app/services/auth_service.py`, `app/core/security.py`, `app/core/rate_limit.py`. Tests: `tests/integration/test_auth_api.py`, `tests/integration/test_auth_session_api.py`, `tests/integration/test_rate_limit_api.py`, `tests/unit/test_security.py`, `tests/unit/test_rate_limit.py`, `tests/unit/test_expiration_cleaner.py`. F: `src/features/auth/LoginPage.tsx`, `src/context/sessionController.ts`, `src/services/api.ts`. Tests: `tests/LoginPage.test.tsx`, `tests/sessionController.test.ts`, `tests/authProvider.test.tsx`, `tests/apiInterceptors.test.ts`, `tests/authService.test.ts`, `tests/AuthNavigation.test.tsx`, `tests/validateLoginForm.test.ts`. |
+| HU03 | Registrar consentimiento | Acceso y gestión de tratamientos | 1 | Finalizada | B: `app/api/v1/endpoints/consent.py`, `app/services/consent_service.py`, `app/core/privacy.py`, `app/api/deps.py` (`ConsentedUser`). Tests: `tests/integration/test_consent_api.py`, `tests/integration/test_consent_enforcement_api.py`, `tests/unit/test_consent_service.py`. F: `src/features/privacy/PrivacyPage.tsx`, `src/features/privacy/PrivacyNotice.tsx`, `src/components/ui/ConsentCheckbox.tsx`. Tests: `tests/PrivacyPage.test.tsx`, `tests/consentService.test.ts`. |
+| HU04 | Registrar medicamento | Acceso y gestión de tratamientos | 1 | Finalizada | B: `app/api/v1/endpoints/medications.py`, `app/services/medication_service.py`. Tests: `tests/integration/test_medication_api.py`, `tests/unit/test_medication_schema.py`. F: `src/features/medications/`, `src/hooks/useMedications.ts`, `src/hooks/useMedicationForm.ts`. Tests: `tests/MedicationsPage.test.tsx`. |
+| HU05 | Crear tratamiento | Acceso y gestión de tratamientos | 1 | Finalizada | B: `app/api/v1/endpoints/treatments.py` (`POST`), `app/services/treatment_service.py`. Tests: `tests/integration/test_treatment_api.py`, `tests/unit/test_treatment_schema.py`. F: `src/features/treatments/TreatmentPage.tsx`, `TreatmentForm.tsx`, `src/hooks/useTreatmentForm.ts`. Tests: `tests/TreatmentPage.test.tsx`, `tests/TreatmentForm.test.tsx`, `tests/validateTreatmentForm.test.ts`. |
+| HU06 | Configurar horarios | Acceso y gestión de tratamientos | 1 | Finalizada | B: `app/api/v1/endpoints/schedules.py`, `app/services/schedule_service.py`, `app/schemas/schedule.py`. Tests: `tests/integration/test_schedule_api.py`, `tests/unit/test_schedule_schema.py`. F: `src/features/treatments/SchedulePage.tsx`, `ScheduleForm.tsx`, `src/hooks/useScheduleForm.ts`. Tests: `tests/SchedulePage.test.tsx`, `tests/ScheduleForm.test.tsx`, `tests/validateScheduleForm.test.ts`. |
+| HU07 | Visualizar tratamiento vigente | Acceso y gestión de tratamientos | 1 | Finalizada | B: `treatments.py` (`GET` lista con filtro de estado y detalle). Tests: `tests/integration/test_treatment_api.py`. F: `src/features/treatments/TreatmentListPage.tsx`, `TreatmentDetailPage.tsx`, `TreatmentCard.tsx`, `TreatmentStatusBadge.tsx`. Tests: `tests/TreatmentListPage.test.tsx`, `tests/accessibility.test.tsx`. |
+| HU08 | Generar automáticamente las tomas | Acceso y gestión de tratamientos | 2 (arrastrada del 1) | Por hacer | Placeholders: `app/models/dose.py`, `app/services/dose_service.py`, `app/tasks/dose_calculator.py`. |
+| HU09 | Modificar tratamiento | Acceso y gestión de tratamientos | 2 (arrastrada del 1) | Por hacer | No existe `PATCH /treatments/{id}`. |
+| HU10 | Consultar agenda diaria | Agenda y seguimiento de tomas | 2 | Por hacer | Placeholders: `app/api/v1/endpoints/doses.py`, F `src/features/agenda/`. |
+| HU11 | Recibir recordatorio | Agenda y seguimiento de tomas | 2 | Por hacer | Placeholders: `app/services/notifications.py`, `app/tasks/scheduler.py`. |
+| HU12 | Registrar toma realizada | Agenda y seguimiento de tomas | 2 | Por hacer | — |
+| HU13 | Posponer toma | Agenda y seguimiento de tomas | 2 | Por hacer | — |
+| HU14 | Registrar toma omitida | Agenda y seguimiento de tomas | 2 | Por hacer | — |
+| HU15 | Consultar historial de tomas | Agenda y seguimiento de tomas | 2 | Por hacer | — |
+| HU16 | Consultar resumen de seguimiento | Agenda y seguimiento de tomas | 2 | Por hacer | Placeholder: `app/services/summary_service.py`. |
+| HU17 | Gestionar tomas según necesidad | Agenda y seguimiento de tomas | 2 | Por hacer | — |
+| HU18 | Registrar stock | Stock y reposición | 3 | Planificada | Placeholders: `app/services/stock_service.py`, F `src/features/stock/`. |
+| HU19 | Actualizar stock automáticamente | Stock y reposición | 3 | Planificada | — |
+| HU20 | Recibir alerta de reposición | Stock y reposición | 3 | Planificada | — |
+| HU21 | Invitar cuidador | Cuidadores | 3 | Planificada | Placeholders: `app/models/caregiver.py`, `app/api/v1/endpoints/caregivers.py`, F `src/features/caregivers/`. |
+| HU22 | Configurar permisos del cuidador | Cuidadores | 3 | Planificada | — |
+| HU23 | Revocar permisos del cuidador | Cuidadores | 3 | Planificada | — |
+| HU24 | Recibir alerta como cuidador | Cuidadores | 3 | Planificada | — |
+| HU25 | Seleccionar información a compartir | Resúmenes | 4 | Planificada | Placeholders: `app/models/summary.py`, `app/api/v1/endpoints/summaries.py`, F `src/features/summary/`. |
+| HU26 | Generar resumen | Resúmenes | 4 | Planificada | — |
+| HU27 | Compartir resumen mediante enlace temporal | Resúmenes | 4 | Planificada | — |
+| HU28 | Revocar resumen compartido | Resúmenes | 4 | Planificada | — |
+| HU29 | Consultar accesos al resumen | Resúmenes | 4 | Planificada | — |
+| HU30 | Exportar mis datos | Privacidad y datos | 4 | Planificada | Placeholder: `app/api/v1/endpoints/user_data.py`. |
+| HU31 | Eliminar mis datos | Privacidad y datos | 4 | Planificada | Placeholder: `app/api/v1/endpoints/user_data.py`. `app/core/privacy.py` marca la eliminación como no disponible. |
+
+## Notas de Sprint 1
+
+Brechas conocidas de historias finalizadas:
+
+- **HU06:** el criterio «los horarios se usan para generar las tomas» depende de HU08, que pasó al Sprint 2. Hoy los horarios se guardan y validan, pero no generan tomas.
+- **HU03:** las consecuencias de revocar el consentimiento se muestran después de confirmar la revocación, no antes. Mostrarlas antes de confirmar está pendiente de decisión del equipo.
+- **Definition of Done:** el ítem «desplegada en el entorno de prueba y demostrable al PO» está pendiente para todas las historias, porque todavía no hay entorno de prueba.

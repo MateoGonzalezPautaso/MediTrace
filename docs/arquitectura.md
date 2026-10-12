@@ -1,0 +1,130 @@
+# Arquitectura de MediTrace
+
+Estado al 12/10/2026 (fin de Sprint 1). Describe el código actual; lo planificado se marca como tal.
+
+## Contenedores
+
+En desarrollo todo corre con `docker compose` (ver [`docker-compose.yml`](../docker-compose.yml)). Todavía no hay un entorno de prueba desplegado.
+
+```mermaid
+flowchart LR
+    browser["Navegador<br/>(SPA React)"]
+    subgraph compose["docker compose (desarrollo)"]
+        frontend["frontend<br/>Vite dev server<br/>:5173"]
+        backend["backend<br/>FastAPI + uvicorn --reload<br/>:8000"]
+        db[("db<br/>PostgreSQL 15<br/>127.0.0.1:5432")]
+    end
+    browser -- "HTML/JS" --> frontend
+    browser -- "JSON /api/v1<br/>Bearer + cookie de refresh" --> backend
+    backend -- "asyncpg" --> db
+```
+
+- El navegador llama directo al backend (`VITE_API_URL=http://localhost:8000/api/v1`); Vite no hace de proxy. CORS habilita solo `http://localhost:5173` con credenciales.
+- La base publica el puerto solo en `127.0.0.1` y el backend espera a que esté sana (`pg_isready`).
+- El esquema se crea con `Base.metadata.create_all` al arrancar el backend (`app/db/init_db.py`). Alembic está en `requirements.txt` pero no está configurado: no hay migraciones, así que un cambio de modelo exige recrear la base (`docker compose down -v`).
+- La imagen del backend corre sin root y sin `--reload`; Compose agrega `--reload` e instala las dependencias de desarrollo (`INSTALL_DEV=true`).
+
+## Backend
+
+```mermaid
+flowchart TB
+    subgraph api["app/api"]
+        endpoints["v1/endpoints/*<br/>auth · consent · medications · treatments · schedules"]
+        deps["deps.py<br/>CurrentUser · ConsentedUser · enforce_rate_limit"]
+        errors["errors.py<br/>422 en español · CodedHTTPException"]
+    end
+    services["app/services/*<br/>reglas de negocio + AsyncSession"]
+    models["app/models/*<br/>tablas SQLAlchemy"]
+    schemas["app/schemas/*<br/>Pydantic (entrada/salida)"]
+    core["app/core/*<br/>config · security · rate_limit · privacy · database"]
+    endpoints --> deps
+    endpoints --> services
+    endpoints --> schemas
+    services --> models
+    services --> schemas
+    deps --> core
+    services --> core
+```
+
+- **Endpoints** validan con schemas, resuelven dependencias y delegan en servicios. No hay repositorios: los servicios usan la sesión async directamente.
+- **Propiedad de los datos:** cada consulta filtra por `user_id` de la cuenta autenticada. Un recurso ajeno responde 404, igual que uno inexistente.
+- **Placeholders:** los módulos de dosis, cuidadores, stock, resúmenes, notificaciones, auditoría, exportación y tareas programadas están vacíos con un comentario `# Planned: HUxx`. Ver [`estado-historias.md`](estado-historias.md).
+- **Tareas:** `app/tasks/expiration_cleaner.py` purga refresh tokens vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS`. Se ejecuta de forma oportunista en cada login de esa cuenta; no hay scheduler todavía.
+
+## Frontend
+
+```text
+frontend/src/
+├── App.tsx                 rutas (react-router)
+├── main.tsx                bootstrap
+├── context/                AuthProvider, AuthContext (useAuth) y sessionController
+├── services/               api.ts (cliente Axios + interceptores), accessTokenStore, refreshLock,
+│                           errors.ts y un servicio por recurso
+├── hooks/                  lógica de formularios y datos (useMedications, useTreatmentForm, …)
+├── features/               pantallas por dominio: auth, home, medications, treatments, privacy
+├── components/layout/      MainLayout, ProtectedRoute
+├── components/ui/          Button, TextField, Alert, ConsentCheckbox
+├── types/                  contratos de la API
+└── utils/                  utilidades (authNavigation, credentials, date, …)
+```
+
+Rutas públicas: `/`, `/login`, `/registro`. Privadas (bajo `ProtectedRoute`): `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:treatmentId/horarios`, `/medicamentos`, `/privacidad`. Cualquier otra ruta redirige a `/`. El comportamiento de navegación vigente está resumido en [`ui-decisions.md`](ui-decisions.md#estado-vigente-12102026).
+
+## Sesión
+
+- **Access token:** JWT HS256 de 15 minutos (configurable), con `sub` y `exp` obligatorios. Viaja en el cuerpo de login, registro y refresh, y el frontend lo guarda **solo en memoria** (`accessTokenStore.ts`), nunca en `localStorage`.
+- **Refresh token:** valor opaco aleatorio, guardado en la base solo como hash SHA-256. Viaja en la cookie `meditrace_refresh`, `httpOnly`, `SameSite=strict` por defecto, con `path` limitado a `/api/v1/auth` y `Secure` obligatorio fuera de `development`.
+- **Rotación:** cada `POST /auth/refresh` consume el token con un único `UPDATE … RETURNING` condicional y emite otro de la misma familia (`family_id`). Login y registro empiezan una familia nueva.
+- **Detección de reutilización:** si llega un refresh token ya revocado (rotado, cerrado o que perdió una carrera), se revoca toda la familia y la sesión termina.
+- **Logout:** revoca la familia y borra la cookie. El access token emitido antes sigue siendo válido hasta su vencimiento (no hay lista de revocación); el frontend lo descarta de memoria.
+
+```mermaid
+sequenceDiagram
+    participant UI as Pantalla
+    participant API as api.ts (interceptores)
+    participant SC as sessionController
+    participant BE as Backend
+    UI->>API: GET /treatments
+    API->>SC: ensureAccessToken()
+    alt token vigente
+        SC-->>API: token en memoria
+    else vencido o por vencer
+        SC->>BE: POST /auth/refresh (cookie, bajo Web Lock)
+        BE-->>SC: access token nuevo + cookie rotada
+        SC-->>API: token nuevo
+    end
+    API->>BE: GET /treatments (Authorization: Bearer)
+    alt 401
+        API->>SC: refreshAfterUnauthorized(token rechazado)
+        SC->>BE: POST /auth/refresh
+        BE-->>SC: token nuevo
+        API->>BE: reintento único
+    end
+    BE-->>UI: respuesta
+```
+
+En el frontend:
+
+- `sessionController.ts` vive fuera de React y es la única fuente de la sesión. Al cargar intenta restaurarla con la cookie (`status: 'restoring'`), programa la renovación 30 s antes del vencimiento y deduplica renovaciones simultáneas.
+- **Fallas transitorias** (sin respuesta, 5xx o 429) no cierran la sesión: se reintenta con espera creciente (1 s, 2 s, … hasta 60 s). Durante la restauración, después de dos reintentos se muestra la app sin sesión. Un 401/403 del refresh sí cierra la sesión.
+- **Épocas:** cada login o logout incrementa una época; una renovación que termina después de un logout se descarta y no revive la sesión.
+- **Candado entre pestañas:** la renovación corre bajo el Web Lock `meditrace-refresh` (`refreshLock.ts`), porque dos pestañas mandando la misma cookie dispararían la detección de reutilización. Sin la API de Web Locks se ejecuta directo.
+- **Interceptor 401:** ante un 401 en un endpoint que no es de sesión, renueva y reintenta la petición **una sola vez**. Si la renovación falla, la sesión termina y `ProtectedRoute` lleva a `/login` conservando el destino.
+
+## Consentimiento
+
+- El registro exige `consent: {granted: true, policy_version}` con la versión vigente (`app/core/privacy.py`, hoy `1.0`). Cuenta, consentimiento y refresh token se guardan en la misma transacción.
+- `consent_records` es un registro de **solo agregado**: aceptar o revocar agrega una fila; nunca se modifica ni se borra. El estado actual es la última fila. Las escrituras de una cuenta se serializan con `SELECT … FOR UPDATE` sobre el usuario.
+- **Aplicación:** todo endpoint que crea, modifica o borra medicamentos, tratamientos u horarios depende de `ConsentedUser`. Sin consentimiento vigente de la versión actual responde `403` con `code: "consent_required"`. La lectura sigue disponible después de revocar, porque el aviso de revocación lo promete.
+- El frontend detecta ese código con `isConsentRequiredError` y muestra un enlace a `/privacidad`; aceptar sigue siendo una acción explícita.
+
+## Límite de intentos
+
+- Ventana deslizante en memoria (`app/core/rate_limit.py`), por proceso: con varios workers o réplicas el límite se multiplica y habría que pasar a un almacén compartido.
+- Valores por defecto: login 5 por minuto por IP + correo; registro 5 cada 10 minutos por IP; refresh 30 por minuto por IP. Configurables por variables de entorno y desactivables con `RATE_LIMIT_ENABLED=false`.
+- Al superar el límite: `429` con encabezado `Retry-After` (segundos). Un intento rechazado no se cuenta.
+- La clave usa `request.client.host`: detrás de un proxy hay que reenviar la IP real (`--proxy-headers`).
+
+## Guarda de entorno
+
+`Settings.check_environment_safety()` (`app/core/config.py`) se ejecuta al cargar la configuración. Si `ENVIRONMENT` no es `development` y `SECRET_KEY` sigue siendo la de ejemplo o `REFRESH_COOKIE_SECURE` es `false`, el backend no arranca. El mensaje nombra las variables, nunca sus valores.

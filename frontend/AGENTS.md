@@ -5,8 +5,10 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`.
 ## Arquitectura existente
 
 - React + TypeScript estricto + Vite; rutas en `src/App.tsx`, bootstrap en `src/main.tsx`.
-- Organizar páginas y componentes de dominio en `src/features/`, UI compartida en `src/components/ui/`, layouts en `src/components/layout/`.
+- Organizar páginas y componentes de dominio en `src/features/`, UI compartida en `src/components/ui/`, layouts en `src/components/layout/`. Las carpetas con solo `.gitkeep` (`features/agenda`, `doses`, `stock`, `caregivers`, `summary`, `components/accessibility`) son placeholders de historias pendientes.
+- `src/context/` contiene la sesión: `AuthProvider` expone el estado (`restoring`, `authenticated`, `unauthenticated`) mediante `useAuth()`, y `sessionController.ts` maneja fuera de React la restauración, la renovación programada, los reintentos ante fallas transitorias y el login/logout.
 - Usar `src/hooks/` para lógica reusable, `src/services/` para HTTP, `src/types/` para contratos y `src/utils/` para utilidades. No añadir peticiones directas en JSX. No refactorizar todo el proyecto por una pantalla.
+- Interpretar los errores de la API con `src/services/errors.ts` (`extractErrorMessage`, `extractValidationIssues`, `isConsentRequiredError`). No volver a escribir ese parseo en hooks o componentes. Ante `consent_required`, mostrar `ConsentRequiredLink` dentro del `Alert`.
 - Reutilizar `Button`, `TextField`, `Alert`, `ConsentCheckbox`, `cn`, hooks y servicios existentes. Ampliarlos de forma compatible cuando sea necesario.
 - No usar `any`, assertions para ocultar errores, reglas ESLint deshabilitadas ni tests eliminados para obtener checks verdes.
 
@@ -15,22 +17,22 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`.
 - Tailwind 4 usa `@import "tailwindcss"` y `@theme` en `src/index.css`. No introducir configuración de Tailwind 3 ni una segunda estrategia de estilos.
 - Centralizar tokens semánticos y usarlos en componentes. Los componentes actuales todavía tienen muchos colores `blue-*` y `slate-*`; cambiar solo dos tokens no los actualiza.
 - Conservar el logo real. Si no está disponible, señalarlo; no extraer uno de baja resolución del wireframe ni inventar otro.
-- Lucide está instalado. Radix instalado incluye Label y Slot; comprobar `package.json` antes de usar otros primitives. Justificar dependencia nueva y actualizar el lockfile con el gestor existente.
+- Lucide está instalado. De Radix solo están instalados Label y Slot; comprobar `package.json` antes de usar otros primitives. Justificar dependencia nueva y actualizar el lockfile con el gestor existente.
 - Usar HTML nativo para controles simples y primitives accesibles para interacciones complejas. Radix no sustituye la verificación de etiquetas, foco y teclado.
 - Mantener inputs controlados, etiquetas, errores asociados, autocompletado y feedback. No bloquear pegado ni gestores de contraseñas.
 - Preferir CSS y animaciones de opacity/transform; respetar `prefers-reduced-motion`. Nunca retrasar guardar, iniciar sesión o leer datos por una animación.
 
 ## Integraciones que se deben preservar
 
-- `AuthProvider`, `ProtectedRoute`, renovación de sesión, consentimiento y permisos.
-- Access token en memoria, refresh cookie httpOnly, `withCredentials` y el interceptor de `services/api.ts`. No mover tokens a localStorage/sessionStorage ni reemplazar auth por un booleano.
+- `AuthProvider`, `sessionController`, `ProtectedRoute`, `HomeRoute`, `RegistrationRoute`, consentimiento y permisos.
+- Access token solo en memoria (`services/accessTokenStore.ts`) y refresh token en cookie httpOnly (`withCredentials`). El manejo del token está centralizado en los interceptores de `services/api.ts`: el de request adjunta el `Authorization` (renovando antes si hace falta) y el de response renueva y reintenta una vez ante un 401. Los servicios no adjuntan tokens a mano. La renovación corre bajo un candado entre pestañas (`services/refreshLock.ts`). No mover tokens a localStorage/sessionStorage ni reemplazar auth por un booleano.
 - No cambiar el backend ni prometer endpoints inexistentes. Los mocks son exclusivos de tests o sesiones de navegador claramente identificadas.
 - Al reemplazar `MainLayout`, conservar saltar al contenido, `contenido-principal`, título de documento, anuncio de navegación y accesos de privacidad. Evitar layouts duplicados, dos `main` o headers heredados sobre el nuevo diseño.
 
 ## Comandos y validación
 
-Desde `frontend/`: `npm ci`, `npm run dev`, `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`.
+Desde `frontend/`: `npm ci`, `npm run dev`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build` (los mismos checks que la CI).
 Vite escucha en 5173. Para conectar con el backend local, usar `VITE_API_URL=http://localhost:8000/api/v1` en el proceso o configuración local no versionada. La configuración actual no tiene proxy Vite.
-Leer el lockfile para requisitos de Node: algunos paquetes requieren Node 22.22.2+; no basta con cualquier Node 22.
+Node: `frontend/Dockerfile` fija 22.22.2; algunos paquetes requieren 22.22.2 o superior, no basta con cualquier Node 22.
 
 Antes de entregar, ejecutar los checks y revisar en navegador escritorio, celular, teclado, zoom, errores y movimiento reducido. Ampliar tests solo para comportamiento nuevo o riesgos reales. Cambiar textos puede requerir actualizar queries sin debilitar las assertions de comportamiento.

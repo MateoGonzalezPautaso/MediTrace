@@ -1,0 +1,123 @@
+# API de MediTrace
+
+Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado). Este documento resume el contrato al 12/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
+
+## Convenciones
+
+- **Autenticación:** `Authorization: Bearer <access_token>`. El token se obtiene en registro, login o refresh. El refresh token viaja solo en la cookie httpOnly `meditrace_refresh` (path `/api/v1/auth`), así que el cliente tiene que mandar credenciales (`withCredentials`).
+- **Consentimiento:** las escrituras de datos de salud exigen consentimiento vigente de la versión actual (ver [403 `consent_required`](#403-consent_required)).
+- **Propiedad:** un recurso de otra cuenta responde `404`, igual que uno inexistente o un medicamento eliminado.
+- **Mensajes:** `detail` siempre en español. Las respuestas de error nunca devuelven el valor recibido.
+- **401:** cualquier endpoint con Bearer responde `401` con `WWW-Authenticate: Bearer` y `{"detail": "Necesita iniciar sesión para acceder a este recurso."}` si falta el token, está vencido o es inválido, o la cuenta está deshabilitada.
+
+## Endpoints
+
+Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vigente. Los `401` de los endpoints con Bearer no se repiten en la tabla.
+
+### Autenticación (`/auth`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| POST | `/auth/register` | No | Se envía en el body | `201` `{user, token}` + cookie | `409` correo ya registrado o versión de condiciones desactualizada · `422` validación o consentimiento no otorgado · `429` |
+| POST | `/auth/login` | No | — | `200` `{user, token}` + cookie | `401` credenciales inválidas (mismo mensaje para correo inexistente) · `403` cuenta deshabilitada · `422` · `429` |
+| POST | `/auth/refresh` | Cookie | — | `200` `{user, token}` + cookie rotada | `401` sin cookie, token desconocido, vencido o reutilizado (revoca la familia) · `429` |
+| POST | `/auth/logout` | Cookie (opcional) | — | `200` `{message}` y borra la cookie | Idempotente: sin cookie o con cookie desconocida también responde `200` |
+| GET | `/auth/me` | Sí | — | `200` `UserRead` | — |
+
+`token` es `{access_token, token_type: "bearer", expires_in}` (segundos).
+
+### Consentimiento (`/consent`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| GET | `/consent/notice` | No | — | `200` aviso con versión, vigencia, resumen y categorías de datos | — |
+| GET | `/consent/me` | Sí | — | `200` estado (`granted`, `policy_version`, `granted_at`, `revoked_at`, `is_current_version`, …) | — |
+| GET | `/consent/history` | Sí | — | `200` historial completo, más reciente primero | — |
+| POST | `/consent/grant` | Sí | — | `200` estado nuevo | `409` versión ya aceptada o desactualizada · `422` `granted` distinto de `true` o validación |
+| POST | `/consent/revoke` | Sí | — | `200` mensaje, fecha, consecuencias y opciones disponibles | `404` sin consentimiento registrado · `409` ya revocado · `422` (motivo opcional de hasta 255 caracteres) |
+
+### Medicamentos (`/medications`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| POST | `/medications` | Sí | Sí | `201` `MedicationRead` | `403` · `409` ya existe con ese nombre y presentación (sin distinguir mayúsculas) · `422` |
+| GET | `/medications` | Sí | No | `200` lista (sin eliminados), por nombre | `422` paginación inválida |
+| GET | `/medications/{id}` | Sí | No | `200` `MedicationRead` | `404` |
+| PATCH | `/medications/{id}` | Sí | Sí | `200` `MedicationRead` | `403` · `404` · `409` usado en un tratamiento activo o quedaría duplicado · `422` sin cambios o valores nulos |
+| DELETE | `/medications/{id}` | Sí | Sí | `204` | `403` · `404` · `409` usado en un tratamiento activo |
+
+Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos finalizados, se marca `deleted_at` y sigue apareciendo dentro de esos tratamientos.
+
+### Tratamientos (`/treatments`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| POST | `/treatments` | Sí | Sí | `201` `TreatmentDetailRead` | `403` · `404` medicamento inexistente, ajeno o eliminado · `422` |
+| GET | `/treatments` | Sí | No | `200` lista, activos primero y luego por nombre de medicamento | `422` filtro o paginación inválidos |
+| GET | `/treatments/{id}` | Sí | No | `200` `TreatmentDetailRead` | `404` |
+
+`GET /treatments` acepta `status=all|active|finished` (por defecto `all`). `TreatmentDetailRead` incluye el medicamento embebido, `is_active`, `status` (`active`/`finished`) y `status_label` («Activo»/«Finalizado»). Todavía no hay modificación de tratamientos (HU09).
+
+### Horarios (`/treatments/{treatment_id}/schedule`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| GET | `/treatments/{id}/schedule` | Sí | No | `200` `{treatment_id, frequency_hours, times, required_times}` | `404` |
+| PUT | `/treatments/{id}/schedule` | Sí | Sí | `200` mismo formato | `403` · `404` · `409` tratamiento finalizado · `422` horarios vacíos, repetidos, más de 24, cantidad o separación incorrectas |
+
+`times` se envía y se devuelve como `"HH:MM"`, ordenados. Si la frecuencia divide 24 h, la cantidad tiene que ser `24 / frecuencia` y la separación pareja, con una tolerancia de un cuarto del intervalo (máximo 60 minutos).
+
+## Formatos de error
+
+### 403 `consent_required`
+
+```json
+{
+  "detail": "Para cargar o modificar datos de salud necesitás aceptar las condiciones de privacidad vigentes.",
+  "code": "consent_required"
+}
+```
+
+Se devuelve cuando el consentimiento fue revocado, nunca se dio o corresponde a una versión vieja de las condiciones. El cliente tiene que decidir por `code`, no por el texto.
+
+### 429 demasiados intentos
+
+```http
+HTTP/1.1 429 Too Many Requests
+Retry-After: 42
+
+{"detail": "Demasiados intentos. Esperá unos minutos y volvé a intentar."}
+```
+
+`Retry-After` está en segundos. Aplica a `/auth/register`, `/auth/login` y `/auth/refresh`.
+
+### 422: hoy hay dos formas
+
+1. **Validación de schemas** (Pydantic): `detail` es una lista, con mensajes ya traducidos y sin el valor recibido.
+
+   ```json
+   {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "Debe tener al menos 8 caracteres."}]}
+   ```
+
+2. **Reglas de negocio** de los servicios: `detail` es un texto. Por ejemplo, consentimiento no otorgado en el registro o cantidad/separación de horarios.
+
+   ```json
+   {"detail": "Los horarios tienen que estar separados cada 8 horas (con hasta 60 minutos de diferencia)."}
+   ```
+
+**Pendiente conocido:** unificar los 422 en una sola forma. Mientras tanto, el frontend maneja las dos en `frontend/src/services/errors.ts`.
+
+### Resto de errores
+
+`401`, `404` y `409` devuelven `{"detail": "<texto>"}`.
+
+## Paginación
+
+`GET /medications` y `GET /treatments` aceptan:
+
+| Parámetro | Tipo | Por defecto | Rango |
+|---|---|---|---|
+| `limit` | entero | sin límite (devuelve todo) | 1 a 200 |
+| `offset` | entero | 0 | ≥ 0 |
+
+No hay metadatos de total ni enlaces de página: la respuesta es la lista.
