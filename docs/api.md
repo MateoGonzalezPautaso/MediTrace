@@ -23,8 +23,11 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | POST | `/auth/refresh` | Cookie | — | `200` `{user, token}` + cookie rotada | `401` sin cookie, token desconocido, vencido o reutilizado (revoca la familia) · `429` |
 | POST | `/auth/logout` | Cookie (opcional) | — | `200` `{message}` y borra la cookie | Idempotente: sin cookie o con cookie desconocida también responde `200` |
 | GET | `/auth/me` | Sí | — | `200` `UserRead` | — |
+| GET | `/auth/me/activity` | Sí | No | `200` lista de `AuditEventRead`, más reciente primero | `422` paginación inválida |
 
 `token` es `{access_token, token_type: "bearer", expires_in}` (segundos).
+
+`/auth/me/activity` devuelve los inicios de sesión (también los fallidos) y las acciones sobre la cuenta: `{id, action, action_label, outcome, reason, resource_type, resource_id, created_at}`. `action_label` es el texto en español para mostrar, `outcome` es `success` o `failure` y `reason` es un código como `invalid_credentials`. Acepta `limit` (1 a 200, por defecto 50) y `offset`. Funciona aunque el consentimiento esté revocado.
 
 ### Consentimiento (`/consent`)
 

@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`, base `0001_baseline.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py` y `0002_audit_events.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -25,6 +25,7 @@ erDiagram
     medications ||--o{ treatments : "se indica en"
     treatments ||--o{ treatment_schedules : "tiene"
     consent_records |o--o| consent_records : "revoca"
+    users |o--o{ audit_events : "genera"
 
     users {
         uuid id PK
@@ -78,13 +79,23 @@ erDiagram
         int treatment_id FK
         time time_of_day "sin zona horaria"
     }
+    audit_events {
+        uuid id PK
+        uuid user_id FK "opcional, SET NULL"
+        string action "48"
+        string outcome "success | failure"
+        string reason "48, opcional"
+        string resource_type "32, opcional"
+        string resource_id "64, opcional"
+        timestamptz created_at
+    }
 ```
 
 ## Tablas
 
 ### `users`
 
-Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos y tratamientos.
+Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos y tratamientos, y deja sin vínculo (`SET NULL`) sus eventos de auditoría.
 
 ### `consent_records` (solo agregado)
 
@@ -116,6 +127,25 @@ Tratamiento indicado por un profesional para un medicamento.
 
 Horarios del día de un tratamiento, en hora local de la persona y sin zona horaria. `UNIQUE (treatment_id, time_of_day)`; FK a `treatments` con `ON DELETE CASCADE`. Se reemplazan completos con `PUT /treatments/{id}/schedule`.
 
+### `audit_events` (solo agregado)
+
+Registro de los inicios de sesión y de las acciones relevantes sobre cada cuenta: lo que promete la categoría «Datos de acceso y auditoría» del aviso de privacidad. La persona lo consulta con `GET /auth/me/activity`.
+
+- **Qué se registra:**
+  - creación de la cuenta;
+  - inicio de sesión, correcto o fallido, y cierre de sesión;
+  - reuso de un refresh token;
+  - aceptación y revocación del consentimiento;
+  - alta, edición y baja de medicamentos;
+  - alta de tratamientos y cambio de horarios.
+
+  Los valores de `action` están en `AuditAction` (`app/models/audit.py`).
+- **Qué no se guarda nunca:** contenido (nombres de medicamentos, correos, el motivo libre de una revocación), contraseñas, tokens ni direcciones IP. Solo códigos (`action`, `outcome`, `reason`) y el id del recurso afectado (`resource_type`, `resource_id`).
+- **Solo se agrega:** la app nunca edita ni borra eventos, salvo la purga por antigüedad. Los eventos de más de `AUDIT_RETENTION_DAYS` (365 por defecto) se borran en cada login, para todas las cuentas (índice por `created_at`).
+- **Sin cuenta:** `user_id` queda vacío en un login fallido con un correo no registrado (no se guarda el correo) y cuando se borra la cuenta (`ON DELETE SET NULL`). Así, HU31 deja solo un rastro anónimo hasta la purga.
+- Índice compuesto `(user_id, created_at)` para la actividad de una cuenta.
+- El evento se escribe en la misma transacción que el cambio: si el cambio se revierte, el evento también.
+
 ## Planificado
 
 Estos modelos existen como archivos vacíos (con un comentario `# Planned`) y **no tienen tablas**:
@@ -125,6 +155,5 @@ Estos modelos existen como archivos vacíos (con un comentario `# Planned`) y **
 | `app/models/dose.py` | Tomas generadas a partir de los horarios y su registro (realizada, pospuesta, omitida) | HU08, HU10–HU15, HU17 |
 | `app/models/caregiver.py` | Vínculos con cuidadores y sus permisos | HU21–HU24 |
 | `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
-| `app/models/audit.py` | Registro de auditoría prometido en el aviso de privacidad | Sin HU asignada |
 
 El stock (HU18–HU20) todavía no tiene archivo de modelo; solo existe `app/services/stock_service.py` como placeholder.
