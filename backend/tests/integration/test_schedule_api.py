@@ -110,7 +110,9 @@ async def test_rejects_amount_of_times_that_does_not_match_frequency(
     treatment_id = await add_treatment(client, headers, frequency_hours=frequency_hours)
     response = await client.put(schedule_url(treatment_id), headers=headers, json={"times": times})
     assert response.status_code == 422
-    assert f"cada {frequency_hours} horas" in response.json()["detail"]
+    [error] = response.json()["detail"]
+    assert error["loc"] == ["body", "times"]
+    assert f"cada {frequency_hours} horas" in error["msg"]
     assert await db_session.scalar(select(TreatmentSchedule.id)) is None
 
 
@@ -127,24 +129,32 @@ async def test_does_not_check_amount_when_interval_does_not_repeat_daily(
 
 
 @pytest.mark.parametrize(
-    ("payload", "message"),
+    ("payload", "message", "loc"),
     [
-        ({"times": []}, "Indicá al menos un horario."),
-        ({"times": ["08:00", "08:00", "16:00"]}, "No repitas el mismo horario."),
+        ({"times": []}, "Indicá al menos un horario.", ["body", "times"]),
+        ({"times": ["08:00", "08:00", "16:00"]}, "No repitas el mismo horario.",
+         ["body", "times"]),
         ({"times": ["8 de la mañana", "16:00", "00:00"]},
-         "Ingresá un horario válido, por ejemplo 08:00."),
-        ({}, "Este campo es obligatorio."),
+         "Ingresá un horario válido, por ejemplo 08:00.", ["body", "times", 0]),
+        ({}, "Este campo es obligatorio.", ["body", "times"]),
     ],
 )
 async def test_invalid_times_are_reported_in_spanish_and_not_saved(
-    client: AsyncClient, db_session: AsyncSession, payload: dict[str, list[str]], message: str
+    client: AsyncClient,
+    db_session: AsyncSession,
+    payload: dict[str, list[str]],
+    message: str,
+    loc: list[str | int],
 ) -> None:
     headers = await register(client, "synthetic.owner@example.com")
     treatment_id = await add_treatment(client, headers)
     response = await client.put(schedule_url(treatment_id), headers=headers, json=payload)
     assert response.status_code == 422
     errors = response.json()["detail"]
-    assert message in [error["msg"] for error in errors]
+    # The loc names the field (or the exact time) so the form can mark it.
+    assert {"msg": message, "loc": loc} in [
+        {"msg": error["msg"], "loc": error["loc"]} for error in errors
+    ]
     assert all("input" not in error for error in errors)
     assert await db_session.scalar(select(TreatmentSchedule.id)) is None
 
@@ -237,10 +247,16 @@ async def test_rejects_times_not_spread_every_frequency(
     response = await client.put(schedule_url(treatment_id), headers=headers, json={"times": times})
 
     assert response.status_code == 422
-    assert response.json()["detail"] == (
-        f"Los horarios tienen que estar separados cada {frequency_hours} horas "
-        f"(con hasta {tolerance} minutos de diferencia)."
-    )
+    assert response.json()["detail"] == [
+        {
+            "type": "value_error",
+            "loc": ["body", "times"],
+            "msg": (
+                f"Los horarios tienen que estar separados cada {frequency_hours} horas "
+                f"(con hasta {tolerance} minutos de diferencia)."
+            ),
+        }
+    ]
     assert await db_session.scalar(select(TreatmentSchedule.id)) is None
 
 

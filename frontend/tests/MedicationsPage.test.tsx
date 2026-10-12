@@ -142,6 +142,27 @@ describe('MedicationsPage', () => {
     expect((await axe(container)).violations).toEqual([]);
   });
 
+  it('marks the field a 422 points at and focuses it', async () => {
+    const user = userEvent.setup();
+    createMedication.mockRejectedValue(httpError(422, {
+      detail: [{ type: 'string_too_long', loc: ['body', 'presentation'], msg: 'Debe tener como máximo 100 caracteres.' }],
+    }));
+    renderPage();
+    await waitForList();
+
+    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
+    await user.type(within(form).getByLabelText(/^nombre del medicamento/i), 'Nuevo sintético');
+    await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
+    await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
+
+    const presentation = within(form).getByLabelText(/^presentación/i);
+    await waitFor(() => expect(presentation).toHaveFocus());
+    expect(presentation).toHaveAttribute('aria-invalid', 'true');
+    expect(presentation).toHaveAccessibleDescription(expect.stringContaining('Debe tener como máximo 100 caracteres.'));
+    expect(within(form).getByText('Presentación: debe tener como máximo 100 caracteres.')).toBeInTheDocument();
+    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveAttribute('aria-invalid', 'false');
+  });
+
   it('shows the consent message and a link to accept it when the API asks for consent', async () => {
     const user = userEvent.setup();
     createMedication.mockRejectedValue(CONSENT_REQUIRED());

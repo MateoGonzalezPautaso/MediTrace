@@ -1,7 +1,14 @@
 import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { extractErrorMessage, isConsentRequiredError } from '../services/errors';
+import {
+  extractErrorMessage,
+  extractValidationIssues,
+  fieldErrorsFromIssues,
+  isConsentRequiredError,
+  issueRootField,
+} from '../services/errors';
+import type { ApiValidationIssue } from '../services/errors';
 import type { MedicationPayload } from '../types/medication';
 
 export const NAME_MAX_LENGTH = 150;
@@ -14,6 +21,13 @@ export const MEDICATION_VALIDATION_SUMMARY_MESSAGE =
   'Revisá los campos marcados para poder continuar.';
 
 const EMPTY_VALUES: MedicationPayload = { name: '', presentation: '' };
+
+const MEDICATION_FIELDS: readonly MedicationFormField[] = ['name', 'presentation'];
+
+function medicationFieldFor(issue: ApiValidationIssue): MedicationFormField | undefined {
+  const field = issueRootField(issue);
+  return MEDICATION_FIELDS.find((candidate) => candidate === field);
+}
 
 export function validateMedicationForm(values: MedicationPayload): MedicationFormErrors {
   const errors: MedicationFormErrors = {};
@@ -114,6 +128,13 @@ export function useMedicationForm({
         }
         setSuccessCount((current) => current + 1);
       } catch (error) {
+        // A 422 marks each field with its message; the alert lists them all.
+        const serverErrors = fieldErrorsFromIssues(
+          extractValidationIssues(error),
+          medicationFieldFor,
+        );
+        setErrors(serverErrors);
+        setFirstInvalidField(MEDICATION_FIELDS.find((field) => serverErrors[field]) ?? null);
         setFormError(extractErrorMessage(error));
         setRequiresConsent(isConsentRequiredError(error));
       } finally {

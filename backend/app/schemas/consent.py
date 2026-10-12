@@ -41,13 +41,34 @@ class DataCategoryRead(BaseModel):
     )
 
 
+class ConsentOptionRead(BaseModel):
+    """Something the user can still do after withdrawing consent."""
+
+    code: str
+    label: str
+    description: str
+    available: bool = Field(
+        description="False cuando la opción todavía no está implementada."
+    )
+
+
 class PrivacyNoticeRead(BaseModel):
-    """What is disclosed before registering, per the acceptance criterion."""
+    """What is disclosed before registering, per the acceptance criterion.
+
+    It also says what a revocation implies, so the person can read the
+    consequences before confirming it and not only afterwards (HU03).
+    """
 
     policy_version: str
     effective_from: date
     summary: str
     data_categories: list[DataCategoryRead]
+    revocation_consequences: list[str] = Field(
+        description="Qué pasa con los datos si se revoca el consentimiento."
+    )
+    revocation_options: list[ConsentOptionRead] = Field(
+        description="Qué puede hacer la persona después de revocar el consentimiento."
+    )
 
 
 class ConsentStateRead(BaseModel):
@@ -104,17 +125,6 @@ class ConsentHistoryRead(BaseModel):
     user_id: uuid.UUID
     current_version: str
     records: list[ConsentRecordRead]
-
-
-class ConsentOptionRead(BaseModel):
-    """Something the user can still do after withdrawing consent."""
-
-    code: str
-    label: str
-    description: str
-    available: bool = Field(
-        description="False cuando la opción todavía no está implementada."
-    )
 
 
 class ConsentRevocationRead(BaseModel):

@@ -13,6 +13,7 @@ import { usePrivacyNotice } from '../../hooks/usePrivacyNotice';
 import { cn } from '../../utils/cn';
 import { formatTimestamp } from '../../utils/date';
 import type {
+  ConsentOption,
   ConsentRecord,
   ConsentRevocation,
   ConsentState,
@@ -31,9 +32,49 @@ function eventLabel(event: string): string {
 
 type FocusTarget = 'state' | 'consequences';
 
+// Ids of the revocation step: the confirm button is described by the consequences.
+const REVOKE_HEADING_ID = 'revocar-titulo';
+const REVOKE_CONSEQUENCES_ID = 'revocar-consecuencias';
+
+function ConsequenceList({ id, consequences }: { id?: string; consequences: string[] }) {
+  return (
+    <ul id={id} className="mt-2 flex list-disc flex-col gap-2 pl-5 text-slate-700">
+      {consequences.map((consequence) => (
+        <li key={consequence}>{consequence}</li>
+      ))}
+    </ul>
+  );
+}
+
+function OptionList({ options }: { options: ConsentOption[] }) {
+  return (
+    <ul className="mt-2 flex flex-col gap-3">
+      {options.map((option) => (
+        <li key={option.code} className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+          <p className="font-semibold text-slate-900">{option.label}</p>
+          <p className="text-sm text-slate-700">{option.description}</p>
+          <p
+            className={cn(
+              'mt-1 text-sm font-semibold',
+              option.available ? 'text-emerald-800' : 'text-slate-600',
+            )}
+          >
+            {option.available ? 'Disponible' : 'Todavía no disponible'}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 // ProtectedRoute only mounts this page with an authenticated session.
 export function PrivacyPage() {
-  const { notice, isLoading: isNoticeLoading } = usePrivacyNotice();
+  const {
+    notice,
+    isLoading: isNoticeLoading,
+    loadError: noticeLoadError,
+    reload: reloadNotice,
+  } = usePrivacyNotice();
 
   const [state, setState] = useState<ConsentState | null>(null);
   const [records, setRecords] = useState<ConsentRecord[]>([]);
@@ -263,17 +304,46 @@ export function PrivacyPage() {
           ) : null}
 
           {isRevoking ? (
-            <section aria-labelledby="revocar-titulo" className="rounded-xl bg-white p-6 ring-1 ring-slate-300">
-              <h2 id="revocar-titulo" className="text-lg font-bold text-slate-900">
+            <section aria-labelledby={REVOKE_HEADING_ID} className="rounded-xl bg-white p-6 ring-1 ring-slate-300">
+              <h2 id={REVOKE_HEADING_ID} className="text-lg font-bold text-slate-900">
                 Revocar el consentimiento
               </h2>
               <p className="mt-2 text-sm text-slate-700">
                 Al revocar dejás de autorizar el uso de tus datos para las finalidades
-                de estas condiciones. En el paso siguiente vas a ver qué implica y qué
+                de estas condiciones. Antes de confirmar, revisá qué implica y qué
                 opciones te quedan.
               </p>
 
-              <div className="mt-4 flex flex-col gap-4">
+              {/* HU03: the consequences are read before confirming, not only after. */}
+              <div aria-live="polite" className="mt-4">
+                {notice !== null ? (
+                  <>
+                    <h3 className="font-semibold text-slate-900">Si revocás tu consentimiento</h3>
+                    <ConsequenceList
+                      id={REVOKE_CONSEQUENCES_ID}
+                      consequences={notice.revocation_consequences}
+                    />
+                    <h4 className="mt-4 font-semibold text-slate-900">
+                      Qué opciones te quedan después
+                    </h4>
+                    <OptionList options={notice.revocation_options} />
+                  </>
+                ) : isNoticeLoading ? (
+                  <p className="text-sm text-slate-700">Cargando qué implica revocar…</p>
+                ) : noticeLoadError !== null ? (
+                  <Alert tone="error" title="No pudimos cargar qué implica revocar">
+                    <p>
+                      Volvé a intentar para leer las consecuencias antes de confirmar.
+                      Si confirmás igual, te las mostramos después de revocar.
+                    </p>
+                    <Button type="button" variant="secondary" className="mt-3" onClick={reloadNotice}>
+                      Volver a intentar
+                    </Button>
+                  </Alert>
+                ) : null}
+              </div>
+
+              <div className="mt-6 flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                   <label
                     htmlFor="motivo-revocacion"
@@ -299,6 +369,7 @@ export function PrivacyPage() {
                   <Button
                     type="button"
                     disabled={isSubmitting}
+                    aria-describedby={notice !== null ? REVOKE_CONSEQUENCES_ID : undefined}
                     onClick={() => void handleRevoke()}
                   >
                     {isSubmitting ? 'Revocando…' : 'Confirmar revocación'}
@@ -344,32 +415,10 @@ export function PrivacyPage() {
               <h3 className="mt-5 font-semibold text-slate-900">
                 Consecuencias de esta revocación
               </h3>
-              <ul className="mt-2 flex list-disc flex-col gap-2 pl-5 text-slate-700">
-                {revocation.consequences.map((consequence) => (
-                  <li key={consequence}>{consequence}</li>
-                ))}
-              </ul>
+              <ConsequenceList consequences={revocation.consequences} />
 
               <h3 className="mt-5 font-semibold text-slate-900">Qué podés hacer ahora</h3>
-              <ul className="mt-2 flex flex-col gap-3">
-                {revocation.available_options.map((option) => (
-                  <li
-                    key={option.code}
-                    className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200"
-                  >
-                    <p className="font-semibold text-slate-900">{option.label}</p>
-                    <p className="text-sm text-slate-700">{option.description}</p>
-                    <p
-                      className={cn(
-                        'mt-1 text-sm font-semibold',
-                        option.available ? 'text-emerald-800' : 'text-slate-600',
-                      )}
-                    >
-                      {option.available ? 'Disponible' : 'Todavía no disponible'}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              <OptionList options={revocation.available_options} />
             </section>
           ) : null}
 

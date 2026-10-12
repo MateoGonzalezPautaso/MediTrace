@@ -17,6 +17,12 @@ function consentRequiredError(): Error {
   } as never);
 }
 
+function validationError(detail: { loc: (string | number)[]; msg: string; type: string }[]): Error {
+  return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: { detail }, status: 422, statusText: '', headers: {}, config: { headers: {} },
+  } as never);
+}
+
 function setTime(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
 }
@@ -101,6 +107,43 @@ describe('ScheduleForm', () => {
     expect(await screen.findByText('Tratamiento no encontrado.')).toBeInTheDocument();
     expect(screen.getByLabelText(/^horario 1/i)).toHaveValue('08:00');
     expect(screen.getByRole('button', { name: 'Guardar horarios' })).toBeEnabled();
+  });
+
+  it('shows a 422 about the whole schedule next to the times', async () => {
+    const user = userEvent.setup();
+    const message = 'Los horarios tienen que estar separados cada 12 horas (con hasta 60 minutos de diferencia).';
+    const submit = vi.fn().mockRejectedValue(
+      validationError([{ type: 'value_error', loc: ['body', 'times'], msg: message }]),
+    );
+    const { container } = render(
+      <ScheduleForm savedTimes={['08:00', '20:00']} requiredTimes={2} frequencyHours={12} onSubmit={submit} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+
+    const first = screen.getByLabelText(/^horario 1/i);
+    await waitFor(() => expect(first).toHaveFocus());
+    // Every time is described by the message about the group…
+    expect(first).toHaveAccessibleDescription(message);
+    expect(screen.getByLabelText(/^horario 2/i)).toHaveAccessibleDescription(message);
+    // …and the form-level alert names the field.
+    expect(screen.getByText(`Horarios: ${message.charAt(0).toLowerCase()}${message.slice(1)}`)).toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('marks the time a 422 points at, even if it was sent in another order', async () => {
+    const user = userEvent.setup();
+    // The times are sent sorted: position 0 of the request is the second field.
+    const submit = vi.fn().mockRejectedValue(
+      validationError([{ type: 'time_parsing', loc: ['body', 'times', 0], msg: 'Ingresá un horario válido, por ejemplo 08:00.' }]),
+    );
+    render(<ScheduleForm savedTimes={['20:00', '08:00']} requiredTimes={2} frequencyHours={12} onSubmit={submit} />);
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+
+    const second = screen.getByLabelText(/^horario 2/i);
+    await waitFor(() => expect(second).toHaveFocus());
+    expect(second).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/^horario 1/i)).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.getByText('Horario 2: ingresá un horario válido, por ejemplo 08:00.')).toBeInTheDocument();
   });
 
   it('prevents duplicate submissions while saving', async () => {

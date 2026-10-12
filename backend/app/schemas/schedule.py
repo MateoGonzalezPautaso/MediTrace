@@ -1,7 +1,6 @@
 from datetime import time
-from typing import Self
 
-from pydantic import BaseModel, ConfigDict, computed_field, field_serializer, model_validator
+from pydantic import BaseModel, ConfigDict, computed_field, field_serializer, field_validator
 
 MAX_TIMES_PER_DAY = 24
 
@@ -60,21 +59,22 @@ class ScheduleUpdate(BaseModel):
 
     times: list[time]
 
-    @model_validator(mode="after")
-    def validate_times(self) -> Self:
-        if not self.times:
+    # A field validator, so the 422 points at ``["body", "times"]``.
+    @field_validator("times")
+    @classmethod
+    def validate_times(cls, times: list[time]) -> list[time]:
+        if not times:
             raise ValueError("Indicá al menos un horario.")
-        if len(self.times) > MAX_TIMES_PER_DAY:
+        if len(times) > MAX_TIMES_PER_DAY:
             raise ValueError(f"Podés indicar como máximo {MAX_TIMES_PER_DAY} horarios.")
-        for value in self.times:
+        for value in times:
             if value.tzinfo is not None:
                 raise ValueError("Ingresá el horario sin zona horaria, por ejemplo 08:00.")
             if value.second or value.microsecond:
                 raise ValueError("Ingresá el horario en horas y minutos, por ejemplo 08:00.")
-        if len(set(self.times)) != len(self.times):
+        if len(set(times)) != len(times):
             raise ValueError("No repitas el mismo horario.")
-        self.times = sorted(self.times)
-        return self
+        return sorted(times)
 
 
 class ScheduleRead(BaseModel):

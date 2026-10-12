@@ -17,6 +17,12 @@ function consentRequiredError(): Error {
   } as never);
 }
 
+function validationError(detail: { loc: (string | number)[]; msg: string; type: string }[]): Error {
+  return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: { detail }, status: 422, statusText: '', headers: {}, config: { headers: {} },
+  } as never);
+}
+
 const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' }];
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
@@ -101,6 +107,42 @@ describe('TreatmentForm', () => {
     expect(await screen.findByText('Medicamento no encontrado.')).toBeInTheDocument();
     expect(screen.getByLabelText(/^cantidad por toma/i)).toHaveValue(0.5);
     expect(screen.getByRole('button', { name: 'Crear tratamiento' })).toBeEnabled();
+  });
+
+  it('shows each 422 message next to its field and lists them in the alert', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockRejectedValue(validationError([
+      { type: 'value_error', loc: ['body', 'end_date'], msg: 'La fecha de finalización no puede ser anterior a la de inicio.' },
+      { type: 'greater_than', loc: ['body', 'quantity'], msg: 'Debe ser mayor que 0.' },
+    ]));
+    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    await fillForm(user);
+    await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
+
+    const quantity = screen.getByLabelText(/^cantidad por toma/i);
+    // The first field of the form with an error gets the focus.
+    await waitFor(() => expect(quantity).toHaveFocus());
+    expect(quantity).toHaveAttribute('aria-invalid', 'true');
+    expect(quantity).toHaveAccessibleDescription(expect.stringContaining('Debe ser mayor que 0.'));
+    const endDate = screen.getByLabelText(/^fecha de finalización/i);
+    expect(endDate).toHaveAttribute('aria-invalid', 'true');
+    expect(endDate).toHaveAccessibleDescription('La fecha de finalización no puede ser anterior a la de inicio.');
+    expect(screen.getByText(
+      'Fecha de finalización: la fecha de finalización no puede ser anterior a la de inicio. Cantidad por toma: debe ser mayor que 0.',
+    )).toBeInTheDocument();
+  });
+
+  it('shows a 422 for a field without its own message only in the alert', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockRejectedValue(validationError([
+      { type: 'bool_type', loc: ['body', 'is_continuous'], msg: 'Este campo debe ser verdadero o falso.' },
+    ]));
+    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    await fillForm(user);
+    await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
+
+    expect(await screen.findByText('Este campo debe ser verdadero o falso.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^cantidad por toma/i)).toHaveAttribute('aria-invalid', 'false');
   });
 
   it('prevents duplicate submissions while saving', async () => {

@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { extractErrorMessage, extractValidationIssues, isConsentRequiredError } from '../services/errors';
+import {
+  extractErrorMessage,
+  extractValidationIssues,
+  fieldErrorsFromIssues,
+  isConsentRequiredError,
+  issueRootField,
+} from '../services/errors';
+import type { ApiValidationIssue } from '../services/errors';
 import type { TreatmentPayload } from '../types/treatment';
 
 export interface TreatmentFormValues {
@@ -29,6 +36,21 @@ function isValidDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+// Fields that show their own error message. `is_continuous` has none: an issue
+// about it only appears in the form-level alert.
+const FIELDS_WITH_ERRORS: readonly TreatmentFormField[] = [
+  'medication_id',
+  'quantity',
+  'frequency_hours',
+  'start_date',
+  'end_date',
+];
+
+function treatmentFieldFor(issue: ApiValidationIssue): TreatmentFormField | undefined {
+  const field = issueRootField(issue);
+  return FIELDS_WITH_ERRORS.find((candidate) => candidate === field);
 }
 
 export function validateTreatmentForm(values: TreatmentFormValues): TreatmentFormErrors {
@@ -107,17 +129,11 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
       setValues(EMPTY_VALUES);
       setSuccessCount((current) => current + 1);
     } catch (error) {
-      const issues = extractValidationIssues(error);
-      const serverErrors: TreatmentFormErrors = {};
-      for (const issue of issues) {
-        const field = String(issue.loc[issue.loc.length - 1]);
-        if (field in EMPTY_VALUES) serverErrors[field as TreatmentFormField] = issue.msg;
-      }
+      // Each message goes next to its field; the alert lists them all, labelled.
+      const serverErrors = fieldErrorsFromIssues(extractValidationIssues(error), treatmentFieldFor);
       setErrors(serverErrors);
-      setFirstInvalidField((Object.keys(serverErrors) as TreatmentFormField[])[0] ?? null);
-      setFormError(
-        issues.length ? issues.map((issue) => issue.msg).join(' ') : extractErrorMessage(error),
-      );
+      setFirstInvalidField(FIELDS_WITH_ERRORS.find((field) => serverErrors[field]) ?? null);
+      setFormError(extractErrorMessage(error));
       setRequiresConsent(isConsentRequiredError(error));
     } finally {
       setIsSubmitting(false);

@@ -13,6 +13,7 @@ from pydantic import (
 )
 
 from app.schemas.medication import MedicationRead
+from app.schemas.validation import field_error
 
 # A month between doses is already unusual; beyond that it is almost surely a typo.
 MAX_FREQUENCY_HOURS = 720
@@ -39,15 +40,18 @@ class TreatmentCreate(BaseModel):
             raise ValueError(DATE_OUT_OF_RANGE_DETAIL)
         return value
 
+    # Every duration problem is reported at ``end_date``, the field to correct.
     @model_validator(mode="after")
     def validate_duration(self) -> Self:
+        message: str | None = None
         if self.is_continuous and self.end_date is not None:
-            raise ValueError("Un tratamiento continuo no puede tener fecha de finalización.")
-        if not self.is_continuous:
-            if self.end_date is None:
-                raise ValueError("Indicá una fecha de finalización o establecé que es continuo.")
-            if self.end_date < self.start_date:
-                raise ValueError("La fecha de finalización no puede ser anterior a la de inicio.")
+            message = "Un tratamiento continuo no puede tener fecha de finalización."
+        elif not self.is_continuous and self.end_date is None:
+            message = "Indicá una fecha de finalización o establecé que es continuo."
+        elif self.end_date is not None and self.end_date < self.start_date:
+            message = "La fecha de finalización no puede ser anterior a la de inicio."
+        if message is not None:
+            raise field_error(type(self).__name__, "end_date", message, self.end_date)
         return self
 
 

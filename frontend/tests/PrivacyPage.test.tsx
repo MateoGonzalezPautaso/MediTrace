@@ -1,5 +1,6 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -28,6 +29,14 @@ const SESSION = {
 const NOTICE = {
   policy_version: '1.1', effective_from: '2026-10-01', summary: 'Aviso sintético.',
   data_categories: [{ category: 'Datos de salud', purpose: 'Finalidad sintética.', required: true }],
+  revocation_consequences: [
+    'Consecuencia sintética anticipada.',
+    'Segunda consecuencia sintética anticipada.',
+  ],
+  revocation_options: [
+    { code: 'contact_privacy_team', label: 'Opción sintética disponible', description: 'Descripción sintética.', available: true },
+    { code: 'delete_account', label: 'Opción sintética pendiente', description: 'Otra descripción sintética.', available: false },
+  ],
 };
 const GRANTED = {
   granted: true, policy_version: '1.1', granted_at: '2026-10-06T10:00:00Z', revoked_at: null,
@@ -80,6 +89,48 @@ describe('PrivacyPage', () => {
     expect(screen.getByRole('heading', { name: 'Qué pasa ahora' })).toBe(heading);
     expect(screen.getByText('Consecuencia sintética de la revocación.')).toBeInTheDocument();
     expect(screen.queryByText('Cargando tu consentimiento…')).not.toBeInTheDocument();
+  });
+
+  it('shows the consequences and the options before confirming the revocation', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
+
+    const step = screen.getByRole('region', { name: 'Revocar el consentimiento' });
+    const heading = within(step).getByRole('heading', { level: 3, name: 'Si revocás tu consentimiento' });
+    expect(heading).toBeInTheDocument();
+    const [consequences, options] = within(step).getAllByRole('list');
+    expect(within(consequences).getAllByRole('listitem').map((item) => item.textContent)).toEqual(
+      NOTICE.revocation_consequences,
+    );
+    expect(within(step).getByRole('heading', { level: 4, name: 'Qué opciones te quedan después' })).toBeInTheDocument();
+    expect(within(options).getByText('Opción sintética disponible')).toBeInTheDocument();
+    expect(within(options).getByText('Todavía no disponible')).toBeInTheDocument();
+    expect(screen.queryByText(/en el paso siguiente/i)).not.toBeInTheDocument();
+    // The confirm button is described by what it implies.
+    expect(within(step).getByRole('button', { name: 'Confirmar revocación' })).toHaveAccessibleDescription(
+      'Consecuencia sintética anticipada. Segunda consecuencia sintética anticipada.',
+    );
+    expect(revokeConsent).not.toHaveBeenCalled();
+    expect((await axe(document.body)).violations).toEqual([]);
+  });
+
+  it('offers to retry when the consequences cannot be loaded, without blocking the revocation', async () => {
+    const user = userEvent.setup();
+    fetchPrivacyNotice.mockReset().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(NOTICE);
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
+
+    expect(await screen.findByText('No pudimos cargar qué implica revocar')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar revocación' })).toBeEnabled();
+    expect((await axe(document.body)).violations).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
+
+    expect(await screen.findByRole('heading', { name: 'Si revocás tu consentimiento' })).toBeInTheDocument();
+    expect(screen.getByText('Consecuencia sintética anticipada.')).toBeInTheDocument();
   });
 
   it('moves the focus to the consent state after accepting', async () => {

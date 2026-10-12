@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
@@ -66,11 +67,17 @@ def test_validate_registration_consent_returns_the_stored_version() -> None:
 
 
 def test_validate_registration_consent_rejects_a_refused_consent() -> None:
-    with pytest.raises(HTTPException) as error:
+    with pytest.raises(RequestValidationError) as error:
         validate_registration_consent(_grant(granted=False))
 
-    assert error.value.status_code == 422
-    assert error.value.detail == CONSENT_REQUIRED_DETAIL
+    # Same shape as a schema error, pointed at the checkbox of the registration.
+    assert error.value.errors() == [
+        {
+            "type": "value_error",
+            "loc": ("body", "consent", "granted"),
+            "msg": CONSENT_REQUIRED_DETAIL,
+        }
+    ]
 
 
 def test_validate_registration_consent_rejects_an_outdated_version() -> None:
@@ -83,12 +90,14 @@ def test_validate_registration_consent_rejects_an_outdated_version() -> None:
 
 def test_validate_registration_consent_refuses_before_the_version_check() -> None:
     """A refusal must not be rescued by also sending a valid version."""
-    with pytest.raises(HTTPException) as error:
+    with pytest.raises(RequestValidationError) as error:
         validate_registration_consent(
             _grant(granted=False, policy_version=OTHER_VERSION)
         )
 
-    assert error.value.status_code == 422
+    assert [issue["loc"] for issue in error.value.errors()] == [
+        ("body", "consent", "granted")
+    ]
 
 
 def test_the_granted_field_has_no_default() -> None:

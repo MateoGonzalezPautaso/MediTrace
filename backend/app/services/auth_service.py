@@ -126,8 +126,9 @@ async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> Sessi
     transaction too, so a new account gets the same session a login would give.
 
     Raises:
-        HTTPException: 422 when consent was not granted, 409 when the accepted
-            conditions are out of date or the email is already registered.
+        BusinessValidationError: 422 at ``consent.granted`` when consent was not granted.
+        HTTPException: 409 when the accepted conditions are out of date or the
+            email is already registered.
     """
     policy_version = validate_registration_consent(payload.consent)
 

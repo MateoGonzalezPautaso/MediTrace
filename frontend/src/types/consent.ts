@@ -9,6 +9,10 @@ export interface PrivacyNotice {
   effective_from: string;
   summary: string;
   data_categories: DataCategory[];
+  /** What a revocation implies, shown before the person confirms it (HU03). */
+  revocation_consequences: string[];
+  /** What the person can still do after revoking. */
+  revocation_options: ConsentOption[];
 }
 
 export interface ConsentState {

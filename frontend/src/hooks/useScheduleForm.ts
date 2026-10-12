@@ -1,7 +1,16 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { extractErrorMessage, extractValidationIssues, isConsentRequiredError } from '../services/errors';
+import {
+  describeIssues,
+  extractErrorMessage,
+  extractValidationIssues,
+  isConsentRequiredError,
+  issueItemIndex,
+  issueMessage,
+  issueRootField,
+} from '../services/errors';
+import type { ApiValidationIssue } from '../services/errors';
 import type { SchedulePayload } from '../types/schedule';
 
 export const MAX_TIMES_PER_DAY = 24;
@@ -9,6 +18,8 @@ export const MAX_TIMES_PER_DAY = 24;
 export interface ScheduleFormErrors {
   /** Un mensaje por horario, en la misma posición que el horario. */
   times: (string | undefined)[];
+  /** A problem with the times as a whole (amount, spacing) that the API reported. */
+  group?: string;
   form?: string;
   /** The API rejected the write because the consent is revoked or outdated. */
   requiresConsent?: boolean;
@@ -83,7 +94,39 @@ export function validateScheduleForm(
 }
 
 export function hasScheduleErrors(errors: ScheduleFormErrors): boolean {
-  return errors.form !== undefined || errors.times.some((message) => message !== undefined);
+  return (
+    errors.form !== undefined ||
+    errors.group !== undefined ||
+    errors.times.some((message) => message !== undefined)
+  );
+}
+
+/**
+ * Places the issues of a 422 next to the field they refer to: `['body', 'times']`
+ * goes to the group of times, `['body', 'times', 2]` to the third time sent. The
+ * times are sent sorted, so each position is translated back to the field that
+ * holds that value. The form-level message lists every issue, labelled with the
+ * field position the person sees.
+ */
+export function scheduleErrorsFromIssues(
+  issues: ApiValidationIssue[],
+  sentTimes: string[],
+  fieldTimes: string[],
+): Pick<ScheduleFormErrors, 'times' | 'group' | 'form'> {
+  const times: (string | undefined)[] = fieldTimes.map(() => undefined);
+  let group: string | undefined;
+  const relabelled = issues.map((issue) => {
+    if (issueRootField(issue) !== 'times') return issue;
+    const sentIndex = issueItemIndex(issue);
+    const fieldIndex = sentIndex === undefined ? -1 : fieldTimes.indexOf(sentTimes[sentIndex] ?? '');
+    if (fieldIndex === -1) {
+      group ??= issueMessage(issue);
+      return issue;
+    }
+    times[fieldIndex] ??= issueMessage(issue);
+    return { ...issue, loc: [...issue.loc.slice(0, -1), fieldIndex] };
+  });
+  return { times, group, form: issues.length > 0 ? describeIssues(relabelled) : undefined };
 }
 
 export function useScheduleForm(
@@ -139,14 +182,19 @@ export function useScheduleForm(
     }
     clearErrors();
     setIsSubmitting(true);
+    const sentTimes = [...times].sort();
     try {
-      await onSubmit({ times: [...times].sort() });
+      await onSubmit({ times: sentTimes });
       setTimes((current) => [...current].sort());
     } catch (error) {
-      const issues = extractValidationIssues(error);
+      const placed = scheduleErrorsFromIssues(extractValidationIssues(error), sentTimes, times);
+      const invalidTime = placed.times.findIndex((message) => message !== undefined);
+      // A problem with the whole group takes the focus to its first time, which
+      // is described by the group message.
+      setFirstInvalidIndex(invalidTime !== -1 ? invalidTime : placed.group !== undefined ? 0 : null);
       setErrors({
-        times: [],
-        form: issues.length ? issues.map((issue) => issue.msg).join(' ') : extractErrorMessage(error),
+        ...placed,
+        form: placed.form ?? extractErrorMessage(error),
         requiresConsent: isConsentRequiredError(error),
       });
     } finally {

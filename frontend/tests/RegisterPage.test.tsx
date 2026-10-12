@@ -470,6 +470,22 @@ describe('RegisterPage', () => {
     expect(screen.getByText('Condiciones de privacidad: debe tener como máximo 32 caracteres.')).toBeInTheDocument();
   });
 
+  it('marks the consent checkbox when the backend refuses consent.granted', async () => {
+    const user = userEvent.setup();
+    const message = 'Necesita aceptar las condiciones de privacidad para crear una cuenta.';
+    registerUserMock.mockRejectedValue(buildAxiosError(422, {
+      detail: [{ loc: ['body', 'consent', 'granted'], msg: message, type: 'value_error' }],
+    }));
+    await renderRegisterPage();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+
+    await waitFor(() => expect(consentCheckbox()).toHaveFocus());
+    expect(consentCheckbox()).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(message)).toBeInTheDocument();
+    expect(screen.getByText('Condiciones de privacidad: necesita aceptar las condiciones de privacidad para crear una cuenta.')).toBeInTheDocument();
+  });
+
   it('shows the Spanish message the backend wrote for each field', async () => {
     const user = userEvent.setup();
     registerUserMock.mockRejectedValue(buildAxiosError(422, {

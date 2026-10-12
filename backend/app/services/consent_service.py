@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import validation_error
 from app.core.privacy import (
     AVAILABLE_OPTIONS,
     DATA_CATEGORIES,
@@ -80,8 +81,24 @@ class ConsentStatus:
         return self.grant is not None and self.grant.policy_version == POLICY_VERSION
 
 
+def _revocation_options() -> list[ConsentOptionRead]:
+    return [
+        ConsentOptionRead(
+            code=option.code,
+            label=option.label,
+            description=option.description,
+            available=option.available,
+        )
+        for option in AVAILABLE_OPTIONS
+    ]
+
+
 def build_privacy_notice() -> PrivacyNoticeRead:
-    """Return the conditions the user has to read before registering."""
+    """Return the conditions the user has to read before registering.
+
+    Includes what a revocation implies, the same text the revocation response
+    repeats, so it can be shown before the person confirms it.
+    """
     return PrivacyNoticeRead(
         policy_version=POLICY_VERSION,
         effective_from=POLICY_EFFECTIVE_FROM,
@@ -94,21 +111,26 @@ def build_privacy_notice() -> PrivacyNoticeRead:
             )
             for category in DATA_CATEGORIES
         ],
+        revocation_consequences=list(REVOCATION_CONSEQUENCES),
+        revocation_options=_revocation_options(),
     )
 
 
-def _validate_acceptance(consent: ConsentGrantRequest) -> str:
+def _validate_acceptance(
+    consent: ConsentGrantRequest, field_path: tuple[str, ...] = ()
+) -> str:
     """Check an acceptance and return the version that gets stored.
 
+    ``field_path`` is where the consent object sits in the request body, so the
+    422 points at its ``granted`` field: ``("consent",)`` inside a registration,
+    nothing for ``POST /consent/grant``, whose body is the consent itself.
+
     Raises:
-        HTTPException: 422 when consent was not granted, 409 when the accepted
-            version is not the current one.
+        BusinessValidationError: 422 when consent was not granted.
+        HTTPException: 409 when the accepted version is not the current one.
     """
     if not consent.granted:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=CONSENT_REQUIRED_DETAIL,
-        )
+        raise validation_error((*field_path, "granted"), CONSENT_REQUIRED_DETAIL)
 
     if consent.policy_version != POLICY_VERSION:
         raise HTTPException(
@@ -126,10 +148,10 @@ def validate_registration_consent(consent: ConsentGrantRequest) -> str:
     reaches the database.
 
     Raises:
-        HTTPException: 422 when consent was not granted, 409 when the accepted
-            version is not the current one.
+        BusinessValidationError: 422 at ``consent.granted`` when consent was not granted.
+        HTTPException: 409 when the accepted version is not the current one.
     """
-    return _validate_acceptance(consent)
+    return _validate_acceptance(consent, ("consent",))
 
 
 def build_grant(user_id: uuid.UUID, policy_version: str) -> ConsentRecord:
@@ -260,8 +282,8 @@ async def grant_consent(
     there is nothing to record.
 
     Raises:
-        HTTPException: 422 when consent was not granted, 409 when the accepted
-            version is out of date or already standing.
+        BusinessValidationError: 422 at ``granted`` when consent was not granted.
+        HTTPException: 409 when the accepted version is out of date or already standing.
     """
     policy_version = _validate_acceptance(consent)
 
@@ -319,13 +341,5 @@ async def revoke_consent(
         revoked_at=_as_utc(revocation.created_at),
         policy_version=revocation.policy_version,
         consequences=list(REVOCATION_CONSEQUENCES),
-        available_options=[
-            ConsentOptionRead(
-                code=option.code,
-                label=option.label,
-                description=option.description,
-                available=option.available,
-            )
-            for option in AVAILABLE_OPTIONS
-        ],
+        available_options=_revocation_options(),
     )

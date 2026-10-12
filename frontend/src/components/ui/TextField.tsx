@@ -21,6 +21,8 @@ export interface TextFieldProps {
   inputRef?: Ref<HTMLInputElement>;
   appearance?: 'default' | 'brand';
   passwordVisibilityLabel?: string;
+  /** Id of another element that also describes the field, e.g. the error of its group. */
+  describedBy?: string;
 }
 
 const CONTROL_CLASSES =
@@ -42,6 +44,7 @@ export function TextField({
   inputRef,
   appearance = 'default',
   passwordVisibilityLabel = 'contraseña',
+  describedBy: extraDescribedBy,
 }: TextFieldProps) {
   const generatedId = useId();
   const inputId = `${name}-${generatedId}`;
@@ -54,7 +57,7 @@ export function TextField({
   const hasError = Boolean(error);
   const isBrand = appearance === 'brand';
 
-  const describedBy = [hint ? hintId : null, hasError ? errorId : null]
+  const describedBy = [hint ? hintId : null, hasError ? errorId : null, extraDescribedBy ?? null]
     .filter((entry): entry is string => entry !== null)
     .join(' ');
 

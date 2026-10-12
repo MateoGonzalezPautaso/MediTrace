@@ -9,11 +9,16 @@ It also stops echoing the submitted body back. The default handler includes the
 ``input`` key of each error, which for a failed registration means the plaintext
 password goes out in the response body and lands in any access log that records it.
 
+Every 422 of the API has that same list shape, including the business rules the
+services check (consent not granted, schedule times that do not fit the
+frequency): they raise :func:`validation_error`, which points ``loc`` at the most
+specific field so the client can show the message next to it.
+
 Finally it defines :class:`CodedHTTPException`, for the few errors the client has
 to tell apart by a stable ``code`` instead of by the wording of ``detail``.
 """
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from fastapi import HTTPException, Request, status
@@ -121,6 +126,35 @@ def translate_message(error: dict[str, Any]) -> str:
     return _STATIC_MESSAGES.get(error_type, "El valor enviado no es válido.")
 
 
+class BusinessValidationError(RequestValidationError):
+    """A 422 raised by a business rule, answered with the same shape as a schema error.
+
+    Its messages are written in Spanish by the service that raises it, so the
+    handler returns them untouched instead of translating them by ``type``.
+    """
+
+
+def validation_error(
+    field_path: Sequence[str | int],
+    msg: str,
+    error_type: str = "value_error",
+    *,
+    location: str = "body",
+) -> BusinessValidationError:
+    """Build a 422 for a rule the schemas cannot check on their own.
+
+    The response is ``{"detail": [{"type", "loc", "msg"}]}``, exactly like a
+    Pydantic error, with ``loc`` set to ``[location, *field_path]``. Point it at the
+    most specific field (``("consent", "granted")``, ``("times",)``) so the client
+    can show the message next to that field.
+
+    Usage: ``raise validation_error(("times",), "Indicá 3 horarios por día.")``.
+    """
+    return BusinessValidationError(
+        [{"type": error_type, "loc": (location, *field_path), "msg": msg}]
+    )
+
+
 async def validation_exception_handler(
     request: Request,
     exc: RequestValidationError,
@@ -131,11 +165,12 @@ async def validation_exception_handler(
     dropped on purpose: ``input`` can contain the submitted password and ``ctx``
     the raw reason from a third party validator.
     """
+    already_spanish = isinstance(exc, BusinessValidationError)
     detail = [
         {
             "type": error.get("type", "value_error"),
             "loc": list(error.get("loc", ())),
-            "msg": translate_message(error),
+            "msg": error.get("msg", "") if already_spanish else translate_message(error),
         }
         for error in exc.errors()
     ]
