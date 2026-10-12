@@ -8,7 +8,7 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 
 - **Rutas públicas:** `/` (landing), `/login` y `/registro`. El aviso de privacidad se lee sin sesión (`GET /consent/notice`).
 - **Rutas privadas** (bajo `ProtectedRoute`): `/agenda`, `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:treatmentId/horarios`, `/medicamentos` y `/privacidad`. La agenda tiene vistas Día/Semana, selección de fecha y preferencia visual recordada; su consulta y registro de tomas están en progreso, sin integración disponible.
-- **Con sesión activa**, `/`, `/login` y `/registro` redirigen con reemplazo a `/tratamientos` (o, en login, al destino privado que se había pedido). Las rutas desconocidas van a `/` y siguen la misma regla.
+- **Con sesión activa**, `/`, `/login` y `/registro` redirigen con reemplazo a `/agenda` (o, en login, al destino privado que se había pedido). Las rutas desconocidas van a `/` y siguen la misma regla.
 - **Sin sesión**, una ruta privada lleva a `/login` guardando el destino (`returnTo`); después de iniciar sesión se vuelve ahí. Solo se aceptan destinos privados existentes.
 - **Restauración:** al cargar, la app intenta renovar la sesión con la cookie de refresh. Mientras tanto se muestra «Verificando tu sesión…»; la landing no aparece para quien ya tiene sesión. Errores de red, 5xx o 429 no cierran la sesión: se reintenta.
 - **Registro:** crea la cuenta y registra el consentimiento; la pantalla de éxito ofrece iniciar sesión (no entra directo).
@@ -26,6 +26,13 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 - Preservar lógica e integraciones. No modificar backend; documentar lo faltante.
 
 ## Decisiones implementadas
+
+### Agenda como inicio autenticado — 12 de octubre de 2026
+
+- **Decisión solicitada:** `/agenda` reemplaza a `/tratamientos` como destino predeterminado de la sesión. Aplica al login directo, a `/` y `/registro` con sesión activa y a rutas desconocidas. El login conserva el retorno a una ruta privada válida, incluidos query y fragmento.
+- **Implementación:** cambio centralizado en `utils/authNavigation.ts`. Se preservan restauración, protección de rutas, historial con reemplazo, foco, privacidad y cierre de sesión. La agenda mantiene su aviso de trabajo en progreso y sus límites de integración.
+- **Continuidad:** esta decisión reemplaza las referencias históricas a `/tratamientos` como inicio autenticado en las entradas anteriores.
+- **Verificación:** TypeScript, ESLint, build y 373 tests en 26 archivos pasan. Chrome headless con sesión sintética comprueba los destinos de `/`, login, registro y rutas desconocidas en 1440×900 y 390×844, login directo, logout y retorno a tratamientos con query/fragmento. Cuatro auditorías axe sin infracciones, foco al contenido, salto por teclado, reflow a 320 px, texto al 200% y movimiento reducido. Capturas y reporte fuera de Git. No se probaron zoom nativo, dispositivos físicos ni lector de pantalla; axe no certifica WCAG completa.
 
 ### Agenda semanal y diaria — 12 de octubre de 2026
 

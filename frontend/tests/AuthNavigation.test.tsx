@@ -100,10 +100,13 @@ describe('Authentication navigation', () => {
     expect(screen.queryByRole('heading', { name: /Más claridad/ })).not.toBeInTheDocument();
     expect(listTreatmentsMock).not.toHaveBeenCalled();
     await act(async () => { finishRestore?.(SESSION); });
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tratamientos$/);
+    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
     expect(screen.queryByRole('link', { name: 'Crear cuenta' })).not.toBeInTheDocument();
     expect(getAccessToken()).toBe(SESSION.token.access_token);
+    expect(listTreatmentsMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+    expect(document.title).toBe('Agenda | MediTrace');
   });
 
   it('shows the landing only after anonymous restoration finishes', async () => {
@@ -145,12 +148,12 @@ describe('Authentication navigation', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/medicamentos$/);
   });
 
-  it('uses treatments for a direct login and keeps authentication out of back history', async () => {
+  it('uses agenda for a direct login and keeps authentication out of back history', async () => {
     const user = userEvent.setup();
     renderAt('/login');
     await signIn(user);
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tratamientos$/);
+    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
     await user.click(screen.getByRole('button', { name: 'History back' }));
     await screen.findByRole('heading', { name: 'Mis medicamentos' });
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/medicamentos$/);
@@ -158,11 +161,11 @@ describe('Authentication navigation', () => {
     expect(screen.queryByRole('heading', { name: /Más claridad/ })).not.toBeInTheDocument();
   });
 
-  it.each(['/login', '/registro', '/unknown-route'])('opens treatments for an existing session at %s', async (path) => {
+  it.each(['/login', '/registro', '/unknown-route'])('opens agenda for an existing session at %s', async (path) => {
     refreshSessionMock.mockResolvedValue(SESSION);
     renderAt(path);
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tratamientos$/);
+    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(loginUserMock).not.toHaveBeenCalled();
   });
@@ -170,8 +173,8 @@ describe('Authentication navigation', () => {
   it('ignores an external return destination after restoring login', async () => {
     refreshSessionMock.mockResolvedValue(SESSION);
     renderAt('/login', { returnTo: '//example.invalid/tratamientos' });
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/tratamientos$/);
+    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
   });
 
   it.each([false, true])('returns to the public landing and clears the token on logout (network failure: %s)', async (fails) => {

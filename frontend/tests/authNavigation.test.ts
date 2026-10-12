@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_AUTHENTICATED_PATH, getLoginDestination } from '../src/utils/authNavigation';
+import { getLoginDestination } from '../src/utils/authNavigation';
 
 describe('Login destination', () => {
   it.each([
@@ -20,6 +20,6 @@ describe('Login destination', () => {
     { returnTo: 'javascript:alert(1)' },
     { returnTo: '/tratamientos/../../login' },
   ])('falls back instead of using an invalid or external destination: %j', (state) => {
-    expect(getLoginDestination(state)).toBe(DEFAULT_AUTHENTICATED_PATH);
+    expect(getLoginDestination(state)).toBe('/agenda');
   });
 });
