@@ -5,10 +5,12 @@ from sqlalchemy import ColumnElement, case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.models.audit import AuditAction
 from app.models.medication import Medication
 from app.models.treatment import Treatment
 from app.models.user import User
 from app.schemas.treatment import TreatmentCreate, TreatmentStatusFilter
+from app.services.audit_service import record_audit
 from app.services.medication_service import get_owned_medication
 
 
@@ -28,6 +30,15 @@ async def create_treatment(db: AsyncSession, user: User, data: TreatmentCreate) 
     await get_owned_medication(db, user, data.medication_id)
     treatment = Treatment(user_id=user.id, **data.model_dump())
     db.add(treatment)
+    # The audit event needs the generated id, which only exists after the insert.
+    await db.flush()
+    record_audit(
+        db,
+        AuditAction.TREATMENT_CREATED,
+        user_id=user.id,
+        resource_type="treatment",
+        resource_id=treatment.id,
+    )
     await db.commit()
     return await get_owned_treatment(db, user, treatment.id)
 

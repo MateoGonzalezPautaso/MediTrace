@@ -16,6 +16,7 @@ from app.core.privacy import (
     REVOCATION_CONSEQUENCES,
     REVOCATION_MESSAGE,
 )
+from app.models.audit import AuditAction
 from app.models.consent_record import ConsentEvent, ConsentRecord
 from app.models.user import User
 from app.schemas.consent import (
@@ -28,6 +29,7 @@ from app.schemas.consent import (
     DataCategoryRead,
     PrivacyNoticeRead,
 )
+from app.services.audit_service import record_audit
 
 CONSENT_REQUIRED_DETAIL = (
     "Necesita aceptar las condiciones de privacidad para crear una cuenta."
@@ -297,6 +299,13 @@ async def grant_consent(
             )
 
     db.add(build_grant(user_id, policy_version))
+    record_audit(
+        db,
+        AuditAction.CONSENT_GRANTED,
+        user_id=user_id,
+        resource_type="privacy_policy",
+        resource_id=policy_version,
+    )
     await db.commit()
 
     return await read_consent_state(db, user_id)
@@ -334,6 +343,15 @@ async def revoke_consent(
 
     revocation = build_revocation(current.grant, reason)
     db.add(revocation)
+    # The reason is free text written by the person: it stays in the consent
+    # ledger and is not copied to the audit trail.
+    record_audit(
+        db,
+        AuditAction.CONSENT_REVOKED,
+        user_id=user_id,
+        resource_type="privacy_policy",
+        resource_id=revocation.policy_version,
+    )
     await db.commit()
 
     return ConsentRevocationRead(

@@ -5,10 +5,12 @@ from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.audit import AuditAction
 from app.models.medication import Medication
 from app.models.treatment import Treatment
 from app.models.user import User
 from app.schemas.medication import MedicationCreate, MedicationUpdate
+from app.services.audit_service import record_audit
 
 MEDICATION_NOT_FOUND_DETAIL = "Medicamento no encontrado."
 DUPLICATE_MEDICATION_DETAIL = (
@@ -93,6 +95,20 @@ async def _ensure_not_duplicated(
         raise _duplicate_conflict()
 
 
+def _record(db: AsyncSession, action: AuditAction, user: User, medication_id: int) -> None:
+    record_audit(
+        db, action, user_id=user.id, resource_type="medication", resource_id=medication_id
+    )
+
+
+async def _flush_or_conflict(db: AsyncSession) -> None:
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        raise _duplicate_conflict() from None
+
+
 async def _commit_or_conflict(db: AsyncSession) -> None:
     try:
         await db.commit()
@@ -105,6 +121,9 @@ async def create_medication(db: AsyncSession, user: User, data: MedicationCreate
     await _ensure_not_duplicated(db, user, data.name, data.presentation)
     medication = Medication(user_id=user.id, **data.model_dump())
     db.add(medication)
+    # The audit event needs the generated id, which only exists after the insert.
+    await _flush_or_conflict(db)
+    _record(db, AuditAction.MEDICATION_CREATED, user, medication.id)
     await _commit_or_conflict(db)
     await db.refresh(medication)
     return medication
@@ -152,6 +171,7 @@ async def update_medication(
     )
     for field, value in changes.items():
         setattr(medication, field, value)
+    _record(db, AuditAction.MEDICATION_UPDATED, user, medication.id)
     await _commit_or_conflict(db)
     await db.refresh(medication)
     return medication
@@ -174,6 +194,7 @@ async def delete_medication(db: AsyncSession, user: User, medication_id: int) ->
     if not await _has_any_treatment(db, medication.id):
         try:
             await db.delete(medication)
+            _record(db, AuditAction.MEDICATION_DELETED, user, medication_id)
             await db.commit()
             return
         except IntegrityError:
@@ -184,6 +205,7 @@ async def delete_medication(db: AsyncSession, user: User, medication_id: int) ->
             await _ensure_no_active_treatment(db, medication.id)
 
     medication.deleted_at = datetime.now(timezone.utc)
+    _record(db, AuditAction.MEDICATION_DELETED, user, medication.id)
     await db.commit()
 
 

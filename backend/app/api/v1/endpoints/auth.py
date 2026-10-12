@@ -1,8 +1,11 @@
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 
 from app.api.deps import CurrentUser, DbSession, client_ip, enforce_rate_limit
 from app.core.config import get_settings
 from app.core.rate_limit import RateLimitRule
+from app.schemas.audit import AuditEventRead
 from app.schemas.user import (
     AuthResponse,
     LogoutResponse,
@@ -10,6 +13,7 @@ from app.schemas.user import (
     UserRead,
     UserRegisterRequest,
 )
+from app.services.audit_service import list_account_activity
 from app.services.auth_service import (
     INVALID_SESSION_DETAIL,
     authenticate_user,
@@ -176,3 +180,25 @@ async def read_profile(current_user: CurrentUser) -> UserRead:
     de pedir los datos de otra cuenta.
     """
     return current_user
+
+
+@router.get(
+    "/me/activity",
+    response_model=list[AuditEventRead],
+    summary="Consultar la actividad de la cuenta propia",
+    responses={401: {"description": "Falta el token de acceso."}},
+)
+async def read_own_activity(
+    current_user: CurrentUser,
+    db: DbSession,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[AuditEventRead]:
+    """Devuelve los inicios de sesión y las acciones sobre la cuenta, del más reciente al primero.
+
+    Incluye los intentos fallidos de inicio de sesión, para que la persona pueda
+    detectar accesos ajenos. No requiere consentimiento vigente: son datos de la
+    propia cuenta. Los eventos se conservan ``AUDIT_RETENTION_DAYS`` días.
+    """
+    events = await list_account_activity(db, current_user.id, limit=limit, offset=offset)
+    return [AuditEventRead.model_validate(event) for event in events]

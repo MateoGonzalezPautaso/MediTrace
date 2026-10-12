@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # Expired refresh tokens are kept this many days before being purged, so a
     # late replay of a rotated token is still recognised as reuse for a while.
     refresh_token_retention_days: int = Field(default=7, ge=0)
+    # Audit events (logins and changes to the account) are deleted after this many
+    # days. Keep it in line with what the privacy notice tells the user.
+    audit_retention_days: int = Field(default=365, ge=1)
 
     refresh_cookie_name: str = "meditrace_refresh"
     refresh_cookie_secure: bool = False

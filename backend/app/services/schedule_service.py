@@ -5,6 +5,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.errors import validation_error
+from app.models.audit import AuditAction
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
 from app.schemas.schedule import (
@@ -13,6 +14,7 @@ from app.schemas.schedule import (
     required_times_per_day,
     spacing_error,
 )
+from app.services.audit_service import record_audit
 from app.services.treatment_service import get_owned_treatment
 
 
@@ -60,6 +62,13 @@ async def replace_schedule(
     )
     db.add_all(
         TreatmentSchedule(treatment_id=treatment.id, time_of_day=value) for value in data.times
+    )
+    record_audit(
+        db,
+        AuditAction.SCHEDULE_UPDATED,
+        user_id=user.id,
+        resource_type="treatment",
+        resource_id=treatment.id,
     )
     await db.commit()
     return ScheduleRead(
