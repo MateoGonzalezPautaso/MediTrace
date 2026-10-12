@@ -16,6 +16,7 @@ from app.core.privacy import (
     REVOCATION_MESSAGE,
 )
 from app.models.consent_record import ConsentEvent, ConsentRecord
+from app.models.user import User
 from app.schemas.consent import (
     ConsentGrantRequest,
     ConsentHistoryRead,
@@ -233,6 +234,19 @@ async def read_consent_history(
     )
 
 
+async def _lock_account(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Serialize ledger writes of one account with ``SELECT ... FOR UPDATE``.
+
+    Grant and revoke read the last row and then append one. Without a lock, two
+    concurrent requests could both read the same state and both append, leaving
+    two revocations of one grant (or two identical grants) in the ledger. Locking
+    the account row makes the second request wait until the first commits and
+    then read the new state. SQLite ignores ``FOR UPDATE``; it already serializes
+    writers on its own.
+    """
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+
+
 async def grant_consent(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -251,6 +265,7 @@ async def grant_consent(
     """
     policy_version = _validate_acceptance(consent)
 
+    await _lock_account(db, user_id)
     current = await get_consent_status(db, user_id)
     if current.granted and current.grant is not None:
         if current.grant.policy_version == policy_version:
@@ -272,14 +287,15 @@ async def revoke_consent(
 ) -> ConsentRevocationRead:
     """Append a withdrawal to the ledger and explain what it implies.
 
-    Idempotent, like logout: revoking an already revoked consent keeps the first
-    revocation row instead of appending a second one, so the original withdrawal
-    date is not lost.
+    Not idempotent: revoking an already revoked consent is refused with 409 and
+    nothing is appended, so the ledger keeps a single revocation per grant and the
+    original withdrawal date is not lost.
 
     Raises:
         HTTPException: 404 when the account has no consent on record, 409 when
             the consent is already revoked.
     """
+    await _lock_account(db, user_id)
     current = await get_consent_status(db, user_id)
 
     if current.grant is None and current.revocation is None:

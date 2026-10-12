@@ -6,7 +6,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
-from app.schemas.schedule import ScheduleRead, ScheduleUpdate, required_times_per_day
+from app.schemas.schedule import (
+    ScheduleRead,
+    ScheduleUpdate,
+    required_times_per_day,
+    spacing_error,
+)
 from app.services.treatment_service import get_owned_treatment
 
 
@@ -32,6 +37,11 @@ async def replace_schedule(
     db: AsyncSession, user: User, treatment_id: int, data: ScheduleUpdate
 ) -> ScheduleRead:
     treatment = await get_owned_treatment(db, user, treatment_id)
+    if not treatment.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="El tratamiento ya finalizó: no se pueden modificar sus horarios.",
+        )
     required = required_times_per_day(treatment.frequency_hours)
     if required is not None and len(data.times) != required:
         raise HTTPException(
@@ -40,6 +50,12 @@ async def replace_schedule(
                 f"El tratamiento es cada {treatment.frequency_hours} horas: "
                 f"indicá {required} {'horario' if required == 1 else 'horarios'} por día."
             ),
+        )
+    spacing_problem = spacing_error(treatment.frequency_hours, data.times)
+    if spacing_problem is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=spacing_problem,
         )
     await db.execute(
         delete(TreatmentSchedule).where(TreatmentSchedule.treatment_id == treatment.id)

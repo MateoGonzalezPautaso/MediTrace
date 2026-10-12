@@ -1,11 +1,13 @@
 from collections.abc import AsyncGenerator
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
 from app.core.database import get_db
+from app.core.rate_limit import rate_limiter
 from app.db.base import Base
 from app.main import app
 from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metadata
@@ -15,6 +17,16 @@ from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metad
 )
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter() -> None:
+    """Start every test with empty rate limit counters.
+
+    The limiter lives in process memory, so without this the auth calls of one
+    test would count against the next one.
+    """
+    rate_limiter.reset()
 
 
 @pytest_asyncio.fixture

@@ -3,13 +3,15 @@ services:
   db:
     image: postgres:15-alpine
     container_name: meditrace_db
-    restart: always
+    restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgrespassword
       POSTGRES_DB: meditrace_db
+    # Solo en la interfaz local: la base de desarrollo usa credenciales conocidas y
+    # no tiene que quedar expuesta a la red.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -24,8 +26,12 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args:
+        # Instala pytest, ruff y httpx para `docker compose exec backend pytest`.
+        INSTALL_DEV: "true"
     container_name: meditrace_backend
-    restart: always
+    restart: unless-stopped
+    # El Dockerfile arranca sin --reload; en desarrollo se recarga al guardar.
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     volumes:
       - ./backend:/app
@@ -33,7 +39,12 @@ services:
       - "8000:8000"
     environment:
       - DATABASE_URL=postgresql+asyncpg://postgres:postgrespassword@db:5432/meditrace_db
-      - SECRET_KEY=dev-only-secret-key-change-me-0123456789abcdef
+      # Este compose es solo para desarrollo. Con ENVIRONMENT distinto de
+      # development, el backend se niega a arrancar con la clave de ejemplo o con
+      # la cookie sin Secure.
+      - ENVIRONMENT=development
+      # Se puede reemplazar desde un .env en la raíz (ver .env.example).
+      - SECRET_KEY=${SECRET_KEY:-dev-only-secret-key-change-me-0123456789abcdef}
       - 'CORS_ORIGINS=["http://localhost:5173"]'
       # La cookie de refresh viaja por http en desarrollo; en producción debe ir
       # en https y por lo tanto secure=true.
@@ -48,7 +59,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
     container_name: meditrace_frontend
-    restart: always
+    restart: unless-stopped
     command: npm run dev -- --host
     volumes:
       - ./frontend:/app

@@ -1,6 +1,10 @@
 """Recorre a mano la historia de consentimiento informado contra la API real.
 
-Uso:  docker compose exec -T backend python /app/consent_demo.py
+Uso:  docker compose exec -T backend python /app/scripts/consent_demo.py
+
+Necesita httpx, que viene con requirements-dev.txt (la imagen de desarrollo de
+docker compose lo instala). El registro tiene un límite de intentos por IP, así
+que correrlo varias veces seguidas puede devolver 429 durante unos minutos.
 """
 
 import asyncio
@@ -11,6 +15,8 @@ import httpx
 BASE = "http://localhost:8000/api/v1"
 EMAIL = f"demo.{uuid.uuid4().hex[:8]}@example.com"
 PASSWORD = "Synthetic#2026"
+GRANT = {"granted": True, "policy_version": "1.0"}
+FORGED_DATE = {**GRANT, "created_at": "1990-01-01T00:00:00Z"}
 REGISTRATION = {
     "email": EMAIL,
     "full_name": "Persona Demo",
@@ -81,7 +87,7 @@ async def main() -> None:
         check("guarda la fecha", bool(state["granted_at"]), str(state.get("granted_at")))
         check("el cliente no puede falsear la fecha", state["granted_at"][:4] == "2026")
 
-        r = await http.post("/auth/register", json={**REGISTRATION, "consent": {"granted": True, "policy_version": "1.0", "created_at": "1990-01-01T00:00:00Z"}})
+        r = await http.post("/auth/register", json={**REGISTRATION, "consent": FORGED_DATE})
         check("una fecha inventada en el body se ignora", r.status_code in (201, 409))
 
         section("Sin sesión no se puede tocar el consentimiento de otro")
@@ -105,8 +111,17 @@ async def main() -> None:
         for o in body["available_options"]:
             marca = "disponible" if o["available"] else "todavía no"
             print(f"         - [{marca}] {o['label']}")
-        check("avisa que la cuenta sigue activa", any("sigue activa" in c for c in body["consequences"]))
-        check("no promete eliminar la cuenta", any(o["code"] == "delete_account" and o["available"] is False for o in body["available_options"]))
+        check(
+            "avisa que la cuenta sigue activa",
+            any("sigue activa" in c for c in body["consequences"]),
+        )
+        check(
+            "no promete eliminar la cuenta",
+            any(
+                o["code"] == "delete_account" and o["available"] is False
+                for o in body["available_options"]
+            ),
+        )
 
         r = await http.get("/consent/me", headers=auth)
         check("el estado pasa a no otorgado", r.json()["granted"] is False)
@@ -119,11 +134,11 @@ async def main() -> None:
         print(f"       {r.json()['detail']}")
 
         section("Revocar ya no es un callejón sin salida")
-        r = await http.post("/consent/grant", headers=auth, json={"granted": True, "policy_version": "1.0"})
+        r = await http.post("/consent/grant", headers=auth, json=GRANT)
         check("re-otorgar -> 200", r.status_code == 200, r.text[:120])
         check("vuelve a estar otorgado", r.json()["granted"] is True)
 
-        r = await http.post("/consent/grant", headers=auth, json={"granted": True, "policy_version": "1.0"})
+        r = await http.post("/consent/grant", headers=auth, json=GRANT)
         check("re-otorgar la misma versión -> 409", r.status_code == 409)
         print(f"       {r.json()['detail']}")
 
@@ -133,8 +148,12 @@ async def main() -> None:
         check("tres filas en el libro", len(records) == 3, str(len(records)))
         for rec in records:
             motivo = f" motivo='{rec['reason']}'" if rec["reason"] else ""
-            cancela = f" cancela={rec['revoked_record_id'][:8]}..." if rec["revoked_record_id"] else ""
-            print(f"       {rec['created_at'][:23]}  {rec['event']:8} v{rec['policy_version']}{motivo}{cancela}")
+            revoked_id = rec["revoked_record_id"]
+            cancela = f" cancela={revoked_id[:8]}..." if revoked_id else ""
+            print(
+                f"       {rec['created_at'][:23]}  {rec['event']:8} "
+                f"v{rec['policy_version']}{motivo}{cancela}"
+            )
 
         section("La revocación no borra la cuenta ni la deshabilita")
         r = await http.post("/auth/login", json={"email": EMAIL, "password": PASSWORD})
@@ -142,7 +161,9 @@ async def main() -> None:
         check("la cuenta sigue activa", r.json()["user"]["is_active"] is True)
 
         section("Validación en español y sin devolver la contraseña")
-        r = await http.post("/auth/register", json={"email": "no-es-un-email", "password": "Synthetic#2026"})
+        r = await http.post(
+            "/auth/register", json={"email": "no-es-un-email", "password": PASSWORD}
+        )
         check("responde 422", r.status_code == 422)
         check("no rebota la contraseña", PASSWORD not in r.text)
         for e in r.json()["detail"]:

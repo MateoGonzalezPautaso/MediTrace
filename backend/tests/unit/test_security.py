@@ -78,3 +78,31 @@ def test_decode_access_token_rejects_invalid_signature() -> None:
 
     with pytest.raises(jwt.InvalidSignatureError):
         decode_access_token(token)
+
+
+def test_issued_tokens_carry_iat_sub_and_exp() -> None:
+    payload = decode_access_token(create_access_token(subject="abc"))
+
+    assert {"sub", "iat", "exp"} <= payload.keys()
+    assert payload["exp"] - payload["iat"] == settings.access_token_expire_minutes * 60
+
+
+def _signed(claims: dict) -> str:
+    return jwt.encode(claims, settings.secret_key, algorithm=settings.jwt_algorithm)
+
+
+def test_decode_access_token_rejects_a_token_without_exp() -> None:
+    """A correctly signed token without exp would never expire."""
+    with pytest.raises(jwt.MissingRequiredClaimError) as error:
+        decode_access_token(_signed({"sub": "abc"}))
+
+    assert error.value.claim == "exp"
+
+
+def test_decode_access_token_rejects_a_token_without_sub() -> None:
+    token = _signed({"exp": datetime.now(timezone.utc) + timedelta(minutes=5)})
+
+    with pytest.raises(jwt.MissingRequiredClaimError) as error:
+        decode_access_token(token)
+
+    assert error.value.claim == "sub"

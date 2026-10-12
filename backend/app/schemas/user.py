@@ -4,11 +4,28 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.core.privacy import POLICY_VERSION
+from app.core.security import BCRYPT_MAX_BYTES
 from app.schemas.consent import ConsentGrantRequest
 
 MIN_PASSWORD_LENGTH = 8
 MAX_PASSWORD_LENGTH = 72
 MAX_FULL_NAME_LENGTH = 120
+PASSWORD_TOO_LONG_DETAIL = (
+    "La contraseña puede tener hasta 72 caracteres "
+    "(algunos símbolos y letras con tilde ocupan más)."
+)
+
+
+def _check_password_bytes(value: str) -> str:
+    """Reject passwords that bcrypt would silently truncate.
+
+    bcrypt only reads 72 *bytes*. A character limit is not enough: "ñ" or "€"
+    take two or three bytes in UTF-8, so the end of such a password would be
+    ignored and any suffix would log in.
+    """
+    if len(value.encode("utf-8")) > BCRYPT_MAX_BYTES:
+        raise ValueError(PASSWORD_TOO_LONG_DETAIL)
+    return value
 
 
 class UserRegisterRequest(BaseModel):
@@ -46,8 +63,8 @@ class UserRegisterRequest(BaseModel):
     password: str = Field(
         title="Contraseña",
         description=(
-            f"Debe tener al menos {MIN_PASSWORD_LENGTH} caracteres. "
-            "Se almacena cifrada con bcrypt."
+            f"Debe tener al menos {MIN_PASSWORD_LENGTH} caracteres y ocupar como "
+            f"máximo {BCRYPT_MAX_BYTES} bytes en UTF-8. Se almacena cifrada con bcrypt."
         ),
         min_length=MIN_PASSWORD_LENGTH,
         max_length=MAX_PASSWORD_LENGTH,
@@ -66,6 +83,11 @@ class UserRegisterRequest(BaseModel):
         if not value.strip():
             raise ValueError("El nombre completo no puede estar vacío.")
         return value.strip()
+
+    @field_validator("password")
+    @classmethod
+    def password_must_fit_bcrypt(cls, value: str) -> str:
+        return _check_password_bytes(value)
 
 
 class UserLoginRequest(BaseModel):
@@ -91,6 +113,11 @@ class UserLoginRequest(BaseModel):
         min_length=1,
         max_length=MAX_PASSWORD_LENGTH,
     )
+
+    @field_validator("password")
+    @classmethod
+    def password_must_fit_bcrypt(cls, value: str) -> str:
+        return _check_password_bytes(value)
 
 
 class UserRead(BaseModel):

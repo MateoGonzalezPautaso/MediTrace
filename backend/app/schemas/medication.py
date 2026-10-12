@@ -34,3 +34,6 @@ class MedicationRead(BaseModel):
     name: str
     presentation: str
     created_at: datetime
+    # Only ever set when the medication shows up inside a treatment of the history:
+    # deleted medications are left out of the catalog endpoints.
+    deleted_at: datetime | None = None

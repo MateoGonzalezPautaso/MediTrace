@@ -2,7 +2,17 @@ import uuid
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Numeric, Uuid, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Numeric,
+    Uuid,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -13,11 +23,22 @@ class Treatment(Base):
     __tablename__ = "treatments"
     __table_args__ = (
         CheckConstraint("quantity > 0", name="ck_treatment_quantity_positive"),
-        CheckConstraint("frequency_hours > 0", name="ck_treatment_frequency_positive"),
+        CheckConstraint(
+            "frequency_hours > 0 AND frequency_hours <= 720",
+            name="ck_treatment_frequency_range",
+        ),
         CheckConstraint(
             "(is_continuous = true AND end_date IS NULL) OR "
             "(is_continuous = false AND end_date IS NOT NULL AND end_date >= start_date)",
             name="ck_treatment_duration",
+        ),
+        # The medication has to belong to the same account as the treatment. The
+        # service already checks it; this makes the database refuse it as well.
+        ForeignKeyConstraint(
+            ["medication_id", "user_id"],
+            ["medications.id", "medications.user_id"],
+            ondelete="RESTRICT",
+            name="fk_treatments_medication_same_user",
         ),
     )
 
@@ -25,9 +46,7 @@ class Treatment(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    medication_id: Mapped[int] = mapped_column(
-        ForeignKey("medications.id", ondelete="RESTRICT"), index=True
-    )
+    medication_id: Mapped[int] = mapped_column(index=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3))
     frequency_hours: Mapped[int]
     start_date: Mapped[date] = mapped_column(Date)

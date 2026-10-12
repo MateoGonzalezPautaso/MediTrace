@@ -19,6 +19,42 @@ def required_times_per_day(frequency_hours: int) -> int | None:
     return None
 
 
+def spacing_tolerance_minutes(frequency_hours: int) -> int:
+    """How far each gap between times may drift from ``frequency_hours``.
+
+    A quarter of the interval, capped at one hour: every 8 hours allows 07:30,
+    15:00 and 23:00, while every hour only allows a quarter of an hour.
+    """
+    return min(60, frequency_hours * 15)
+
+
+def spacing_error(frequency_hours: int, times: list[time]) -> str | None:
+    """Explain why ``times`` are not spread every ``frequency_hours``, or None.
+
+    Only checked when the interval repeats at the same times every day (it
+    divides 24 and is shorter than a day) and the amount of times already
+    matches. The gaps are measured around the clock, so the last time of the day
+    and the first one of the next day count as one more gap.
+    """
+    required = required_times_per_day(frequency_hours)
+    if frequency_hours >= 24 or required is None or len(times) != required:
+        return None
+
+    minutes = sorted(value.hour * 60 + value.minute for value in times)
+    expected = frequency_hours * 60
+    tolerance = spacing_tolerance_minutes(frequency_hours)
+    gaps = [
+        (minutes[(index + 1) % len(minutes)] - minutes[index]) % (24 * 60)
+        for index in range(len(minutes))
+    ]
+    if all(abs(gap - expected) <= tolerance for gap in gaps):
+        return None
+    return (
+        f"Los horarios tienen que estar separados cada {frequency_hours} horas "
+        f"(con hasta {tolerance} minutos de diferencia)."
+    )
+
+
 class ScheduleUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

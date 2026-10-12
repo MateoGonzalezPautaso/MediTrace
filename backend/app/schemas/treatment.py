@@ -1,12 +1,25 @@
-import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
 from app.schemas.medication import MedicationRead
+
+# A month between doses is already unusual; beyond that it is almost surely a typo.
+MAX_FREQUENCY_HOURS = 720
+# Dates outside this range are typos (e.g. 0202 or 20266), not real treatments.
+MIN_TREATMENT_DATE = date(2000, 1, 1)
+MAX_TREATMENT_DATE = date(2100, 12, 31)
+DATE_OUT_OF_RANGE_DETAIL = "Ingresá una fecha entre el año 2000 y el 2100."
 
 
 class TreatmentCreate(BaseModel):
@@ -14,10 +27,17 @@ class TreatmentCreate(BaseModel):
 
     medication_id: Annotated[int, Field(strict=True, gt=0)]
     quantity: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3)]
-    frequency_hours: Annotated[int, Field(strict=True, gt=0, le=2_147_483_647)]
+    frequency_hours: Annotated[int, Field(strict=True, ge=1, le=MAX_FREQUENCY_HOURS)]
     start_date: date
     end_date: date | None = None
     is_continuous: Annotated[bool, Field(strict=True)]
+
+    @field_validator("start_date", "end_date")
+    @classmethod
+    def validate_date_range(cls, value: date | None) -> date | None:
+        if value is not None and not MIN_TREATMENT_DATE <= value <= MAX_TREATMENT_DATE:
+            raise ValueError(DATE_OUT_OF_RANGE_DETAIL)
+        return value
 
     @model_validator(mode="after")
     def validate_duration(self) -> Self:
@@ -29,20 +49,6 @@ class TreatmentCreate(BaseModel):
             if self.end_date < self.start_date:
                 raise ValueError("La fecha de finalización no puede ser anterior a la de inicio.")
         return self
-
-
-class TreatmentRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    user_id: uuid.UUID
-    medication_id: int
-    quantity: Decimal
-    frequency_hours: int
-    start_date: date
-    end_date: date | None
-    is_continuous: bool
-    created_at: datetime
 
 
 class TreatmentStatus(StrEnum):
@@ -63,7 +69,11 @@ _STATUS_LABELS = {
 
 
 class TreatmentDetailRead(BaseModel):
-    """Tratamiento con su medicamento embebido, para listado y detalle (HU07)."""
+    """Tratamiento con su medicamento embebido: alta, listado y detalle (HU07).
+
+    ``medication`` se muestra aunque el medicamento se haya eliminado del catálogo
+    después (``medication.deleted_at`` no es null), para no perder el historial.
+    """
 
     model_config = ConfigDict(from_attributes=True)
 

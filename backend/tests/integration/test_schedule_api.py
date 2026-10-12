@@ -1,3 +1,5 @@
+from datetime import date, timedelta
+
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select, text
@@ -6,11 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.privacy import POLICY_VERSION
 from app.models.treatment_schedule import TreatmentSchedule
 
+# Relative dates: a fixed end date would turn the treatment into a finished one,
+# whose schedule can no longer be changed, once the calendar passes it.
 VALID_TREATMENT = {
     "quantity": "1",
     "frequency_hours": 8,
-    "start_date": "2026-10-07",
-    "end_date": "2026-10-21",
+    "start_date": (date.today() - timedelta(days=5)).isoformat(),
+    "end_date": (date.today() + timedelta(days=14)).isoformat(),
     "is_continuous": False,
 }
 
@@ -186,3 +190,98 @@ async def test_times_are_deleted_with_their_treatment(
     await client.put(schedule_url(treatment_id), headers=headers, json={"times": ["08:00"]})
     await db_session.execute(text("DELETE FROM treatments WHERE id = :id"), {"id": treatment_id})
     assert await db_session.scalar(select(TreatmentSchedule.id)) is None
+
+
+@pytest.mark.parametrize(
+    ("frequency_hours", "times"),
+    [
+        (8, ["08:00", "16:00", "00:00"]),
+        (8, ["07:30", "15:00", "23:00"]),
+        (12, ["08:00", "20:00"]),
+        (12, ["08:00", "21:00"]),
+        (6, ["06:00", "12:00", "18:00", "00:00"]),
+        (1, [f"{hour:02d}:00" for hour in range(24)]),
+    ],
+)
+async def test_accepts_times_spread_every_frequency(
+    client: AsyncClient, frequency_hours: int, times: list[str]
+) -> None:
+    headers = await register(client, "synthetic.owner@example.com")
+    treatment_id = await add_treatment(client, headers, frequency_hours=frequency_hours)
+
+    response = await client.put(schedule_url(treatment_id), headers=headers, json={"times": times})
+
+    assert response.status_code == 200, response.text
+
+
+@pytest.mark.parametrize(
+    ("frequency_hours", "times", "tolerance"),
+    [
+        (8, ["08:00", "09:00", "10:00"], 60),
+        (8, ["08:00", "16:00", "22:00"], 60),
+        (12, ["08:00", "10:00"], 60),
+        (12, ["08:00", "21:30"], 60),
+        (1, [f"{hour:02d}:00" for hour in range(23)] + ["23:20"], 15),
+    ],
+)
+async def test_rejects_times_not_spread_every_frequency(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    frequency_hours: int,
+    times: list[str],
+    tolerance: int,
+) -> None:
+    headers = await register(client, "synthetic.owner@example.com")
+    treatment_id = await add_treatment(client, headers, frequency_hours=frequency_hours)
+
+    response = await client.put(schedule_url(treatment_id), headers=headers, json={"times": times})
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        f"Los horarios tienen que estar separados cada {frequency_hours} horas "
+        f"(con hasta {tolerance} minutos de diferencia)."
+    )
+    assert await db_session.scalar(select(TreatmentSchedule.id)) is None
+
+
+@pytest.mark.parametrize(
+    ("frequency_hours", "times"),
+    [(5, ["07:00", "08:00"]), (24, ["03:00"]), (48, ["23:59"])],
+)
+async def test_spacing_is_not_checked_when_the_interval_does_not_repeat_daily(
+    client: AsyncClient, frequency_hours: int, times: list[str]
+) -> None:
+    headers = await register(client, "synthetic.owner@example.com")
+    treatment_id = await add_treatment(client, headers, frequency_hours=frequency_hours)
+
+    response = await client.put(schedule_url(treatment_id), headers=headers, json={"times": times})
+
+    assert response.status_code == 200
+
+
+async def test_schedule_of_a_finished_treatment_cannot_be_changed(
+    client: AsyncClient,
+) -> None:
+    headers = await register(client, "synthetic.owner@example.com")
+    medication = await client.post(
+        "/api/v1/medications", headers=headers,
+        json={"name": "Medicamento de prueba", "presentation": "Comprimidos"},
+    )
+    treatment = await client.post(
+        "/api/v1/treatments", headers=headers,
+        json={**VALID_TREATMENT, "medication_id": medication.json()["id"],
+              "frequency_hours": 24, "start_date": "2026-01-01", "end_date": "2026-01-31"},
+    )
+    assert treatment.status_code == 201
+    treatment_id = treatment.json()["id"]
+
+    response = await client.put(
+        schedule_url(treatment_id), headers=headers, json={"times": ["08:00"]}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "El tratamiento ya finalizó: no se pueden modificar sus horarios."
+    )
+    # It can still be read.
+    assert (await client.get(schedule_url(treatment_id), headers=headers)).status_code == 200

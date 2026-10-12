@@ -5,7 +5,11 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.errors import validation_exception_handler
+from app.api.errors import (
+    CodedHTTPException,
+    coded_http_exception_handler,
+    validation_exception_handler,
+)
 from app.api.v1.api import api_router
 from app.core.config import get_settings
 from app.db.init_db import create_tables
@@ -29,6 +33,8 @@ app = FastAPI(
 # Los errores de validación se responden en español y sin devolver el cuerpo recibido,
 # que en un registro fallido incluiría la contraseña en claro.
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
+# Errores con un código estable además del texto, por ejemplo consent_required.
+app.add_exception_handler(CodedHTTPException, coded_http_exception_handler)
 
 # Configuración de CORS
 app.add_middleware(

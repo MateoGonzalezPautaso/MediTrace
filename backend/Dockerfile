@@ -1,16 +1,33 @@
 FROM python:3.11-slim
 
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
 WORKDIR /app
 
-# Instalar dependencias de sistema necesarias
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
+# Every dependency ships manylinux wheels for Python 3.11 (asyncpg, bcrypt,
+# uvloop, ...), so no compiler or libpq headers are needed in the image.
+#
+# INSTALL_DEV=true also installs pytest, ruff and httpx. docker-compose sets it
+# so that `docker compose exec backend pytest` works in development; a production
+# build leaves it at false and gets only the runtime dependencies.
+ARG INSTALL_DEV=false
+COPY requirements.txt requirements-dev.txt ./
+RUN pip install -r requirements.txt \
+    && if [ "$INSTALL_DEV" = "true" ]; then pip install -r requirements-dev.txt; fi
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Run as an unprivileged user: a compromise of the API must not get root in the
+# container.
+RUN groupadd --system --gid 1000 meditrace \
+    && useradd --system --uid 1000 --gid meditrace --home-dir /app --no-create-home meditrace
 
-COPY . .
+COPY --chown=meditrace:meditrace . .
+
+USER meditrace
 
 EXPOSE 8000
+
+# No --reload here: that is for development and docker-compose adds it itself.
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
