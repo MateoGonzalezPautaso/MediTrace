@@ -8,13 +8,8 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import get_db
 from app.core.rate_limit import rate_limiter
-from app.db.base import Base
+from app.db.all_models import metadata
 from app.main import app
-from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metadata
-    consent_record,
-    refresh_token,
-    user,
-)
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -31,14 +26,19 @@ def reset_rate_limiter() -> None:
 
 @pytest_asyncio.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
-    """Provide an isolated database session backed by in-memory SQLite."""
+    """Provide an isolated database session backed by in-memory SQLite.
+
+    The schema comes from ``create_all`` here only to keep the suite fast; the app
+    itself relies on the Alembic migrations, and ``tests/integration/test_migrations.py``
+    checks that both build the same schema.
+    """
     engine = create_async_engine(
         TEST_DATABASE_URL,
         poolclass=StaticPool,
         connect_args={"check_same_thread": False},
     )
     async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
+        await connection.run_sync(metadata.create_all)
 
     session_factory = async_sessionmaker(
         bind=engine, class_=AsyncSession, expire_on_commit=False

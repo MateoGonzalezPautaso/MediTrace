@@ -3,8 +3,9 @@ from collections.abc import AsyncGenerator
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import get_settings
-from app.db.base import Base
 
+# The schema is owned by the Alembic migrations (backend/alembic/), never created
+# from here: run `alembic upgrade head` before starting the API.
 settings = get_settings()
 
 engine = create_async_engine(settings.database_url, echo=False, future=True)
@@ -27,9 +28,3 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
             raise
         finally:
             await session.close()
-
-
-async def init_models() -> None:
-    """Create tables for every model registered in the metadata."""
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)

@@ -31,8 +31,9 @@ services:
         INSTALL_DEV: "true"
     container_name: meditrace_backend
     restart: unless-stopped
-    # El Dockerfile arranca sin --reload; en desarrollo se recarga al guardar.
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    # Aplica las migraciones (alembic upgrade head) y después arranca uvicorn. El
+    # Dockerfile arranca sin --reload; en desarrollo se recarga al guardar.
+    command: sh scripts/start.sh --reload
     volumes:
       - ./backend:/app
     ports:

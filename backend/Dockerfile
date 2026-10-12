@@ -29,5 +29,7 @@ USER meditrace
 
 EXPOSE 8000
 
+# Applies the Alembic migrations (`alembic upgrade head`) and then starts uvicorn.
+# Run through `sh` so it works even if the executable bit is lost on checkout.
 # No --reload here: that is for development and docker-compose adds it itself.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "scripts/start.sh"]

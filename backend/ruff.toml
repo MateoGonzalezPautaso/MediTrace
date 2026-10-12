@@ -8,3 +8,8 @@ ignore = [
     # documentado por la framework, no un error.
     "B008",
 ]
+
+[lint.isort]
+# backend/alembic/ holds the migrations, not the package: without this, ruff takes
+# `alembic` for a first-party module and splits its imports into two groups.
+known-third-party = ["alembic"]
