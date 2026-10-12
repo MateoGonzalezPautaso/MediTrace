@@ -30,11 +30,13 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
-| GET | `/consent/notice` | No | — | `200` aviso con versión, vigencia, resumen y categorías de datos | — |
+| GET | `/consent/notice` | No | — | `200` aviso con versión, vigencia, resumen, categorías de datos, `revocation_consequences` y `revocation_options` | — |
 | GET | `/consent/me` | Sí | — | `200` estado (`granted`, `policy_version`, `granted_at`, `revoked_at`, `is_current_version`, …) | — |
 | GET | `/consent/history` | Sí | — | `200` historial completo, más reciente primero | — |
 | POST | `/consent/grant` | Sí | — | `200` estado nuevo | `409` versión ya aceptada o desactualizada · `422` `granted` distinto de `true` o validación |
 | POST | `/consent/revoke` | Sí | — | `200` mensaje, fecha, consecuencias y opciones disponibles | `404` sin consentimiento registrado · `409` ya revocado · `422` (motivo opcional de hasta 255 caracteres) |
+
+`revocation_consequences` es una lista de textos y `revocation_options` una lista de `{code, label, description, available}`. `available` es `false` cuando la opción todavía no está implementada. Están en el aviso público para que `/privacidad` muestre qué implica revocar **antes** de confirmar (HU03). `/consent/revoke` vuelve a devolverlas en su respuesta, como `consequences` y `available_options`.
 
 ### Medicamentos (`/medications`)
 
@@ -91,21 +93,30 @@ Retry-After: 42
 
 `Retry-After` está en segundos. Aplica a `/auth/register`, `/auth/login` y `/auth/refresh`.
 
-### 422: hoy hay dos formas
+### 422 validación
 
-1. **Validación de schemas** (Pydantic): `detail` es una lista, con mensajes ya traducidos y sin el valor recibido.
+Todos los 422 tienen la misma forma, vengan de un schema (Pydantic) o de una regla de negocio de un servicio. `detail` es siempre una lista de `{type, loc, msg}`:
 
-   ```json
-   {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "Debe tener al menos 8 caracteres."}]}
-   ```
+- `msg` está en español y nunca incluye el valor recibido.
+- `loc` apunta al campo más específico posible, para que el cliente muestre el mensaje junto a ese campo.
 
-2. **Reglas de negocio** de los servicios: `detail` es un texto. Por ejemplo, consentimiento no otorgado en el registro o cantidad/separación de horarios.
+```json
+{"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "Debe tener al menos 8 caracteres."}]}
+```
 
-   ```json
-   {"detail": "Los horarios tienen que estar separados cada 8 horas (con hasta 60 minutos de diferencia)."}
-   ```
+Ejemplos de reglas de negocio:
 
-**Pendiente conocido:** unificar los 422 en una sola forma. Mientras tanto, el frontend maneja las dos en `frontend/src/services/errors.ts`.
+| Caso | `loc` |
+|---|---|
+| Registro sin aceptar el consentimiento | `["body", "consent", "granted"]` |
+| Cantidad o separación incorrecta de horarios | `["body", "times"]` |
+| Duración del tratamiento (fin anterior al inicio, continuo con fecha de fin, etc.) | `["body", "end_date"]` |
+
+```json
+{"detail": [{"type": "value_error", "loc": ["body", "times"], "msg": "Los horarios tienen que estar separados cada 8 horas (con hasta 60 minutos de diferencia)."}]}
+```
+
+En el backend, una regla de negocio usa `validation_error(...)` de `app/api/errors.py`. En el frontend, `frontend/src/services/errors.ts` interpreta la lista (`extractValidationIssues`, `fieldErrorsFromIssues`).
 
 ### Resto de errores
 

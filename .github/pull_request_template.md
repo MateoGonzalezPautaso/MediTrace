@@ -33,8 +33,9 @@ HUxx — <!-- nombre de la historia; si no corresponde a una HU, explicá el mot
 ## Base de datos
 
 - [ ] No cambia modelos.
-- [ ] Cambia modelos: hay que recrear la base de desarrollo (`docker compose down -v`) porque todavía no hay migraciones.
-- [ ] Incluye una migración. <!-- cuando Alembic esté configurado -->
+- [ ] Cambia modelos e incluye su migración: `backend/alembic/versions/<archivo>.py` <!-- nombrá el archivo -->
+  - [ ] La migración se generó con `alembic revision --autogenerate` y se revisó a mano.
+  - [ ] Los modelos nuevos están importados en `backend/app/db/all_models.py`.
 
 ## Cómo probarlo
 

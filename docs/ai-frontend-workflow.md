@@ -4,7 +4,7 @@ Guía para tareas de UI con cualquier agente de código (Codex u otro). Las tare
 
 ## Preparación
 
-Abrí la raíz de MediTrace como proyecto. Las instrucciones permanentes están en [`AGENTS.md`](../AGENTS.md) y [`frontend/AGENTS.md`](../frontend/AGENTS.md); la mayoría de los agentes las leen solos y, si no, pedile explícitamente que las lea. La skill está en `.agents/skills/meditrace-frontend/`. Si la lista de skills no se actualiza en una sesión abierta, iniciá una nueva sesión del proyecto o pedile que lea su `SKILL.md`.
+Abrí la raíz de MediTrace como proyecto. Las instrucciones permanentes están en [`AGENTS.md`](../AGENTS.md) y [`frontend/AGENTS.md`](../frontend/AGENTS.md); la mayoría de los agentes las leen solos y, si no, pedile explícitamente que las lea. La skill está versionada en `.agents/skills/meditrace-frontend/` (su [`README.md`](../.agents/skills/meditrace-frontend/README.md) explica qué contiene y cómo invocarla). Si la lista de skills no se actualiza en una sesión abierta, iniciá una nueva sesión del proyecto o pedile que lea su `SKILL.md`.
 
 Si la pantalla tiene wireframe, guardalo en `docs/wireframes/` (hoy están `login-desktop.jpeg`, `register-desktop.png` y la lámina de logos `Meditrace-logos.png`). Si no hay wireframe, acordá el diseño antes de implementar.
 
@@ -44,7 +44,7 @@ No modifiques backend ni debilites los tests. Registrá decisiones adoptadas y v
 
 ## Herramientas locales
 
-Desde la raíz del repo, con Python 3 y las dependencias del frontend instaladas, si tenés la skill disponible localmente:
+Desde la raíz del repo, con Python 3 y las dependencias del frontend instaladas (`npm ci` en `frontend/`):
 
 ```bash
 python .agents/skills/meditrace-frontend/scripts/check_frontend.py
@@ -53,7 +53,7 @@ python .agents/skills/meditrace-frontend/scripts/contrast.py '#ffffff' '#1d4ed8'
 
 El primero resume tipos, lint, tests y build. El segundo calcula el contraste de colores opacos; no reemplaza revisar el resultado renderizado.
 
-Sin la skill, corré los mismos checks que la CI desde `frontend/`: `npm run typecheck`, `npm run lint`, `npm test` y `npm run build` (ver [`README.md`](../README.md#desarrollo-y-checks)).
+También podés correr los mismos checks que la CI desde `frontend/`: `npm run typecheck`, `npm run lint`, `npm test` y `npm run build` (ver [`README.md`](../README.md#desarrollo-y-checks)).
 
 Para levantar solo el frontend: `npm run dev` desde `frontend/`. Para usar el backend local, configurá `VITE_API_URL=http://localhost:8000/api/v1` en el proceso o en `frontend/.env.local` (Git lo ignora). No guardes credenciales ni datos de salud reales en capturas.
 

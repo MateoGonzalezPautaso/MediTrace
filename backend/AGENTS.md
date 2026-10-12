@@ -23,12 +23,23 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 - `detail` siempre en español rioplatense, sin datos sensibles ni trazas.
 - Las validaciones de Pydantic pasan por `app/api/errors.py`: se traducen y nunca devuelven el valor recibido (podría ser la contraseña).
 - Si el frontend tiene que distinguir un error por algo más que el texto, usar `CodedHTTPException` con un `code` estable (por ejemplo `consent_required`).
-- Hoy un 422 tiene dos formas: lista de `{type, loc, msg}` (validación de schemas) o texto (reglas de negocio en servicios). Unificarlas está pendiente; no agregar una tercera.
+- Todo 422 tiene la misma forma: `{"detail": [{"type", "loc", "msg"}]}`. Si una regla de negocio de un servicio rechaza la entrada, usar `raise validation_error(field_path, msg)` de `app/api/errors.py`, con el `loc` más específico posible y el mensaje en español. No devolver un 422 con `detail` de texto. Ejemplos:
+  - Registro sin consentimiento: `("consent", "granted")` → `["body", "consent", "granted"]`.
+  - Cantidad o separación de horarios: `("times",)` → `["body", "times"]`.
+  - Duración del tratamiento: `["body", "end_date"]`.
 
 ## Base de datos
 
-- No hay migraciones: el esquema se crea con `create_all` al arrancar (`app/db/init_db.py`). `create_all` no altera tablas existentes, así que **si cambiás un modelo, avisá en el PR que hay que recrear la base** (`docker compose down -v`).
-- Un modelo nuevo tiene que importarse en `app/db/init_db.py` para que se cree su tabla.
+- El esquema lo manejan las migraciones de Alembic (`alembic/versions/`, base `0001_baseline.py`). El contenedor corre `scripts/start.sh`: `alembic upgrade head` y después uvicorn. La app no crea tablas al arrancar; `create_all` solo se usa en los tests.
+- `app/db/all_models.py` importa todos los modelos para que `Base.metadata` describa el esquema completo. Un modelo nuevo tiene que importarse ahí, o autogenerate no ve su tabla.
+- Si cambiás un modelo, en el mismo PR:
+  1. Generá la migración con `alembic revision --autogenerate -m "descripción"`.
+  2. Revisala a mano: autogenerate no detecta todo (renombres, datos, checks).
+  3. Incluila en el PR.
+
+  La CI corre `alembic upgrade head` y `alembic check`, y falla si un modelo cambió sin su migración.
+- Las restricciones e índices sin nombre explícito toman nombres fijos por la convención de `app/db/base.py` (`pk_`, `fk_`, `uq_`, `ix_`). Los checks se nombran siempre en el modelo.
+- **Bases de desarrollo creadas antes de Alembic:** hay que hacer un paso único. Lo recomendado es `docker compose down -v` y volver a levantar (borra los datos). Para conservar los datos existe `docker compose run --rm backend alembic stamp head`: marca la base como migrada sin tocarla. Va con `run` porque, con una base vieja, el contenedor no llega a arrancar. Solo sirve si la base ya tiene el esquema de los modelos actuales, y los nombres de las restricciones pueden no coincidir con la convención.
 - Las restricciones importantes también van en la base (checks, FK, índices únicos), no solo en el servicio.
 
 ## Tests y lint

@@ -1,6 +1,18 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 12/10/2026. No hay migraciones: el esquema se crea con `create_all` al arrancar, que **no modifica tablas existentes**. Cualquier cambio en estos modelos exige recrear la base de desarrollo (`docker compose down -v`).
+Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`, base `0001_baseline.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+
+## Nombres de restricciones e índices
+
+`backend/app/db/base.py` define una convención de nombres. Así, Alembic crea, compara y borra cada restricción con el mismo nombre en todas las bases. Un nombre explícito en el modelo tiene prioridad.
+
+| Tipo | Patrón | Ejemplo |
+|---|---|---|
+| Clave primaria | `pk_<tabla>` | `pk_users` |
+| Clave foránea | `fk_<tabla>_<columnas>_<tabla referida>` | `fk_treatment_schedules_treatment_id_treatments` |
+| Único | `uq_<tabla>_<columnas>` | Hoy todos tienen nombre explícito, como `uq_medications_id_user` |
+| Índice | `ix_<tabla>_<columna>` | `ix_users_email` (único) |
+| Check | Sin patrón: se nombra siempre en el modelo | `ck_treatment_quantity_positive` |
 
 ## Diagrama
 

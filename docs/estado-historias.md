@@ -44,7 +44,7 @@ Rutas relativas a `backend/` (B) y `frontend/` (F).
 | HU14 | Registrar toma omitida | Agenda y seguimiento de tomas | 2 | Por hacer | — |
 | HU15 | Consultar historial de tomas | Agenda y seguimiento de tomas | 2 | Por hacer | — |
 | HU16 | Consultar resumen de seguimiento | Agenda y seguimiento de tomas | 2 | Por hacer | Placeholder: `app/services/summary_service.py`. |
-| HU17 | Gestionar tomas según necesidad | Agenda y seguimiento de tomas | 2 | Por hacer | — |
+| HU17 | Gestionar tomas según necesidad | Agenda y seguimiento de tomas | 2 | Por hacer | Diseño pendiente: el modelo exige `frequency_hours` en todo tratamiento (`app/models/treatment.py`), así que hoy no se puede cargar uno sin frecuencia fija. Ver las notas de Sprint 2. |
 | HU18 | Registrar stock | Stock y reposición | 3 | Planificada | Placeholders: `app/services/stock_service.py`, F `src/features/stock/`. |
 | HU19 | Actualizar stock automáticamente | Stock y reposición | 3 | Planificada | — |
 | HU20 | Recibir alerta de reposición | Stock y reposición | 3 | Planificada | — |
@@ -65,5 +65,8 @@ Rutas relativas a `backend/` (B) y `frontend/` (F).
 Brechas conocidas de historias finalizadas:
 
 - **HU06:** el criterio «los horarios se usan para generar las tomas» depende de HU08, que pasó al Sprint 2. Hoy los horarios se guardan y validan, pero no generan tomas.
-- **HU03:** las consecuencias de revocar el consentimiento se muestran después de confirmar la revocación, no antes. Mostrarlas antes de confirmar está pendiente de decisión del equipo.
 - **Definition of Done:** el ítem «desplegada en el entorno de prueba y demostrable al PO» está pendiente para todas las historias, porque todavía no hay entorno de prueba.
+
+## Notas de Sprint 2
+
+- **HU17 (diseño pendiente):** un tratamiento «según necesidad» no tiene frecuencia fija, pero hoy `frequency_hours` es obligatorio en el modelo y en la API. El equipo todavía no decidió cómo modelarlo. Hay que resolverlo antes de implementar la historia.

@@ -9,7 +9,7 @@ Este documento tiene dos partes: las **reglas para el agente** (cómo trabajar, 
 ### Stack y arquitectura
 
 - **Backend:** Python 3.11 + FastAPI.
-- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.0 async (asyncpg). Todavía no hay migraciones: el esquema se crea con `create_all` al arrancar y Alembic está planificado, sin configurar.
+- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.0 async (asyncpg). El esquema lo manejan las migraciones de Alembic: un cambio de modelo va con su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 - **Frontend:** React + Vite + TypeScript + Tailwind CSS 4. De Radix UI solo están instalados `@radix-ui/react-label` y `@radix-ui/react-slot`; revisá `frontend/package.json` antes de usar otro primitive y justificá cualquier dependencia nueva.
 - **Capas del backend:** endpoints → services → models/schemas. No crear repositorios; usar la sesión async de SQLAlchemy en los services. Detalle en [`backend/AGENTS.md`](../backend/AGENTS.md).
 - **Estructura:** respetar `backend/app/...` y `frontend/src/...` (ver [`arquitectura.md`](arquitectura.md)).

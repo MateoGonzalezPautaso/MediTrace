@@ -1,0 +1,10 @@
+# Unifies the identities each team member has committed with, so that
+# `git shortlog -sne` and `git log` show every person once.
+# Format: Canonical Name <canonical@email> Commit Name <commit@email>
+
+Mateo Gonzalez Pautaso <mateogonzalezpautaso@gmail.com> Mateo <mateogonzalezpautaso@gmail.com>
+Mateo Gonzalez Pautaso <mateogonzalezpautaso@gmail.com> MateoGonzalezPautaso <80325350+MateoGonzalezPautaso@users.noreply.github.com>
+Santiago Moreyra <santyagomoreyra@gmail.com> santymore <santyagomoreyra@gmail.com>
+Santiago Moreyra <santyagomoreyra@gmail.com> Santiago Moreyra <131410081+Santymore23@users.noreply.github.com>
+Agustín Bermudez <bermudezagustin1201@gmail.com> AgBermudez <bermudezagustin1201@gmail.com>
+Alén Calandria <60798573+Alenkpo1@users.noreply.github.com> Alén <60798573+Alenkpo1@users.noreply.github.com>

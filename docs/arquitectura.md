@@ -21,7 +21,7 @@ flowchart LR
 
 - El navegador llama directo al backend (`VITE_API_URL=http://localhost:8000/api/v1`); Vite no hace de proxy. CORS habilita solo `http://localhost:5173` con credenciales.
 - La base publica el puerto solo en `127.0.0.1` y el backend espera a que esté sana (`pg_isready`).
-- El esquema se crea con `Base.metadata.create_all` al arrancar el backend (`app/db/init_db.py`). Alembic está en `requirements.txt` pero no está configurado: no hay migraciones, así que un cambio de modelo exige recrear la base (`docker compose down -v`).
+- El esquema lo manejan las migraciones de Alembic (`backend/alembic/versions/`). Al arrancar, el contenedor corre `scripts/start.sh`, que aplica `alembic upgrade head` y después levanta uvicorn. `app/db/all_models.py` registra todos los modelos en `Base.metadata`, que es lo que comparan autogenerate y `alembic check`. `create_all` solo se usa en los tests.
 - La imagen del backend corre sin root y sin `--reload`; Compose agrega `--reload` e instala las dependencias de desarrollo (`INSTALL_DEV=true`).
 
 ## Backend
@@ -31,7 +31,7 @@ flowchart TB
     subgraph api["app/api"]
         endpoints["v1/endpoints/*<br/>auth · consent · medications · treatments · schedules"]
         deps["deps.py<br/>CurrentUser · ConsentedUser · enforce_rate_limit"]
-        errors["errors.py<br/>422 en español · CodedHTTPException"]
+        errors["errors.py<br/>422 en español con una sola forma · CodedHTTPException"]
     end
     services["app/services/*<br/>reglas de negocio + AsyncSession"]
     models["app/models/*<br/>tablas SQLAlchemy"]
@@ -117,6 +117,7 @@ En el frontend:
 - `consent_records` es un registro de **solo agregado**: aceptar o revocar agrega una fila; nunca se modifica ni se borra. El estado actual es la última fila. Las escrituras de una cuenta se serializan con `SELECT … FOR UPDATE` sobre el usuario.
 - **Aplicación:** todo endpoint que crea, modifica o borra medicamentos, tratamientos u horarios depende de `ConsentedUser`. Sin consentimiento vigente de la versión actual responde `403` con `code: "consent_required"`. La lectura sigue disponible después de revocar, porque el aviso de revocación lo promete.
 - El frontend detecta ese código con `isConsentRequiredError` y muestra un enlace a `/privacidad`; aceptar sigue siendo una acción explícita.
+- **Revocación (HU03):** el aviso público (`GET /consent/notice`) incluye `revocation_consequences` y `revocation_options`. `/privacidad` muestra las consecuencias y las opciones antes de confirmar la revocación, y la respuesta de `POST /consent/revoke` las repite.
 
 ## Límite de intentos
 

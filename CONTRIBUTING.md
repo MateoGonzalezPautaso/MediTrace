@@ -71,6 +71,8 @@ git config --global user.name "Nombre Apellido"
 git config --global user.email "tu-correo@ejemplo.com"
 ```
 
+El archivo [`.mailmap`](.mailmap) unifica las identidades con las que cada integrante ya commiteó (apodos, correos `noreply` de GitHub), para que `git shortlog -sne` y `git log` muestren a cada persona una sola vez. Si commiteás con una identidad nueva, agregala ahí con tu nombre y correo canónicos.
+
 ## Checks antes del PR
 
 Los mismos que corre la CI (`.github/workflows/ci.yml`):
@@ -91,10 +93,26 @@ También se pueden correr con `docker compose exec backend …` y `docker compos
 
 La CI además verifica que no se versionen `node_modules`, `dist`, `__pycache__` ni archivos `.env`, que `docker compose config` sea válido y que las imágenes se construyan.
 
+## Trabajo con agentes de IA
+
+Las instrucciones para agentes están en [`AGENTS.md`](AGENTS.md) (y en `backend/AGENTS.md` y `frontend/AGENTS.md`). Para trabajo de UI hay una skill versionada en [`.agents/skills/meditrace-frontend/`](.agents/skills/meditrace-frontend/README.md):
+
+- En Codex se invoca con `$meditrace-frontend`.
+- A otro agente pedile que lea su `SKILL.md`.
+
+Sus scripts corren los checks del frontend y miden contrastes:
+
+```bash
+python .agents/skills/meditrace-frontend/scripts/check_frontend.py
+python .agents/skills/meditrace-frontend/scripts/contrast.py "#7b8b91" "#ffffff"
+```
+
+La skill se modifica como el código: rama, PR y revisión. Si cambiás rutas, componentes compartidos o el manejo de sesión o de errores del frontend, actualizá su `references/repository-map.md` en el mismo PR.
+
 ## Pull requests
 
 - Destino: `main`. Completá la plantilla (`.github/pull_request_template.md`): HU, descripción, criterios de aceptación y checklist de la Definition of Done.
-- **Si cambiaste modelos de la base**, avisalo en el PR: todavía no hay migraciones y hay que recrear la base de desarrollo (`docker compose down -v`).
+- **Si cambiaste modelos de la base**, incluí la migración en el mismo PR. Se genera con `alembic revision --autogenerate -m "..."`, se revisa a mano y se nombra el archivo en la sección «Base de datos» de la plantilla. La CI falla si un modelo cambió sin su migración. Detalle en [`backend/AGENTS.md`](backend/AGENTS.md#base-de-datos).
 - Si cambiaste un contrato de la API, actualizá [`docs/api.md`](docs/api.md); si cambiaste el estado de una historia, [`docs/estado-historias.md`](docs/estado-historias.md).
 - Solo datos sintéticos en tests, capturas y ejemplos.
 

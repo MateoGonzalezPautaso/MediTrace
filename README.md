@@ -7,7 +7,7 @@ Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Inform
 ## Tecnologías
 
 - **Backend:** Python 3.11 + FastAPI.
-- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.0 async (asyncpg). El esquema se crea con `create_all` al arrancar el backend. Alembic está **planificado (todavía no configurado)**: no hay migraciones.
+- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.0 async (asyncpg). El esquema lo manejan las migraciones de Alembic: al arrancar, el contenedor del backend aplica las pendientes (`alembic upgrade head`).
 - **Frontend:** React 18 + TypeScript + Vite + Tailwind CSS 4. De Radix UI se usan solo los primitives instalados (`Label` y `Slot`).
 - **Contenedores:** Docker con Compose v2.
 
@@ -51,13 +51,28 @@ Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Inform
    - **Documentación interactiva de la API (Swagger):** http://localhost:8000/docs
    - **PostgreSQL:** `127.0.0.1:5432` (usuario `postgres`, contraseña `postgrespassword`, base `meditrace_db`). El puerto queda publicado solo en la interfaz local de tu máquina, no en la red.
 
+Las migraciones se aplican solas: después de traer cambios con migraciones nuevas, alcanza con `docker compose up --build`. El contenedor del backend corre `scripts/start.sh`, que ejecuta `alembic upgrade head` y después levanta la API.
+
 > [!WARNING]
-> **Después de traer cambios en los modelos, recreá la base de desarrollo.** Todavía no hay migraciones: `create_all` crea las tablas que faltan, pero **no modifica las que ya existen**. Por ejemplo, esta versión agregó `deleted_at` a `medications`, una FK compuesta en `treatments` y nuevas restricciones; con una base vieja el backend falla. Para empezar de cero (se borran los datos de desarrollo):
+> **Paso único si tu base de desarrollo es anterior a Alembic.** Si la creaste antes de que el proyecto tuviera migraciones, el backend no arranca hasta hacer una de estas dos cosas:
 >
-> ```bash
-> docker compose down -v
-> docker compose up --build
-> ```
+> - **Recomendado:** empezar de cero. Se borran los datos de desarrollo.
+>
+>   ```bash
+>   docker compose down -v
+>   docker compose up --build
+>   ```
+>
+> - **Conservar los datos:** marcar la base como migrada sin tocarla. Se usa `run` y no `exec` porque, con una base vieja, el contenedor del backend no llega a arrancar (`alembic upgrade head` choca con las tablas que ya existen):
+>
+>   ```bash
+>   docker compose run --rm backend alembic stamp head
+>   docker compose up --build
+>   ```
+>
+>   Solo sirve si la base ya tiene el esquema de los modelos actuales. Los nombres de las restricciones pueden no coincidir con los de las migraciones, y una migración futura que las toque podría fallar.
+>
+> Después de este paso no hace falta volver a usar `down -v`: los cambios de esquema llegan como migraciones.
 
 ### Comandos útiles
 
@@ -102,6 +117,8 @@ Son los mismos checks que corre la CI (`.github/workflows/ci.yml`) en cada PR a 
 | Frontend | Tests (incluye auditorías axe) | `npm test` |
 | Frontend | Build | `npm run build` |
 
+La CI además aplica las migraciones sobre un SQLite descartable y corre `alembic check`: falla si un modelo cambió sin su migración.
+
 ### Con Docker Compose (con los contenedores levantados)
 
 ```bash
@@ -140,6 +157,17 @@ npm run build
 
 Para correr el frontend fuera de Docker contra el backend local, copiá `frontend/.env.example` a `frontend/.env.local` (Git lo ignora) y corré `npm run dev`. Sin `VITE_API_URL` el cliente usa `/api/v1` relativo y Vite no tiene proxy, así que las llamadas fallan.
 
+### Migraciones de la base
+
+Si cambiás un modelo del backend, generá la migración, revisala a mano e incluila en el mismo PR:
+
+```bash
+docker compose exec backend alembic revision --autogenerate -m "agregar tabla de tomas"
+docker compose exec backend alembic upgrade head
+```
+
+Un modelo nuevo tiene que importarse en `backend/app/db/all_models.py`, o autogenerate no ve su tabla. El detalle está en [`backend/AGENTS.md`](backend/AGENTS.md#base-de-datos).
+
 ### Script de demostración del consentimiento
 
 `backend/scripts/consent_demo.py` recorre el flujo de consentimiento informado contra la API real:
@@ -157,5 +185,6 @@ Tené en cuenta que **escribe en la base de desarrollo** (crea una cuenta sinté
 - [Modelo de datos](docs/modelo-de-datos.md): tablas actuales y planificadas.
 - [Estado de las historias de usuario](docs/estado-historias.md).
 - [Cómo contribuir](CONTRIBUTING.md): ramas, commits, PR y Definition of Done.
+- [Skill de frontend](.agents/skills/meditrace-frontend/README.md) para agentes de código.
 - [Reglas de desarrollo](docs/ai-development-rules.md) y [decisiones de UI](docs/ui-decisions.md).
 - Instrucciones para agentes de IA: [`AGENTS.md`](AGENTS.md), [`backend/AGENTS.md`](backend/AGENTS.md), [`frontend/AGENTS.md`](frontend/AGENTS.md) y [flujo de trabajo de frontend](docs/ai-frontend-workflow.md).
