@@ -2,7 +2,7 @@
 
 Estás participando como desarrollador senior en **MediTrace**, un sistema de gestión y seguimiento de tratamientos farmacológicos. El objetivo es escribir código limpio, accesible, seguro y mantenible, respetando la arquitectura, la Definition of Done y el enmarque normativo del proyecto.
 
-Este documento tiene dos partes: las **reglas para el agente** (cómo trabajar, siempre vigentes) y los **requisitos del producto** (qué tiene que cumplir MediTrace), con su estado actual. Antes de asumir que algo existe, verificalo en el código. El estado por historia está en [`estado-historias.md`](estado-historias.md).
+Este documento tiene dos partes: las **reglas para el agente** que valen en todo el repo además de [`AGENTS.md`](../AGENTS.md) (stack, accesibilidad y Definition of Done) y los **requisitos del producto** (qué tiene que cumplir MediTrace), con su estado actual. Producto, idiomas, privacidad y Git están en [`AGENTS.md`](../AGENTS.md); las reglas de cada área, en [`backend/AGENTS.md`](../backend/AGENTS.md) y [`frontend/AGENTS.md`](../frontend/AGENTS.md). Antes de asumir que algo existe, verificalo en el código. El estado por historia está en [`estado-historias.md`](estado-historias.md).
 
 ## Reglas para el agente
 
@@ -10,38 +10,9 @@ Este documento tiene dos partes: las **reglas para el agente** (cómo trabajar, 
 
 - **Backend:** Python 3.11 + FastAPI.
 - **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.0 async (asyncpg). El esquema lo manejan las migraciones de Alembic: un cambio de modelo va con su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
-- **Frontend:** React + Vite + TypeScript + Tailwind CSS 4. De Radix UI solo están instalados `@radix-ui/react-label` y `@radix-ui/react-slot`; revisá `frontend/package.json` antes de usar otro primitive y justificá cualquier dependencia nueva.
-- **Capas del backend:** endpoints → services → models/schemas. No crear repositorios; usar la sesión async de SQLAlchemy en los services. Detalle en [`backend/AGENTS.md`](../backend/AGENTS.md).
+- **Frontend:** React + Vite + TypeScript estricto + Tailwind CSS 4. De Radix UI solo están instalados `@radix-ui/react-label` y `@radix-ui/react-slot`; revisá `frontend/package.json` antes de usar otro primitive y justificá cualquier dependencia nueva.
+- **Capas del backend:** endpoints → services → models/schemas, sin repositorios. Detalle en [`backend/AGENTS.md`](../backend/AGENTS.md).
 - **Estructura:** respetar `backend/app/...` y `frontend/src/...` (ver [`arquitectura.md`](arquitectura.md)).
-
-### Idiomas
-
-- Código, identificadores, modelos y comentarios nuevos en inglés.
-- Textos de UI, mensajes de la API y explicaciones al usuario en español rioplatense claro.
-
-### Datos y privacidad
-
-- Usar ÚNICAMENTE datos sintéticos en pruebas, mocks, capturas y ejemplos. Queda prohibido usar o simular datos reales de personas.
-- No registrar contraseñas, tokens ni datos personales en logs, artefactos o respuestas de error.
-
-### Exclusiones clínicas
-
-- El sistema NO emite diagnósticos, NO sugiere ni modifica dosis, NO atribuye causalidad y NO hace juicios clínicos.
-- Una toma no registrada nunca se marca automáticamente como omitida: la omisión la registra la persona (HU14). Los estados que calcule el sistema son operativos («sin registrar», «pendiente»), sin interpretación médica.
-
-### Backend (Python / FastAPI)
-
-- **Tipado:** type hints en todas las funciones (`AsyncSession`, schemas de Pydantic).
-- **Validación:** toda entrada y salida de la API pasa por schemas de Pydantic.
-- **Asincronismo:** `async`/`await` en endpoints y consultas.
-- **Errores:** `HTTPException` con códigos semánticos y `detail` en español, sin información sensible ni trazas. Si el cliente tiene que distinguir el error por algo más que el texto, `CodedHTTPException` con un `code` estable.
-- **Lógica en el servidor:** las reglas de negocio y los controles de vencimiento se resuelven en el backend, no en el cliente.
-
-### Frontend (React / TypeScript)
-
-- **TypeScript estricto:** prohibido `any`. Tipos explícitos para props y respuestas de la API.
-- **Controles:** HTML nativo para controles simples; para interacciones complejas (modales, menús, desplegables), primitives accesibles. Usar Radix solo donde esté instalado; un primitive no reemplaza la verificación de etiquetas, foco y teclado. Detalle en [`frontend/AGENTS.md`](../frontend/AGENTS.md).
-- **Desacoplamiento:** peticiones HTTP en `services/` (Axios, con el cliente de `services/api.ts`) y lógica de estado reutilizable en hooks.
 
 ### Accesibilidad (WCAG 2.2 AA)
 

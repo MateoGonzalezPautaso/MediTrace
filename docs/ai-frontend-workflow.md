@@ -6,7 +6,7 @@ Guía para tareas de UI con cualquier agente de código (Codex u otro). Las tare
 
 Abrí la raíz de MediTrace como proyecto. Las instrucciones permanentes están en [`AGENTS.md`](../AGENTS.md) y [`frontend/AGENTS.md`](../frontend/AGENTS.md); la mayoría de los agentes las leen solos y, si no, pedile explícitamente que las lea. La skill está versionada en `.agents/skills/meditrace-frontend/` (su [`README.md`](../.agents/skills/meditrace-frontend/README.md) explica qué contiene y cómo invocarla). Si la lista de skills no se actualiza en una sesión abierta, iniciá una nueva sesión del proyecto o pedile que lea su `SKILL.md`.
 
-Si la pantalla tiene wireframe, guardalo en `docs/wireframes/` (hoy están `login-desktop.jpeg`, `register-desktop.png` y la lámina de logos `Meditrace-logos.png`). Si no hay wireframe, acordá el diseño antes de implementar.
+Si la pantalla tiene wireframe, guardalo en `docs/wireframes/` (hoy están `login-desktop.jpeg`, `register-desktop.png`, `agenda-diaria-desktop.png` y la lámina de logos `Meditrace-logos.png`). Si no hay wireframe, acordá el diseño antes de implementar.
 
 Los ejemplos de prompt usan `$meditrace-frontend`, la sintaxis de Codex para invocar la skill; con otro agente, nombrá la skill o pedile que lea su `SKILL.md`.
 
