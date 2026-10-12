@@ -62,6 +62,36 @@ beforeEach(() => {
 });
 
 describe('Authentication navigation', () => {
+  it('protects the agenda, returns there after login and closes the session from its sidebar', async () => {
+    const user = userEvent.setup();
+    renderAt('/agenda');
+    await screen.findByRole('heading', { name: 'Iniciá sesión' });
+    expect(screen.queryByRole('heading', { name: 'Trabajo en progreso' })).not.toBeInTheDocument();
+    await signIn(user);
+    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
+    expect(screen.getByRole('main')).toHaveFocus();
+    expect(document.title).toBe('Agenda diaria | MediTrace');
+    expect(listTreatmentsMock).not.toHaveBeenCalled();
+    expect(listMedicationsMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(await screen.findByRole('heading', { name: /Más claridad/ })).toBeInTheDocument();
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it.each(['/agenda', '/agenda/', '/AGENDA'])('keeps the agenda hidden while restoring a session at %s', async (path) => {
+    let finishRestore: ((session: typeof SESSION) => void) | undefined;
+    refreshSessionMock.mockReturnValue(new Promise<typeof SESSION>((resolve) => { finishRestore = resolve; }));
+    renderAt(path);
+    expect(screen.getByText('Verificando tu sesión…')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Trabajo en progreso' })).not.toBeInTheDocument();
+    await act(async () => { finishRestore?.(SESSION); });
+    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'MediTrace, inicio' })).toBeInTheDocument();
+    expect(document.title).toBe('Agenda diaria | MediTrace');
+  });
+
   it('restores a session on / without mounting the landing first', async () => {
     let finishRestore: ((session: typeof SESSION) => void) | undefined;
     refreshSessionMock.mockReturnValue(new Promise<typeof SESSION>((resolve) => { finishRestore = resolve; }));

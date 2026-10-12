@@ -2,10 +2,12 @@ import { startTransition, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../../context/AuthContext';
+import { AgendaShell } from '../../features/agenda/AgendaShell';
 import { Button } from '../ui/Button';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Inicio',
+  '/agenda': 'Agenda diaria',
   '/registro': 'Crear tu cuenta',
   '/login': 'Iniciar sesión',
   '/privacidad': 'Privacidad y consentimiento',
@@ -19,6 +21,7 @@ export interface MainLayoutContext {
 }
 
 function resolveRouteTitle(pathname: string): string {
+  if (/^\/agenda\/?$/i.test(pathname)) return 'Agenda diaria';
   if (/^\/tratamientos\/\d+\/horarios$/.test(pathname)) return 'Configurar horarios';
   return (
     ROUTE_TITLES[pathname] ??
@@ -34,6 +37,7 @@ export function MainLayout() {
   const previousPath = useRef(location.pathname);
   const routeTitle = resolveRouteTitle(location.pathname);
   const isStandalonePage = ['/', '/login', '/registro'].includes(location.pathname);
+  const isAgendaPage = /^\/agenda\/?$/i.test(location.pathname);
 
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
@@ -72,7 +76,7 @@ export function MainLayout() {
         Saltar al contenido principal
       </a>
 
-      {!isStandalonePage ? (
+      {!isStandalonePage && !isAgendaPage ? (
         <header className="border-b border-slate-300 bg-white">
           <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
             <Link
@@ -92,6 +96,9 @@ export function MainLayout() {
               */}
               {status === 'authenticated' ? (
                 <nav aria-label="Secciones" className="flex flex-wrap items-center gap-4">
+                  <Link to="/agenda" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+                    Agenda
+                  </Link>
                   <Link to="/medicamentos" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
                     Mis medicamentos
                   </Link>
@@ -125,11 +132,15 @@ export function MainLayout() {
         {routeTitle}
       </div>
 
-      <div className={isStandalonePage ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
-        <Outlet context={{ isLoggingOut }} />
+      <div className={isStandalonePage || isAgendaPage ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
+        {isAgendaPage && (status === 'authenticated' || isLoggingOut) ? (
+          <AgendaShell isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
+            <Outlet context={{ isLoggingOut }} />
+          </AgendaShell>
+        ) : <Outlet context={{ isLoggingOut }} />}
       </div>
 
-      {!isStandalonePage ? (
+      {!isStandalonePage && !isAgendaPage ? (
         <footer className="border-t border-slate-300 bg-white">
           <div className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-slate-700">
             <p>

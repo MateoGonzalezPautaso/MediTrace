@@ -7,14 +7,14 @@ Registro breve para mantener consistencia entre pantallas. Actualizar solo tras 
 Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las entradas fechadas.
 
 - **Rutas públicas:** `/` (landing), `/login` y `/registro`. El aviso de privacidad se lee sin sesión (`GET /consent/notice`).
-- **Rutas privadas** (bajo `ProtectedRoute`): `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:treatmentId/horarios`, `/medicamentos` y `/privacidad`.
+- **Rutas privadas** (bajo `ProtectedRoute`): `/agenda`, `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:treatmentId/horarios`, `/medicamentos` y `/privacidad`. La agenda tiene UI y selección de fecha; su consulta y registro de tomas están en progreso, sin integración disponible.
 - **Con sesión activa**, `/`, `/login` y `/registro` redirigen con reemplazo a `/tratamientos` (o, en login, al destino privado que se había pedido). Las rutas desconocidas van a `/` y siguen la misma regla.
 - **Sin sesión**, una ruta privada lleva a `/login` guardando el destino (`returnTo`); después de iniciar sesión se vuelve ahí. Solo se aceptan destinos privados existentes.
 - **Restauración:** al cargar, la app intenta renovar la sesión con la cookie de refresh. Mientras tanto se muestra «Verificando tu sesión…»; la landing no aparece para quien ya tiene sesión. Errores de red, 5xx o 429 no cierran la sesión: se reintenta.
 - **Registro:** crea la cuenta y registra el consentimiento; la pantalla de éxito ofrece iniciar sesión (no entra directo).
-- **Logout:** desde el encabezado de las pantallas privadas. Cierra la sesión local aunque falle la petición.
+- **Logout:** desde el encabezado de las pantallas privadas y la navegación lateral de agenda. Cierra la sesión local aunque falle la petición.
 - **Consentimiento:** si el backend rechaza una escritura con `consent_required`, el error muestra un enlace a `/privacidad`. La aceptación sigue siendo una acción explícita de la persona.
-- **Marca:** la landing usa el logo transparente (≈79 KB); login y registro usan la variante sobre fondo oscuro recortada de la lámina completa (≈1 MB), pendiente de un asset independiente.
+- **Marca:** la landing y la agenda usan el logo transparente (≈79 KB); login y registro usan la variante sobre fondo oscuro recortada de la lámina completa (≈1 MB), pendiente de un asset independiente.
 
 ## Acuerdos iniciales
 
@@ -26,6 +26,16 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 - Preservar lógica e integraciones. No modificar backend; documentar lo faltante.
 
 ## Decisiones implementadas
+
+### Agenda diaria — 12 de octubre de 2026
+
+- **Referencia y composición:** `/agenda` sigue `docs/wireframes/Agenda diaria · escritorio.png`: navegación lateral de 236 px, encabezado de espacio personal, recordatorio destacado, fecha y tomas en la columna principal, resumen/stock/ayuda a la derecha. Se usa el logo transparente real del repositorio. La persona, medicamentos, horas, recuentos y alertas sintéticas del wireframe no aparecen como datos de la cuenta.
+- **Integración honesta:** aviso visible «Trabajo en progreso». La API de agenda/registro no está implementada ni montada en `backend/app/api/v1/api.py`; los módulos de tomas, notificaciones y stock son placeholders. Se muestran datos no disponibles, sin confundirlos con una agenda vacía ni recuentos cero. Registrar realizada, posponer, omitir, según necesidad y reposición permanecen deshabilitados con una explicación visible. Historial, cuidadores y compartir resumen son rótulos de progreso, sin rutas ficticias. Evidencia y próximos trabajos en `frontend/src/features/agenda/README.md`.
+- **Fecha y sesión:** input de fecha nativo con etiqueta, día anterior/siguiente y vuelta a hoy. La fecha se trata como día local, sin desplazarla por UTC; no genera tomas ni cambia tratamientos. `/agenda` está bajo el guard existente y se admite como destino de retorno al login. El destino predeterminado sigue siendo `/tratamientos`. Se conserva el cierre de sesión real, la restauración y el estado de cierre.
+- **Alcance compartido:** `MainLayout` añade «Agenda» en medicamentos, privacidad, lista/alta/detalle de tratamientos y horarios; el encuadre con `AgendaShell` es exclusivo de `/agenda`. Se conservan título, anuncio de navegación y salto al único `main`, enfocable también en entrada directa. No cambia la apariencia de las demás pantallas ni los componentes `Button`, `TextField` o `Alert`.
+- **Responsive:** a menos de 1088 px la navegación pasa arriba y los destinos pendientes salen de la navegación; sus avisos relacionados con la agenda siguen visibles en el contenido. A menos de 768 px la agenda precede al resumen. Controles táctiles de al menos 44 px, contenido ajustable y espaciado móvil limitado por el viewport para permitir texto al 200% sin desbordamiento.
+- **Estilos:** fuente de sistema y tokens de marca existentes. Tokens exclusivos adicionales: `agenda-soft` #eaf3f6, `agenda-border` #d7e1e3, `agenda-warning` #805000 y `agenda-warning-surface` #fbf3e4. Estados acompañados por texto e icono; recuentos indisponibles con alternativa accesible. Transición de fondo de navegación de 150 ms, desactivada con movimiento reducido; sin animaciones decorativas. Contrastes sólidos comprobados: secundario sobre azul suave 5,56:1, ámbar sobre fondo suave 6,21:1 y verde sobre fondo suave 5,30:1; bordes de controles mantienen el token existente.
+- **Verificación:** TypeScript, lint, build y 365 tests en 26 archivos pasan, incluidos entrada directa, barra final y variante de mayúsculas de la ruta. Chrome headless con sesión sintética y respuestas API aisladas: comparación a 1440×1442, escritorio 1440×900, tablet 768×1024, celular 390×844/320×740 y horizontal 844×390; nueve auditorías axe sin infracciones, teclado/salto/foco, cambio de fechas, movimiento reducido, texto y zoom CSS al 200%, retorno desde consumidores del encabezado (detalle, horarios y privacidad en estado de error sintético) y logout/guard. Sin errores JavaScript ni scroll horizontal general en la agenda. Capturas y reporte fuera de Git. Los checks y axe no certifican WCAG completa; no se probaron lector de pantalla, zoom nativo, dispositivos físicos ni datos reales de agenda.
 
 ### Login — 11 de octubre de 2026
 
@@ -51,7 +61,7 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 
 - `frontend/src/services/authService.ts` y `backend/app/api/v1/endpoints/auth.py` solo ofrecen registro, login, refresh, logout y perfil: falta el contrato de recuperación. No hay enlace ficticio.
 - El aviso público usa `usePrivacyNotice`, `PrivacyNotice` y `GET /api/v1/consent/notice`; el endpoint de `backend/app/api/v1/endpoints/consent.py` no requiere sesión. La lectura no registra aceptación ni modifica permisos. `/privacidad` continúa administrando el consentimiento autenticado.
-- `App.tsx` no contiene agenda; `frontend/src/features/agenda/` solo tiene un `.gitkeep` (HU10, Sprint 2). El acceso describe únicamente medicamentos y tratamientos.
+- **Estado al implementar login, reemplazado por «Agenda diaria» del 12/10:** `App.tsx` no contenía agenda; `frontend/src/features/agenda/` solo tenía un `.gitkeep` (HU10, Sprint 2). El acceso describe únicamente medicamentos y tratamientos; la agenda actual sigue sin integración de tomas.
 - El registro conserva `POST /auth/register` y el contrato de `frontend/src/types/user.ts`. `backend/app/schemas/user.py` exige ocho caracteres de contraseña; no se adopta el mínimo de doce del wireframe. `backend/app/api/v1/endpoints/auth.py` y los servicios actuales no ofrecen exportar datos ni eliminar la cuenta; `App.tsx` tampoco ofrece una ruta de configuración. Esas funciones requieren contratos y flujos propios antes de anunciarlas.
 - Checks tras implementar registro: TypeScript, ESLint, 185 tests (15 archivos, incluidos tests de axe) y build. Contrastes medidos: texto principal 10,74:1, secundario 5,93:1, texto del panel 8,63:1, foco sobre blanco 5,96:1 y bordes sobre canvas 3,35:1.
 - QA en Chrome con Playwright: comparación a 1206×860 para login y 1440×1253 para registro; también 1440×900, 768×1024, 390×844, 320×740 y 844×390. Alta completa mediante teclado, foco, errores, reflow, texto y zoom CSS al 200%, movimiento reducido. Revisión de consumidores compartidos y redirecciones sin sesión. Las capturas iniciales de login a 1206px y 390px coinciden píxel por píxel con las anteriores. Sin infracciones de axe en los estados revisados; esto no certifica cumplimiento WCAG completo.

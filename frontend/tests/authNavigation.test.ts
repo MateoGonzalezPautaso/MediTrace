@@ -4,7 +4,7 @@ import { DEFAULT_AUTHENTICATED_PATH, getLoginDestination } from '../src/utils/au
 
 describe('Login destination', () => {
   it.each([
-    '/medicamentos', '/tratamientos', '/tratamientos/nuevo', '/tratamientos/7',
+    '/agenda', '/agenda?fecha=2026-10-12#contenido-principal', '/medicamentos', '/tratamientos', '/tratamientos/nuevo', '/tratamientos/7',
     '/tratamientos/7/horarios', '/privacidad', '/tratamientos/7?vista=detalle#contenido-principal',
   ])('preserves an existing private destination: %s', (returnTo) => {
     expect(getLoginDestination({ returnTo })).toBe(returnTo);
