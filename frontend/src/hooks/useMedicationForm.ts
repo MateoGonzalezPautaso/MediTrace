@@ -63,6 +63,8 @@ export interface UseMedicationFormResult {
   requiresConsent: boolean;
   isSubmitting: boolean;
   submitAttempt: number;
+  /** Grows each time the server rejects a submit without pointing at a field. */
+  failedSubmitCount: number;
   successCount: number;
   firstInvalidField: MedicationFormField | null;
   handleChange: (field: MedicationFormField, value: string) => void;
@@ -80,6 +82,7 @@ export function useMedicationForm({
   const [requiresConsent, setRequiresConsent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [successCount, setSuccessCount] = useState(0);
   const [firstInvalidField, setFirstInvalidField] = useState<MedicationFormField | null>(null);
 
@@ -133,10 +136,14 @@ export function useMedicationForm({
           extractValidationIssues(error),
           medicationFieldFor,
         );
+        const firstServerField = MEDICATION_FIELDS.find((field) => serverErrors[field]) ?? null;
         setErrors(serverErrors);
-        setFirstInvalidField(MEDICATION_FIELDS.find((field) => serverErrors[field]) ?? null);
+        setFirstInvalidField(firstServerField);
         setFormError(extractErrorMessage(error));
         setRequiresConsent(isConsentRequiredError(error));
+        if (firstServerField === null) {
+          setFailedSubmitCount((current) => current + 1);
+        }
       } finally {
         setIsSubmitting(false);
       }
@@ -151,6 +158,7 @@ export function useMedicationForm({
     requiresConsent,
     isSubmitting,
     submitAttempt,
+    failedSubmitCount,
     successCount,
     firstInvalidField,
     handleChange,

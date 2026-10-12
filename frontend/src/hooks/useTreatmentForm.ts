@@ -84,6 +84,8 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
   const [requiresConsent, setRequiresConsent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
+  // Grows each time the server rejects a submit without pointing at a field.
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [successCount, setSuccessCount] = useState(0);
   const [firstInvalidField, setFirstInvalidField] = useState<TreatmentFormField | null>(null);
 
@@ -131,10 +133,14 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
     } catch (error) {
       // Each message goes next to its field; the alert lists them all, labelled.
       const serverErrors = fieldErrorsFromIssues(extractValidationIssues(error), treatmentFieldFor);
+      const firstServerField = FIELDS_WITH_ERRORS.find((field) => serverErrors[field]) ?? null;
       setErrors(serverErrors);
-      setFirstInvalidField(FIELDS_WITH_ERRORS.find((field) => serverErrors[field]) ?? null);
+      setFirstInvalidField(firstServerField);
       setFormError(extractErrorMessage(error));
       setRequiresConsent(isConsentRequiredError(error));
+      if (firstServerField === null) {
+        setFailedSubmitCount((current) => current + 1);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -147,6 +153,7 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
     requiresConsent,
     isSubmitting,
     submitAttempt,
+    failedSubmitCount,
     successCount,
     firstInvalidField,
     handleChange,

@@ -328,9 +328,10 @@ describe('RegisterPage', () => {
     await fillValidForm(user);
     await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
 
-    expect(
-      await screen.findByText(/ya existe una cuenta registrada con ese correo electrónico/i),
-    ).toBeInTheDocument();
+    const message = await screen.findByText(/ya existe una cuenta registrada con ese correo electrónico/i);
+    expect(message).toBeInTheDocument();
+    // The fields were disabled while sending: the focus goes to the alert.
+    await waitFor(() => expect(message.closest('[tabindex="-1"]')).toHaveFocus());
   });
 
   it('keeps the form blocked and explains the issue when the notice cannot be loaded', async () => {

@@ -285,6 +285,53 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText(/^contraseña/i)).toHaveValue(VALID_PASSWORD);
   });
 
+  /**
+   * El campo y el botón se deshabilitan mientras se envía; si el servidor
+   * rechaza el envío, el foco pasa al aviso de error en vez de perderse.
+   */
+  it('moves the focus to the error alert when the server rejects the credentials', async () => {
+    const user = userEvent.setup();
+    loginUserMock.mockRejectedValue(
+      buildAxiosError(401, { detail: 'Credenciales inválidas.' }),
+    );
+    renderLoginPage();
+
+    await fillValidForm(user);
+    await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
+
+    const alert = (await screen.findByText(/credenciales inválidas/i)).closest('[tabindex="-1"]');
+    expect(alert).not.toBeNull();
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(alert).toHaveTextContent('No pudimos iniciar sesión');
+  });
+
+  it('moves the focus to the error alert again on each rejected attempt', async () => {
+    const user = userEvent.setup();
+    loginUserMock
+      .mockRejectedValueOnce(new axios.AxiosError('Network Error', 'ERR_NETWORK'))
+      .mockRejectedValueOnce(buildAxiosError(429, { detail: 'Demasiados intentos.' }));
+    renderLoginPage();
+
+    await fillValidForm(user);
+    await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
+    const first = (await screen.findByText(/no pudimos conectar con el servidor/i)).closest('[tabindex="-1"]');
+    await waitFor(() => expect(first).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: /iniciar sesión/i }));
+    const second = (await screen.findByText('Demasiados intentos.')).closest('[tabindex="-1"]');
+    await waitFor(() => expect(second).toHaveFocus());
+  });
+
+  it('keeps focusing the first invalid field when the form does not pass validation', async () => {
+    const user = userEvent.setup();
+    renderLoginPage();
+
+    await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
+
+    await waitFor(() => expect(screen.getByLabelText(/^correo electrónico/i)).toHaveFocus());
+    expect(loginUserMock).not.toHaveBeenCalled();
+  });
+
   it('reports a disabled account without logging the user in', async () => {
     const user = userEvent.setup();
     loginUserMock.mockRejectedValue(

@@ -133,6 +133,95 @@ describe('PrivacyPage', () => {
     expect(screen.getByText('Consecuencia sintética anticipada.')).toBeInTheDocument();
   });
 
+  it('moves the focus to the revocation step when it opens and back to its button on cancel', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
+    const heading = screen.getByRole('heading', { level: 2, name: 'Revocar el consentimiento' });
+    await waitFor(() => expect(heading).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('region', { name: 'Revocar el consentimiento' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Revocar el consentimiento' })).toHaveFocus());
+    expect(revokeConsent).not.toHaveBeenCalled();
+  });
+
+  it('closes the revocation step with Escape without revoking', async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
+    await user.type(screen.getByLabelText('Motivo (opcional)'), 'Motivo sintético');
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('region', { name: 'Revocar el consentimiento' })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Revocar el consentimiento' })).toHaveFocus());
+    expect(revokeConsent).not.toHaveBeenCalled();
+    // The reason typed is discarded, as with "Cancelar".
+    await user.click(screen.getByRole('button', { name: 'Revocar el consentimiento' }));
+    expect(screen.getByLabelText('Motivo (opcional)')).toHaveValue('');
+  });
+
+  it('moves the focus to the error when the revocation fails', async () => {
+    const user = userEvent.setup();
+    revokeConsent.mockRejectedValue(new Error('offline'));
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar revocación' }));
+
+    const alert = (await screen.findByText('No pudimos completar la operación')).closest('[tabindex="-1"]');
+    await waitFor(() => expect(alert).toHaveFocus());
+    // The step stays open so the person can try again.
+    expect(screen.getByRole('button', { name: 'Confirmar revocación' })).toBeEnabled();
+  });
+
+  it('moves the focus to the error when accepting fails', async () => {
+    const user = userEvent.setup();
+    fetchConsentState.mockResolvedValue(REVOKED);
+    grantConsent.mockRejectedValue(new Error('offline'));
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Aceptar las condiciones (versión 1.1)' }));
+
+    const alert = (await screen.findByText('No pudimos completar la operación')).closest('[tabindex="-1"]');
+    await waitFor(() => expect(alert).toHaveFocus());
+  });
+
+  it('makes the scrollable history reachable and named for the keyboard', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+
+    const region = await screen.findByRole('region', { name: 'Historial de decisiones (desplazable)' });
+    expect(region).toHaveAttribute('tabindex', '0');
+    expect(within(region).getByRole('table')).toBeInTheDocument();
+    // Tab reaches the region after the revoke button.
+    await user.click(screen.getByRole('button', { name: 'Revocar el consentimiento' }));
+    await user.keyboard('{Escape}');
+    await user.tab();
+    expect(region).toHaveFocus();
+    const results = await axe(container, { rules: { 'scrollable-region-focusable': { enabled: true } } });
+    expect(results.violations).toEqual([]);
+  });
+
+  it('ends the dates of the consent state with a single period', async () => {
+    fetchConsentState.mockResolvedValue({ ...REVOKED, revoked_reason: 'Motivo sintético.' });
+    renderPage();
+
+    const revokedText = await screen.findByText(/Lo revocaste el/);
+    expect(revokedText.textContent).toMatch(/[ap]\.\sm\. Motivo: Motivo sintético\. MediTrace/);
+    expect(revokedText.textContent).not.toContain('..');
+  });
+
+  it('does not repeat the period after the acceptance date', async () => {
+    renderPage();
+
+    const grantedText = await screen.findByText(/Aceptaste la versión/);
+    expect(grantedText.textContent).toMatch(/[ap]\.\sm\.$/);
+    expect(grantedText.textContent).not.toContain('..');
+  });
+
   it('moves the focus to the consent state after accepting', async () => {
     const user = userEvent.setup();
     fetchConsentState.mockResolvedValue(REVOKED);

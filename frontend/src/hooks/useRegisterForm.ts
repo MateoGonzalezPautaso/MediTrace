@@ -113,6 +113,8 @@ export interface UseRegisterFormResult {
   isSubmitting: boolean;
   registeredUser: User | null;
   submitAttempt: number;
+  /** Grows each time the server rejects a submit without pointing at a field. */
+  failedSubmitCount: number;
   firstInvalidField: RegisterFormField | null;
   handleChange: (field: RegisterTextField, value: string) => void;
   handleConsentChange: (checked: boolean) => void;
@@ -130,6 +132,7 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registeredUser, setRegisteredUser] = useState<User | null>(null);
   const [submitAttempt, setSubmitAttempt] = useState(0);
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [firstInvalidField, setFirstInvalidField] = useState<RegisterFormField | null>(null);
 
   const handleChange = useCallback((field: RegisterTextField, value: string) => {
@@ -208,11 +211,13 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
           else if (serverField === 'password') nextErrors.password ??= message;
         }
 
+        const firstServerField = (Object.keys(nextErrors) as RegisterFormField[])[0] ?? null;
         setErrors(nextErrors);
         setFormError(extractErrorMessage(error));
-        setFirstInvalidField(
-          (Object.keys(nextErrors) as RegisterFormField[])[0] ?? null,
-        );
+        setFirstInvalidField(firstServerField);
+        if (firstServerField === null) {
+          setFailedSubmitCount((current) => current + 1);
+        }
       } finally {
         setIsSubmitting(false);
       }
@@ -227,6 +232,7 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
     isSubmitting,
     registeredUser,
     submitAttempt,
+    failedSubmitCount,
     firstInvalidField,
     handleChange,
     handleConsentChange,

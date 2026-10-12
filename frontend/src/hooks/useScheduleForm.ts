@@ -139,6 +139,8 @@ export function useScheduleForm(
   const [errors, setErrors] = useState<ScheduleFormErrors>({ times: [] });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
+  // Grows each time the server rejects a submit without pointing at a time.
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [firstInvalidIndex, setFirstInvalidIndex] = useState<number | null>(null);
   // Índice del horario recién agregado, para llevarle el foco.
   const [addedIndex, setAddedIndex] = useState<number | null>(null);
@@ -191,7 +193,11 @@ export function useScheduleForm(
       const invalidTime = placed.times.findIndex((message) => message !== undefined);
       // A problem with the whole group takes the focus to its first time, which
       // is described by the group message.
-      setFirstInvalidIndex(invalidTime !== -1 ? invalidTime : placed.group !== undefined ? 0 : null);
+      const focusIndex = invalidTime !== -1 ? invalidTime : placed.group !== undefined ? 0 : null;
+      setFirstInvalidIndex(focusIndex);
+      if (focusIndex === null) {
+        setFailedSubmitCount((current) => current + 1);
+      }
       setErrors({
         ...placed,
         form: placed.form ?? extractErrorMessage(error),
@@ -207,6 +213,7 @@ export function useScheduleForm(
     errors,
     isSubmitting,
     submitAttempt,
+    failedSubmitCount,
     firstInvalidIndex,
     addedIndex,
     handleChange,

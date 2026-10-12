@@ -20,6 +20,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`.
 - Lucide está instalado. De Radix solo están instalados Label y Slot; comprobar `package.json` antes de usar otros primitives. Justificar dependencia nueva y actualizar el lockfile con el gestor existente.
 - Usar HTML nativo para controles simples y primitives accesibles para interacciones complejas. Radix no sustituye la verificación de etiquetas, foco y teclado.
 - Mantener inputs controlados, etiquetas, errores asociados, autocompletado y feedback. No bloquear pegado ni gestores de contraseñas.
+- Los formularios deshabilitan sus controles mientras envían. Si el servidor rechaza el envío, el foco va al primer campo que señala el 422. Si no señala ninguno, va al aviso de error: usar `useFocusOnFailure` con el `focusRef` de `Alert`. Los pasos que se abren y cierran (confirmaciones, ediciones en línea) se cancelan también con Escape y devuelven el foco al botón que los abrió.
 - Preferir CSS y animaciones de opacity/transform; respetar `prefers-reduced-motion`. Nunca retrasar guardar, iniciar sesión o leer datos por una animación.
 
 ## Integraciones que se deben preservar

@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axios from 'axios';
 import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +24,13 @@ const SESSION = {
   token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
 };
 const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' }];
+
+function consentRequiredError(): Error {
+  return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: { detail: 'Necesitás aceptar las condiciones vigentes.', code: 'consent_required' },
+    status: 403, statusText: '', headers: {}, config: { headers: {} },
+  } as never);
+}
 
 function renderPage() {
   return render(<MemoryRouter initialEntries={['/tratamientos/nuevo']}><App /></MemoryRouter>);
@@ -61,6 +69,24 @@ describe('TreatmentPage', () => {
       .toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(document.title).toBe('Crear tratamiento | MediTrace');
     expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('moves the focus to the error alert when the API rejects the treatment', async () => {
+    const user = userEvent.setup();
+    createTreatment.mockRejectedValue(consentRequiredError());
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText(/^medicamento/i), '7');
+    await user.type(screen.getByLabelText(/^cantidad por toma/i), '1');
+    await user.type(screen.getByLabelText(/^frecuencia/i), '8');
+    fireEvent.change(screen.getByLabelText(/^fecha de inicio/i), { target: { value: '2026-10-07' } });
+    await user.click(screen.getByLabelText('Tratamiento continuo'));
+    await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
+
+    const message = await screen.findByText('Necesitás aceptar las condiciones vigentes.');
+    const alert = message.closest<HTMLElement>('[tabindex="-1"]');
+    if (alert === null) throw new Error('The error alert is not focusable.');
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(within(alert).getByRole('link', { name: /privacidad y consentimiento/i })).toBeInTheDocument();
   });
 
   it('shows a link to register a medication when none are available', async () => {

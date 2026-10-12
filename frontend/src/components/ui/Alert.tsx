@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 
 import { cn } from '../../utils/cn';
 
@@ -28,15 +28,24 @@ export interface AlertProps {
   title: string;
   children?: ReactNode;
   className?: string;
+  /**
+   * Makes the alert focusable from script (tabIndex -1) so a page can move the
+   * focus to it, e.g. after a rejected submit. Without it the alert is not focusable.
+   */
+  focusRef?: Ref<HTMLDivElement>;
 }
 
-export function Alert({ tone, title, children, className }: AlertProps) {
+export function Alert({ tone, title, children, className, focusRef }: AlertProps) {
   const Icon = TONE_ICON[tone];
+  const isFocusable = focusRef !== undefined;
 
   return (
     <div
+      ref={focusRef}
+      tabIndex={isFocusable ? -1 : undefined}
       className={cn(
         'flex items-start gap-3 rounded-lg p-4 ring-1',
+        isFocusable && 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800',
         TONE_CLASSES[tone],
         className,
       )}

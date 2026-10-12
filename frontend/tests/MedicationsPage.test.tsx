@@ -176,6 +176,9 @@ describe('MedicationsPage', () => {
 
     expect(await within(form).findByText(CONSENT_REQUIRED_DETAIL)).toBeInTheDocument();
     expect(within(form).getByRole('link', { name: /privacidad y consentimiento/i })).toHaveAttribute('href', '/privacidad');
+    // The fields were disabled while sending: the focus goes to the alert, not to <body>.
+    const alert = within(form).getByText(CONSENT_REQUIRED_DETAIL).closest('[tabindex="-1"]');
+    await waitFor(() => expect(alert).toHaveFocus());
     // The typed data is kept so it can be saved after accepting.
     expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveValue('Nuevo sintético');
     expect((await axe(container)).violations).toEqual([]);
@@ -226,7 +229,39 @@ describe('MedicationsPage', () => {
 
     await user.click(within(confirmation).getByRole('button', { name: 'Cancelar' }));
     expect(deleteMedication).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Editar Sintetizol' })).toHaveFocus();
+    // The focus goes back to the button that opened the confirmation.
+    expect(screen.getByRole('button', { name: 'Eliminar Sintetizol' })).toHaveFocus();
+  });
+
+  it('cancels the deletion with Escape and returns the focus to its button', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar Sintetizol' }));
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('group', { name: /confirmar eliminación/i })).not.toBeInTheDocument();
+    expect(deleteMedication).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Eliminar Sintetizol' })).toHaveFocus();
+  });
+
+  it('cancels an edition with Escape and returns the focus to its edit button', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
+    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
+    await user.type(within(form).getByLabelText(/^presentación/i), ' recubiertos');
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('form', { name: 'Editar Sintetizol' })).not.toBeInTheDocument();
+    expect(updateMedication).not.toHaveBeenCalled();
+    const item = listItemOf(screen.getByRole('heading', { level: 3, name: 'Sintetizol' }));
+    expect(within(item).getByText('Comprimidos 500 mg')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Editar Sintetizol' })).toHaveFocus());
   });
 
   it('deletes after confirming and moves the focus to the list heading', async () => {
@@ -257,6 +292,8 @@ describe('MedicationsPage', () => {
     expect(await screen.findByText(detail)).toBeInTheDocument();
     const item = listItemOf(screen.getByRole('heading', { level: 3, name: 'Sintetizol' }));
     expect(within(item).getByText(detail)).toBeInTheDocument();
+    // The confirmation closed: the focus goes to the explanation, not to a button.
+    await waitFor(() => expect(within(item).getByText(detail).closest('[tabindex="-1"]')).toHaveFocus());
     expect(screen.queryByRole('group', { name: /confirmar eliminación/i })).not.toBeInTheDocument();
     // Not a consent problem: no link to the consent screen inside the item.
     expect(within(item).queryByRole('link')).not.toBeInTheDocument();
@@ -310,6 +347,7 @@ describe('MedicationItem', () => {
     expect(await screen.findByText(CONSENT_REQUIRED_DETAIL)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /privacidad y consentimiento/i })).toHaveAttribute('href', '/privacidad');
     expect(screen.getByLabelText(/^presentación/i)).toHaveValue('Comprimidos 500 mg recubiertos');
+    await waitFor(() => expect(screen.getByText(CONSENT_REQUIRED_DETAIL).closest('[tabindex="-1"]')).toHaveFocus());
   });
 
   it('disables both options while the deletion is pending', async () => {

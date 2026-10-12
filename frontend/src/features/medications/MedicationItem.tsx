@@ -3,12 +3,15 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
 import type { Medication, MedicationPayload } from '../../types/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
 
 type ItemMode = 'view' | 'edit' | 'confirm-delete';
+/** Button that gets the focus back when the item returns to view mode. */
+type ReturnFocus = 'edit' | 'delete';
 
 export interface MedicationItemProps {
   medication: Medication;
@@ -21,9 +24,13 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
   const [actionError, setActionError] = useState<string | null>(null);
   const [requiresConsent, setRequiresConsent] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteFailureCount, setDeleteFailureCount] = useState(0);
 
   const itemRef = useRef<HTMLLIElement>(null);
   const previousMode = useRef<ItemMode>('view');
+  // null when something else takes the focus (the error alert of a failed deletion).
+  const returnFocusTo = useRef<ReturnFocus | null>('edit');
+  const actionErrorRef = useFocusOnFailure(deleteFailureCount);
 
   useEffect(() => {
     if (mode === 'confirm-delete') {
@@ -31,11 +38,18 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
       itemRef.current
         ?.querySelector<HTMLButtonElement>('[data-action="cancel-delete"]')
         ?.focus();
-    } else if (mode === 'view' && previousMode.current !== 'view') {
-      itemRef.current?.querySelector<HTMLButtonElement>('[data-action="edit"]')?.focus();
+    } else if (mode === 'view' && previousMode.current !== 'view' && returnFocusTo.current !== null) {
+      itemRef.current
+        ?.querySelector<HTMLButtonElement>(`[data-action="${returnFocusTo.current}"]`)
+        ?.focus();
     }
     previousMode.current = mode;
   }, [mode]);
+
+  function backToView(focusTarget: ReturnFocus) {
+    returnFocusTo.current = focusTarget;
+    setMode('view');
+  }
 
   async function handleUpdate(payload: MedicationPayload): Promise<void> {
     const hasChanges =
@@ -44,7 +58,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
     if (hasChanges) {
       await onUpdate(medication.id, payload);
     }
-    setMode('view');
+    backToView('edit');
   }
 
   async function handleDelete(): Promise<void> {
@@ -56,6 +70,9 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
     } catch (error) {
       setActionError(extractErrorMessage(error));
       setRequiresConsent(isConsentRequiredError(error));
+      // The confirmation closes: the focus goes to the error, not to a button.
+      returnFocusTo.current = null;
+      setDeleteFailureCount((current) => current + 1);
       setMode('view');
     } finally {
       setIsDeleting(false);
@@ -75,7 +92,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
           initialValues={{ name: medication.name, presentation: medication.presentation }}
           focusOnMount
           onSubmit={handleUpdate}
-          onCancel={() => setMode('view')}
+          onCancel={() => backToView('edit')}
         />
       </li>
     );
@@ -96,7 +113,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
 
       <div aria-live="assertive">
         {actionError !== null ? (
-          <Alert tone="error" title={actionError}>
+          <Alert tone="error" title={actionError} focusRef={actionErrorRef}>
             {requiresConsent ? <ConsentRequiredLink /> : null}
           </Alert>
         ) : null}
@@ -106,6 +123,13 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
         <div
           role="group"
           aria-label={`Confirmar eliminación de ${medication.name}`}
+          onKeyDown={(event) => {
+            // Escape is the same as "Cancelar".
+            if (event.key === 'Escape' && !isDeleting) {
+              event.preventDefault();
+              backToView('delete');
+            }
+          }}
           className="flex flex-col gap-3 rounded-lg bg-red-50 p-4 ring-1 ring-red-300"
         >
           <p className="font-semibold text-red-900">
@@ -128,7 +152,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
               type="button"
               variant="secondary"
               disabled={isDeleting}
-              onClick={() => setMode('view')}
+              onClick={() => backToView('delete')}
             >
               Cancelar
             </Button>
@@ -150,6 +174,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
             Editar
           </Button>
           <Button
+            data-action="delete"
             type="button"
             variant="secondary"
             aria-label={`Eliminar ${medication.name}`}

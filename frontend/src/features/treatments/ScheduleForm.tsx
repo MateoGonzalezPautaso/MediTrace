@@ -4,6 +4,7 @@ import { AlertCircle, Plus, Trash2 } from 'lucide-react';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
+import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { MAX_TIMES_PER_DAY, useScheduleForm } from '../../hooks/useScheduleForm';
 import type { SchedulePayload } from '../../types/schedule';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
@@ -20,9 +21,10 @@ function timeFieldName(index: number): string {
 }
 
 export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubmit }: ScheduleFormProps) {
-  const { times, errors, isSubmitting, submitAttempt, firstInvalidIndex, addedIndex,
+  const { times, errors, isSubmitting, submitAttempt, failedSubmitCount, firstInvalidIndex, addedIndex,
     handleChange, addTime, removeTime, handleSubmit } =
     useScheduleForm(savedTimes, requiredTimes, frequencyHours, onSubmit);
+  const formErrorRef = useFocusOnFailure(failedSubmitCount);
   const formRef = useRef<HTMLFormElement>(null);
   const groupErrorId = `times-error-${useId()}`;
   const groupDescription = errors.group ? groupErrorId : undefined;
@@ -91,7 +93,7 @@ export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubm
       </div>
       <div aria-live="assertive">
         {errors.form ? (
-          <Alert tone="error" title={errors.form}>
+          <Alert tone="error" title={errors.form} focusRef={formErrorRef}>
             {errors.requiresConsent ? <ConsentRequiredLink /> : null}
           </Alert>
         ) : null}

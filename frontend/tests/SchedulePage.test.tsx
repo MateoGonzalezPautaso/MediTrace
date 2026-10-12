@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axios from 'axios';
 import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,6 +33,13 @@ const TREATMENT = {
 };
 const SCHEDULE = { treatment_id: 3, frequency_hours: 12, required_times: 2, times: [] };
 
+function consentRequiredError(): Error {
+  return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: { detail: 'Necesitás aceptar las condiciones vigentes.', code: 'consent_required' },
+    status: 403, statusText: '', headers: {}, config: { headers: {} },
+  } as never);
+}
+
 function renderPage(path = '/tratamientos/3/horarios') {
   return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
 }
@@ -57,6 +65,18 @@ describe('SchedulePage', () => {
     expect(document.title).toBe('Configurar horarios | MediTrace');
     expect(screen.getByRole('link', { name: 'Volver al tratamiento' })).toHaveAttribute('href', '/tratamientos/3');
     expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('moves the focus to the error alert when the API rejects the schedule', async () => {
+    const user = userEvent.setup();
+    updateSchedule.mockRejectedValue(consentRequiredError());
+    renderPage();
+    fireEvent.change(await screen.findByLabelText(/^horario 1/i), { target: { value: '08:00' } });
+    fireEvent.change(screen.getByLabelText(/^horario 2/i), { target: { value: '20:00' } });
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+
+    const message = await screen.findByText('Necesitás aceptar las condiciones vigentes.');
+    await waitFor(() => expect(message.closest('[tabindex="-1"]')).toHaveFocus());
   });
 
   it('is reachable from the treatment detail', async () => {
