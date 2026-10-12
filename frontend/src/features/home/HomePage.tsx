@@ -65,8 +65,8 @@ function TreatmentIllustration() {
   return (
     <figure className="landing-illustration">
       <div className="landing-orbit" aria-hidden="true" />
-      <div className="landing-illustration-label">
-        <span aria-hidden="true" /> UN POCO MÁS DE ORDEN, CADA DÍA
+      <div className="landing-illustration-label uppercase">
+        <span aria-hidden="true" /> Un poco más de orden, cada día
       </div>
       <div className="landing-treatment-card">
         <div className="flex items-center justify-between gap-4">
@@ -129,7 +129,7 @@ export function HomePage() {
       <main id="contenido-principal" tabIndex={-1} className="focus:outline-none">
         <section aria-labelledby="landing-title" className="landing-hero landing-container">
           <div className="landing-hero-copy">
-            <p className="landing-eyebrow"><span aria-hidden="true" /> TU TRATAMIENTO, TU DÍA A DÍA</p>
+            <p className="landing-eyebrow uppercase"><span aria-hidden="true" /> Tu tratamiento, tu día a día</p>
             <h1 id="landing-title" className="landing-title">
               Más claridad.<br />Más orden.<br /><span>Más tranquilidad.</span>
             </h1>
@@ -167,7 +167,7 @@ export function HomePage() {
 
         <section id="tu-espacio" aria-labelledby="features-title" className="landing-features landing-container">
           <div className="landing-section-heading">
-            <p className="landing-eyebrow">LO IMPORTANTE, A MANO</p>
+            <p className="landing-eyebrow uppercase">Lo importante, a mano</p>
             <h2 id="features-title">Menos notas sueltas.<br />Más información en un lugar.</h2>
           </div>
           <div className="landing-feature-grid">
@@ -186,7 +186,7 @@ export function HomePage() {
         <section id="como-funciona" aria-labelledby="steps-title" className="landing-steps">
           <div className="landing-container">
             <div className="landing-section-heading">
-              <p className="landing-eyebrow">UN COMIENZO SIMPLE</p>
+              <p className="landing-eyebrow uppercase">Un comienzo simple</p>
               <h2 id="steps-title">De tu indicación a tu día a día.</h2>
               <p className="mt-4 text-muted">
                 Vos cargás la información. MediTrace te ayuda a mantenerla organizada.
@@ -210,7 +210,7 @@ export function HomePage() {
               <span className="landing-privacy-icon">
                 <LockKeyhole className="size-7" strokeWidth={1.5} aria-hidden="true" />
               </span>
-              <p className="landing-eyebrow mt-6 text-accent">INFORMACIÓN SENSIBLE, DECISIONES CLARAS</p>
+              <p className="landing-eyebrow mt-6 text-accent uppercase">Información sensible, decisiones claras</p>
               <h2 id="privacy-title">Tu información merece<br />un espacio cuidado.</h2>
             </div>
             <div className="landing-privacy-copy">
@@ -228,7 +228,7 @@ export function HomePage() {
 
         <section aria-labelledby="questions-title" className="landing-questions landing-container">
           <div className="landing-section-heading">
-            <p className="landing-eyebrow">ANTES DE EMPEZAR</p>
+            <p className="landing-eyebrow uppercase">Antes de empezar</p>
             <h2 id="questions-title">Algunas respuestas útiles.</h2>
           </div>
           <div className="landing-question-list">
@@ -242,7 +242,7 @@ export function HomePage() {
         </section>
 
         <section aria-labelledby="start-title" className="landing-start landing-container">
-          <p className="landing-eyebrow">TU PRÓXIMO PASO</p>
+          <p className="landing-eyebrow uppercase">Tu próximo paso</p>
           <h2 id="start-title">Un lugar para empezar<br />a organizarte.</h2>
           <p className="mt-5 text-muted">Tu tratamiento, con la información que necesitás a mano.</p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-5">

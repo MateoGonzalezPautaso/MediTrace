@@ -1,32 +1,27 @@
 import { api } from './api';
 import type { Medication, MedicationPayload } from '../types/medication';
 
-function authConfig(token: string) {
-  return { headers: { Authorization: `Bearer ${token}` } };
-}
+// The Authorization header is added by the interceptor in api.ts, which also
+// renews the access token when needed.
 
-export async function listMedications(token: string): Promise<Medication[]> {
-  const response = await api.get<Medication[]>('/medications', authConfig(token));
+export async function listMedications(): Promise<Medication[]> {
+  const response = await api.get<Medication[]>('/medications');
   return response.data;
 }
 
-export async function createMedication(
-  token: string,
-  payload: MedicationPayload,
-): Promise<Medication> {
-  const response = await api.post<Medication>('/medications', payload, authConfig(token));
+export async function createMedication(payload: MedicationPayload): Promise<Medication> {
+  const response = await api.post<Medication>('/medications', payload);
   return response.data;
 }
 
 export async function updateMedication(
-  token: string,
   id: number,
   payload: Partial<MedicationPayload>,
 ): Promise<Medication> {
-  const response = await api.patch<Medication>(`/medications/${id}`, payload, authConfig(token));
+  const response = await api.patch<Medication>(`/medications/${id}`, payload);
   return response.data;
 }
 
-export async function deleteMedication(token: string, id: number): Promise<void> {
-  await api.delete(`/medications/${id}`, authConfig(token));
+export async function deleteMedication(id: number): Promise<void> {
+  await api.delete(`/medications/${id}`);
 }

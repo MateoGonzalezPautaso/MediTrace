@@ -25,7 +25,8 @@ export function AuthLayout({ children, variant = 'login', privacyAction }: AuthL
         <div className={cn('mx-auto w-full', variant === 'register' ? 'max-w-[46.25rem]' : 'max-w-[39rem]')}>{children}</div>
       </div>
 
-      <aside aria-label="Acerca de MediTrace" className="auth-information">
+      {/* A section, not an aside: a complementary landmark cannot live inside main. */}
+      <section aria-label="Acerca de MediTrace" className="auth-information">
         <div className="mx-auto max-w-[39rem] lg:max-w-none">
           <h2 className="max-w-[20rem] text-[2rem] leading-[1.2] font-semibold tracking-tight text-on-brand">
             Tu medicación,<br />un día a la vez.
@@ -56,7 +57,7 @@ export function AuthLayout({ children, variant = 'login', privacyAction }: AuthL
             {privacyAction ?? <LoginPrivacyNotice />}
           </div>
         </div>
-      </aside>
+      </section>
     </main>
   );
 }

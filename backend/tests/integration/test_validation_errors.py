@@ -1,3 +1,4 @@
+import pytest
 from httpx import AsyncClient
 
 from app.core.privacy import POLICY_VERSION
@@ -130,3 +131,111 @@ async def test_an_unknown_field_on_a_strict_schema_stays_translated(
         translate_message({"type": "algo_inventado", "loc": ["body"], "msg": "whatever"})
         == "El valor enviado no es válido."
     )
+
+
+# --- One 422 shape for everything: schema errors and business rules alike ---
+
+
+async def _authorized(client: AsyncClient) -> dict[str, str]:
+    response = await client.post("/api/v1/auth/register", json=REGISTRATION)
+    assert response.status_code == 201
+    return {"Authorization": f"Bearer {response.json()['token']['access_token']}"}
+
+
+async def _medication_id(client: AsyncClient, headers: dict[str, str]) -> int:
+    response = await client.post(
+        "/api/v1/medications",
+        headers=headers,
+        json={"name": "Medicamento sintético", "presentation": "Comprimidos"},
+    )
+    assert response.status_code == 201
+    return response.json()["id"]
+
+
+def test_validation_error_builds_the_same_shape_as_a_schema_error() -> None:
+    from app.api.errors import BusinessValidationError, validation_error
+
+    error = validation_error(("consent", "granted"), "Aceptá las condiciones.")
+
+    assert isinstance(error, BusinessValidationError)
+    assert error.errors() == [
+        {
+            "type": "value_error",
+            "loc": ("body", "consent", "granted"),
+            "msg": "Aceptá las condiciones.",
+        }
+    ]
+
+
+async def test_a_business_rule_422_keeps_its_own_type_and_message(
+    client: AsyncClient,
+) -> None:
+    """The handler must not translate a message a service already wrote in Spanish."""
+    response = await client.post(
+        "/api/v1/auth/register",
+        json=REGISTRATION | {"consent": {"granted": False, "policy_version": POLICY_VERSION}},
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": [
+            {
+                "type": "value_error",
+                "loc": ["body", "consent", "granted"],
+                "msg": "Necesita aceptar las condiciones de privacidad para crear una cuenta.",
+            }
+        ]
+    }
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        (
+            {"is_continuous": False, "end_date": None},
+            "Indicá una fecha de finalización o establecé que es continuo.",
+        ),
+        (
+            {"is_continuous": True, "end_date": "2026-10-21"},
+            "Un tratamiento continuo no puede tener fecha de finalización.",
+        ),
+        (
+            {"start_date": "2026-10-21", "end_date": "2026-10-07"},
+            "La fecha de finalización no puede ser anterior a la de inicio.",
+        ),
+    ],
+)
+async def test_treatment_duration_errors_point_at_the_end_date(
+    client: AsyncClient, changes: dict[str, object], message: str
+) -> None:
+    headers = await _authorized(client)
+    medication_id = await _medication_id(client, headers)
+    payload = {
+        "medication_id": medication_id,
+        "quantity": "1",
+        "frequency_hours": 8,
+        "start_date": "2026-10-07",
+        "end_date": "2026-10-21",
+        "is_continuous": False,
+    } | changes
+
+    response = await client.post("/api/v1/treatments", headers=headers, json=payload)
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == [
+        {"type": "value_error", "loc": ["body", "end_date"], "msg": message}
+    ]
+
+
+async def test_a_null_medication_field_is_reported_at_that_field(client: AsyncClient) -> None:
+    headers = await _authorized(client)
+    medication_id = await _medication_id(client, headers)
+
+    response = await client.patch(
+        f"/api/v1/medications/{medication_id}", headers=headers, json={"presentation": None}
+    )
+
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert error["loc"] == ["body", "presentation"]
+    assert set(error) == {"type", "loc", "msg"}

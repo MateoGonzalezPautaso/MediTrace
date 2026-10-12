@@ -18,17 +18,33 @@ def _active_clause() -> ColumnElement[bool]:
 
 
 async def create_treatment(db: AsyncSession, user: User, data: TreatmentCreate) -> Treatment:
+    """Create a treatment for a live medication of the account.
+
+    Returns it with the medication loaded, the same shape the detail returns.
+
+    Raises:
+        HTTPException: 404 when the medication is missing, foreign or deleted.
+    """
     await get_owned_medication(db, user, data.medication_id)
     treatment = Treatment(user_id=user.id, **data.model_dump())
     db.add(treatment)
     await db.commit()
-    await db.refresh(treatment)
-    return treatment
+    return await get_owned_treatment(db, user, treatment.id)
 
 
 async def list_treatments(
-    db: AsyncSession, user: User, status_filter: TreatmentStatusFilter
+    db: AsyncSession,
+    user: User,
+    status_filter: TreatmentStatusFilter,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
 ) -> list[Treatment]:
+    """List the treatments of the account, active first.
+
+    Deleted medications are still joined on purpose: the history keeps showing
+    them. ``limit`` None returns every row.
+    """
     query = (
         select(Treatment)
         .join(Treatment.medication)
@@ -42,6 +58,9 @@ async def list_treatments(
 
     # Activos primero; dentro de cada grupo, por nombre de medicamento.
     query = query.order_by(case((_active_clause(), 0), else_=1), Medication.name, Treatment.id)
+    query = query.offset(offset)
+    if limit is not None:
+        query = query.limit(limit)
     result = await db.scalars(query)
     return list(result.unique())
 
@@ -51,6 +70,7 @@ async def get_owned_treatment(db: AsyncSession, user: User, treatment_id: int) -
         select(Treatment)
         .options(joinedload(Treatment.medication))
         .where(Treatment.id == treatment_id, Treatment.user_id == user.id)
+        .execution_options(populate_existing=True)
     )
     if treatment is None:
         # 404 (no 403) para no revelar que existe en la cuenta de otra persona

@@ -1,7 +1,7 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,16 +10,36 @@ from app.models.treatment import Treatment
 from app.models.user import User
 from app.schemas.medication import MedicationCreate, MedicationUpdate
 
+MEDICATION_NOT_FOUND_DETAIL = "Medicamento no encontrado."
+DUPLICATE_MEDICATION_DETAIL = (
+    "Ya tenés un medicamento cargado con ese nombre y esa presentación."
+)
+
+
+def _is_live() -> ColumnElement[bool]:
+    """Medications still in the catalog, i.e. not soft-deleted."""
+    return Medication.deleted_at.is_(None)
+
 
 async def get_owned_medication(db: AsyncSession, user: User, medication_id: int) -> Medication:
+    """Return a live medication of the account.
+
+    Raises:
+        HTTPException: 404 when it does not exist, belongs to another account, or
+            was deleted. The three cases answer the same so nothing is revealed.
+    """
     medication = await db.scalar(
-        select(Medication).where(Medication.id == medication_id, Medication.user_id == user.id)
+        select(Medication).where(
+            Medication.id == medication_id,
+            Medication.user_id == user.id,
+            _is_live(),
+        )
     )
     if medication is None:
         # 404 (not 403) so we don't reveal that it exists for another user
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Medicamento no encontrado.",
+            detail=MEDICATION_NOT_FOUND_DETAIL,
         )
     return medication
 
@@ -37,18 +57,79 @@ async def _has_active_treatment(db: AsyncSession, medication_id: int) -> bool:
     return active_id is not None
 
 
+async def _has_any_treatment(db: AsyncSession, medication_id: int) -> bool:
+    treatment_id = await db.scalar(
+        select(Treatment.id).where(Treatment.medication_id == medication_id).limit(1)
+    )
+    return treatment_id is not None
+
+
+def _duplicate_conflict() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=DUPLICATE_MEDICATION_DETAIL)
+
+
+async def _ensure_not_duplicated(
+    db: AsyncSession,
+    user: User,
+    name: str,
+    presentation: str,
+    *,
+    exclude_id: int | None = None,
+) -> None:
+    """Refuse a second live medication with the same name and presentation.
+
+    The comparison ignores case. A partial unique index enforces the same rule
+    in the database, which covers two requests racing past this check.
+    """
+    query = select(Medication.id).where(
+        Medication.user_id == user.id,
+        _is_live(),
+        func.lower(Medication.name) == name.lower(),
+        func.lower(Medication.presentation) == presentation.lower(),
+    )
+    if exclude_id is not None:
+        query = query.where(Medication.id != exclude_id)
+    if await db.scalar(query.limit(1)) is not None:
+        raise _duplicate_conflict()
+
+
+async def _commit_or_conflict(db: AsyncSession) -> None:
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise _duplicate_conflict() from None
+
+
 async def create_medication(db: AsyncSession, user: User, data: MedicationCreate) -> Medication:
+    await _ensure_not_duplicated(db, user, data.name, data.presentation)
     medication = Medication(user_id=user.id, **data.model_dump())
     db.add(medication)
-    await db.commit()
+    await _commit_or_conflict(db)
     await db.refresh(medication)
     return medication
 
 
-async def list_medications(db: AsyncSession, user: User) -> list[Medication]:
-    result = await db.scalars(
-        select(Medication).where(Medication.user_id == user.id).order_by(Medication.name)
+async def list_medications(
+    db: AsyncSession,
+    user: User,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[Medication]:
+    """Return the live catalog of the account, by name.
+
+    ``limit`` None returns every row, which is what clients got before paging.
+    """
+    query = (
+        select(Medication)
+        .where(Medication.user_id == user.id, _is_live())
+        .order_by(Medication.name, Medication.id)
+        .offset(offset)
     )
+    if limit is not None:
+        query = query.limit(limit)
+    result = await db.scalars(query)
     return list(result)
 
 
@@ -61,27 +142,54 @@ async def update_medication(
             status_code=status.HTTP_409_CONFLICT,
             detail="No se puede editar un medicamento utilizado en un tratamiento activo.",
         )
-    for field, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    await _ensure_not_duplicated(
+        db,
+        user,
+        changes.get("name", medication.name),
+        changes.get("presentation", medication.presentation),
+        exclude_id=medication.id,
+    )
+    for field, value in changes.items():
         setattr(medication, field, value)
-    await db.commit()
+    await _commit_or_conflict(db)
     await db.refresh(medication)
     return medication
 
 
 async def delete_medication(db: AsyncSession, user: User, medication_id: int) -> None:
+    """Remove a medication from the catalog of the account.
+
+    * Used by an active treatment: refused with 409 (HU04).
+    * Used only by finished treatments: soft delete. ``deleted_at`` is stamped, the
+      row stays so the treatment history keeps its name and presentation.
+    * Not used by any treatment: deleted for real, nothing needs it any more and
+      keeping health data without a purpose goes against data minimisation.
+
+    From the API both outcomes look the same: 204, and the medication is gone
+    from the catalog, from GET/PATCH/DELETE by id and from new treatments.
+    """
     medication = await get_owned_medication(db, user, medication_id)
-    if await _has_active_treatment(db, medication.id):
+    await _ensure_no_active_treatment(db, medication.id)
+    if not await _has_any_treatment(db, medication.id):
+        try:
+            await db.delete(medication)
+            await db.commit()
+            return
+        except IntegrityError:
+            # A treatment was created for it in the meantime (the foreign key is
+            # RESTRICT): fall back to the soft delete that keeps the history.
+            await db.rollback()
+            medication = await get_owned_medication(db, user, medication_id)
+            await _ensure_no_active_treatment(db, medication.id)
+
+    medication.deleted_at = datetime.now(timezone.utc)
+    await db.commit()
+
+
+async def _ensure_no_active_treatment(db: AsyncSession, medication_id: int) -> None:
+    if await _has_active_treatment(db, medication_id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="No se puede eliminar un medicamento utilizado en un tratamiento activo.",
         )
-    try:
-        await db.delete(medication)
-        await db.commit()
-    except IntegrityError:
-        # Finished treatments still reference it (FK is RESTRICT) -> keep the history
-        await db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No se puede eliminar un medicamento con historial de tratamientos.",
-        ) from None

@@ -239,6 +239,18 @@ async def test_me_rejects_an_expired_token(client: AsyncClient) -> None:
     assert response.status_code == 401
 
 
+async def test_me_rejects_a_token_without_expiry(client: AsyncClient) -> None:
+    """Signed with the right key, but a token without exp would never die."""
+    body = await _register(client)
+    forever = jwt.encode(
+        {"sub": body["user"]["id"]}, settings.secret_key, algorithm=settings.jwt_algorithm
+    )
+
+    response = await client.get("/api/v1/auth/me", headers=_auth(forever))
+
+    assert response.status_code == 401
+
+
 async def test_me_rejects_a_token_of_a_deleted_account(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
@@ -385,6 +397,8 @@ async def test_refresh_works_repeatedly(client: AsyncClient) -> None:
 
 async def test_refresh_requires_the_cookie(client: AsyncClient) -> None:
     await _register(client)
+    # Registering already starts a session, so drop its cookie first.
+    client.cookies.clear()
 
     response = await client.post("/api/v1/auth/refresh")
 

@@ -10,7 +10,6 @@ import {
   storeAccessToken,
 } from '../src/services/accessTokenStore';
 import {
-  fetchProfile,
   loginUser,
   logoutUser,
   refreshSession,
@@ -26,16 +25,6 @@ const SESSION = {
       created_at: '2026-01-01T00:00:00Z',
     },
     token: { access_token: 'token', token_type: 'bearer', expires_in: 900 },
-  },
-};
-
-const PROFILE = {
-  data: {
-    id: '3f1b0c2e-0000-4000-8000-000000000001',
-    email: 'ana.perez@example.com',
-    full_name: 'Ana Pérez',
-    is_active: true,
-    created_at: '2026-01-01T00:00:00Z',
   },
 };
 
@@ -141,18 +130,6 @@ describe('logoutUser', () => {
     await logoutUser();
 
     expect(spy).toHaveBeenCalledWith('/auth/logout');
-    spy.mockRestore();
-  });
-});
-
-describe('fetchProfile', () => {
-  it('reads the authenticated profile', async () => {
-    const spy = vi.spyOn(api, 'get').mockResolvedValue(PROFILE as never);
-
-    const profile = await fetchProfile();
-
-    expect(spy).toHaveBeenCalledWith('/auth/me');
-    expect(profile.email).toBe('ana.perez@example.com');
     spy.mockRestore();
   });
 });

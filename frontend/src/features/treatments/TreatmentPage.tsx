@@ -3,23 +3,20 @@ import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { useAuth } from '../../context/AuthContext';
 import { useMedications } from '../../hooks/useMedications';
 import { createTreatment } from '../../services/treatmentService';
-import type { Treatment, TreatmentPayload } from '../../types/treatment';
+import type { TreatmentDetail, TreatmentPayload } from '../../types/treatment';
 import { formatEffectiveDate } from '../../utils/date';
+import { formatFrequency, formatQuantity } from '../../utils/treatment';
 import { TreatmentForm } from './TreatmentForm';
 
 export function TreatmentPage() {
   const { medications, isLoading, loadError, reload } = useMedications();
-  const { getValidAccessToken } = useAuth();
-  const [created, setCreated] = useState<Treatment | null>(null);
+  const [created, setCreated] = useState<TreatmentDetail | null>(null);
 
   async function handleCreate(payload: TreatmentPayload): Promise<void> {
     setCreated(null);
-    const token = await getValidAccessToken();
-    if (token === null) throw new Error('La sesión expiró.');
-    setCreated(await createTreatment(token, payload));
+    setCreated(await createTreatment(payload));
   }
 
   return (
@@ -55,8 +52,8 @@ export function TreatmentPage() {
         {created ? (
           <Alert tone="success" title="Tratamiento creado correctamente">
             <p>
-              {medications.find((item) => item.id === created.medication_id)?.name}:
-              {' '}{Number(created.quantity)} por toma, cada {created.frequency_hours} horas.
+              {created.medication.name}: {formatQuantity(created.quantity)} por toma,{' '}
+              {formatFrequency(created.frequency_hours).toLowerCase()}.
             </p>
             <p>
               Inicio: {formatEffectiveDate(created.start_date)}. {created.end_date === null

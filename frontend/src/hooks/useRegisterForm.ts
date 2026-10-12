@@ -1,12 +1,21 @@
 import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { registerUser } from '../services/authService';
 import {
   extractErrorMessage,
   extractValidationIssues,
-  registerUser,
-} from '../services/authService';
+  isConsentIssue,
+  issueField,
+  issueMessage,
+} from '../services/errors';
 import type { User } from '../types/user';
+import {
+  MAX_FULL_NAME_LENGTH,
+  MAX_PASSWORD_BYTES,
+  PASSWORD_TOO_LONG_MESSAGE,
+  utf8ByteLength,
+} from '../utils/credentials';
 
 export const MIN_PASSWORD_LENGTH = 8;
 
@@ -42,6 +51,14 @@ export const VALIDATION_SUMMARY_MESSAGE =
 export const CONSENT_REQUIRED_MESSAGE =
   'Aceptá las condiciones de privacidad para crear la cuenta.';
 
+export const FULL_NAME_TOO_LONG_MESSAGE =
+  `El nombre y el apellido juntos pueden tener hasta ${MAX_FULL_NAME_LENGTH} caracteres.`;
+
+/** Same value the form sends as `full_name`. */
+export function buildFullName(values: Pick<RegisterFormValues, 'firstName' | 'lastName'>): string {
+  return `${values.firstName.trim()} ${values.lastName.trim()}`;
+}
+
 export function validateRegisterForm(
   values: RegisterFormValues,
 ): RegisterFormErrors {
@@ -52,6 +69,11 @@ export function validateRegisterForm(
   }
   if (!values.lastName.trim()) {
     errors.lastName = 'Ingresá tu apellido.';
+  }
+  if (!errors.firstName && !errors.lastName && buildFullName(values).length > MAX_FULL_NAME_LENGTH) {
+    // The limit applies to both together; the message goes on the longer one.
+    const field = values.lastName.trim().length > values.firstName.trim().length ? 'lastName' : 'firstName';
+    errors[field] = FULL_NAME_TOO_LONG_MESSAGE;
   }
 
   const email = values.email.trim();
@@ -65,6 +87,8 @@ export function validateRegisterForm(
     errors.password = 'Ingresá una contraseña.';
   } else if (values.password.length < MIN_PASSWORD_LENGTH) {
     errors.password = `La contraseña debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres.`;
+  } else if (utf8ByteLength(values.password) > MAX_PASSWORD_BYTES) {
+    errors.password = PASSWORD_TOO_LONG_MESSAGE;
   }
 
   if (!values.passwordConfirmation) {
@@ -89,6 +113,8 @@ export interface UseRegisterFormResult {
   isSubmitting: boolean;
   registeredUser: User | null;
   submitAttempt: number;
+  /** Grows each time the server rejects a submit without pointing at a field. */
+  failedSubmitCount: number;
   firstInvalidField: RegisterFormField | null;
   handleChange: (field: RegisterTextField, value: string) => void;
   handleConsentChange: (checked: boolean) => void;
@@ -106,6 +132,7 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [registeredUser, setRegisteredUser] = useState<User | null>(null);
   const [submitAttempt, setSubmitAttempt] = useState(0);
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [firstInvalidField, setFirstInvalidField] = useState<RegisterFormField | null>(null);
 
   const handleChange = useCallback((field: RegisterTextField, value: string) => {
@@ -164,7 +191,7 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
       try {
         const response = await registerUser({
           email: values.email.trim(),
-          full_name: `${values.firstName.trim()} ${values.lastName.trim()}`,
+          full_name: buildFullName(values),
           password: values.password,
           consent: { granted: true, policy_version: policyVersion },
         });
@@ -173,19 +200,24 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
         const serverIssues = extractValidationIssues(error);
         const nextErrors: RegisterFormErrors = {};
 
+        // Each field shows the Spanish message the backend wrote for it. Consent
+        // issues can come nested (`consent.policy_version`, `consent.granted`).
         for (const issue of serverIssues) {
-          const serverField = issue.loc[issue.loc.length - 1];
-          if (serverField === 'email') nextErrors.email = extractErrorMessage(error);
-          if (serverField === 'full_name') nextErrors.firstName = extractErrorMessage(error);
-          if (serverField === 'password') nextErrors.password = extractErrorMessage(error);
-          if (serverField === 'consent') nextErrors.consent = extractErrorMessage(error);
+          const serverField = issueField(issue);
+          const message = issueMessage(issue);
+          if (isConsentIssue(issue)) nextErrors.consent ??= message;
+          else if (serverField === 'email') nextErrors.email ??= message;
+          else if (serverField === 'full_name') nextErrors.firstName ??= message;
+          else if (serverField === 'password') nextErrors.password ??= message;
         }
 
+        const firstServerField = (Object.keys(nextErrors) as RegisterFormField[])[0] ?? null;
         setErrors(nextErrors);
         setFormError(extractErrorMessage(error));
-        setFirstInvalidField(
-          (Object.keys(nextErrors) as RegisterFormField[])[0] ?? null,
-        );
+        setFirstInvalidField(firstServerField);
+        if (firstServerField === null) {
+          setFailedSubmitCount((current) => current + 1);
+        }
       } finally {
         setIsSubmitting(false);
       }
@@ -200,6 +232,7 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
     isSubmitting,
     registeredUser,
     submitAttempt,
+    failedSubmitCount,
     firstInvalidField,
     handleChange,
     handleConsentChange,

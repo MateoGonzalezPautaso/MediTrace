@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
@@ -56,12 +56,20 @@ async def test_creates_and_persists_treatment_for_authenticated_user(
     response = await client.post("/api/v1/treatments", headers=headers, json=payload)
     assert response.status_code == 201
     body = response.json()
-    assert body["user_id"] == user_id
+    # Same shape as GET /treatments/{id}: the medication comes embedded.
+    assert body["medication"]["id"] == medication_id
+    assert body["medication"]["name"] == "Medicamento de prueba"
+    assert body["status"] == "active"
+    assert "user_id" not in body
     for field, value in payload.items():
+        if field == "medication_id":
+            continue
         if field == "quantity":
             assert Decimal(body[field]) == Decimal(str(value))
         else:
             assert body[field] == value
+    detail = await client.get(f"/api/v1/treatments/{body['id']}", headers=headers)
+    assert detail.json() == body
     db_session.expunge_all()
     saved = await db_session.scalar(select(Treatment).where(Treatment.id == body["id"]))
     assert saved is not None
@@ -120,7 +128,7 @@ async def test_medication_in_active_treatment_cannot_be_edited_or_deleted(
         "/api/v1/treatments", headers=headers,
         json={
             **VALID_TREATMENT, "medication_id": medication_id,
-            "end_date": None if continuous else "9999-12-31",
+            "end_date": None if continuous else "2099-12-31",
             "is_continuous": continuous,
         },
     )
@@ -137,7 +145,7 @@ async def test_medication_in_active_treatment_cannot_be_edited_or_deleted(
 async def test_finished_treatment_preserves_medication_history(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    await db_session.execute(text("PRAGMA foreign_keys=ON"))
+    """HU04: deleting a medication used only in finished treatments keeps the history."""
     headers, _ = await register(client, "synthetic.owner@example.com")
     medication_id = await add_medication(client, headers)
     response = await client.post(
@@ -146,9 +154,16 @@ async def test_finished_treatment_preserves_medication_history(
               "start_date": "2000-01-01", "end_date": "2000-01-02"},
     )
     assert response.status_code == 201
+    treatment_id = response.json()["id"]
+
     response = await client.delete(f"/api/v1/medications/{medication_id}", headers=headers)
-    assert response.status_code == 409
-    assert "historial" in response.json()["detail"]
+
+    assert response.status_code == 204
+    [item] = (await client.get("/api/v1/treatments", headers=headers)).json()
+    assert item["id"] == treatment_id
+    assert item["medication"]["name"] == "Medicamento de prueba"
+    assert item["medication"]["presentation"] == "Comprimidos"
+    assert item["medication"]["deleted_at"] is not None
 
 
 def day(offset: int) -> str:
@@ -330,3 +345,61 @@ async def test_detail_of_missing_or_foreign_treatment_is_404(client: AsyncClient
         response = await client.get(f"/api/v1/treatments/{treatment_id}", headers=other_headers)
         assert response.status_code == 404
         assert response.json()["detail"] == "Tratamiento no encontrado."
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"frequency_hours": 0}, "Debe ser mayor o igual a 1."),
+        ({"frequency_hours": 721}, "Debe ser menor o igual a 720."),
+        ({"start_date": "1999-12-31"}, "Ingresá una fecha entre el año 2000 y el 2100."),
+        ({"end_date": "2101-01-01"}, "Ingresá una fecha entre el año 2000 y el 2100."),
+        (
+            {"start_date": "0202-01-01", "end_date": "0202-01-02"},
+            "Ingresá una fecha entre el año 2000 y el 2100.",
+        ),
+    ],
+)
+async def test_frequency_and_dates_are_bounded(
+    client: AsyncClient, db_session: AsyncSession, changes: dict, message: str
+) -> None:
+    headers, _ = await register(client, "synthetic.owner@example.com")
+    medication_id = await add_medication(client, headers)
+
+    response = await client.post(
+        "/api/v1/treatments", headers=headers,
+        json={**VALID_TREATMENT, "medication_id": medication_id, **changes},
+    )
+
+    assert response.status_code == 422
+    assert message in [error["msg"] for error in response.json()["detail"]]
+    assert await db_session.scalar(select(Treatment.id)) is None
+
+
+@pytest.mark.parametrize("frequency_hours", [1, 720])
+async def test_frequency_limits_are_inclusive(client: AsyncClient, frequency_hours: int) -> None:
+    headers, _ = await register(client, "synthetic.owner@example.com")
+    medication_id = await add_medication(client, headers)
+
+    await add_treatment(client, headers, medication_id, frequency_hours=frequency_hours)
+
+
+async def test_treatment_list_paging_is_optional_and_bounded(client: AsyncClient) -> None:
+    headers, _ = await register(client, "synthetic.owner@example.com")
+    ids = []
+    for name in ("Alfa", "Beta", "Gamma"):
+        medication_id = await add_named_medication(client, headers, name)
+        ids.append((await add_treatment(client, headers, medication_id))["id"])
+
+    async def listed(query: str) -> list[int]:
+        response = await client.get(f"/api/v1/treatments{query}", headers=headers)
+        assert response.status_code == 200
+        return [item["id"] for item in response.json()]
+
+    assert await listed("") == ids
+    assert await listed("?limit=2") == ids[:2]
+    assert await listed("?limit=2&offset=2") == ids[2:]
+    assert await listed("?status=active&offset=1") == ids[1:]
+    for query in ("?limit=0", "?limit=201", "?offset=-1"):
+        response = await client.get(f"/api/v1/treatments{query}", headers=headers)
+        assert response.status_code == 422

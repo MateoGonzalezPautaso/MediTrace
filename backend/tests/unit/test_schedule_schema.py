@@ -3,7 +3,13 @@ from datetime import time
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.schedule import ScheduleRead, ScheduleUpdate, required_times_per_day
+from app.schemas.schedule import (
+    ScheduleRead,
+    ScheduleUpdate,
+    required_times_per_day,
+    spacing_error,
+    spacing_tolerance_minutes,
+)
 
 
 @pytest.mark.parametrize(
@@ -55,3 +61,49 @@ def test_read_serializes_times_as_hours_and_minutes() -> None:
         "times": ["08:00", "20:00"],
         "required_times": 2,
     }
+
+
+def _times(*values: str) -> list[time]:
+    return [time.fromisoformat(value) for value in values]
+
+
+@pytest.mark.parametrize(
+    ("frequency_hours", "expected"),
+    [(1, 15), (2, 30), (3, 45), (4, 60), (6, 60), (8, 60), (12, 60)],
+)
+def test_spacing_tolerance(frequency_hours: int, expected: int) -> None:
+    assert spacing_tolerance_minutes(frequency_hours) == expected
+
+
+@pytest.mark.parametrize(
+    ("frequency_hours", "times"),
+    [
+        (8, _times("08:00", "16:00", "00:00")),
+        (8, _times("07:30", "15:00", "23:00")),
+        (8, _times("00:00", "07:00", "16:00")),  # gaps 7h, 9h and 8h: all within one hour
+        (12, _times("08:00", "20:00")),
+        (12, _times("23:30", "11:00")),  # wraps around midnight
+        (1, [time(hour) for hour in range(24)]),
+        (5, _times("07:00", "08:00")),  # does not repeat daily: not checked
+        (24, _times("03:00")),
+        (8, _times("08:00", "09:00")),  # wrong amount: reported by the count check instead
+    ],
+)
+def test_spacing_accepts(frequency_hours: int, times: list[time]) -> None:
+    assert spacing_error(frequency_hours, times) is None
+
+
+@pytest.mark.parametrize(
+    ("frequency_hours", "times"),
+    [
+        (8, _times("08:00", "09:00", "10:00")),
+        (8, _times("00:00", "06:59", "16:00")),
+        (12, _times("08:00", "10:00")),
+        (12, _times("08:00", "21:01")),
+        (1, [time(hour) for hour in range(23)] + [time(23, 16)]),
+    ],
+)
+def test_spacing_rejects(frequency_hours: int, times: list[time]) -> None:
+    message = spacing_error(frequency_hours, times)
+    assert message is not None
+    assert f"cada {frequency_hours} horas" in message

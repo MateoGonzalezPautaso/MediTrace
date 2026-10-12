@@ -2,13 +2,14 @@ import axios from 'axios';
 import { describe, expect, it, vi } from 'vitest';
 
 import { api } from '../src/services/api';
+import { registerUser } from '../src/services/authService';
 import {
   GENERIC_ERROR_MESSAGE,
   NETWORK_ERROR_MESSAGE,
   extractErrorMessage,
   extractValidationIssues,
-  registerUser,
-} from '../src/services/authService';
+  isConsentRequiredError,
+} from '../src/services/errors';
 
 const VALIDATED_RESPONSE = {
   data: {
@@ -96,18 +97,41 @@ describe('extractErrorMessage', () => {
     );
   });
 
-  it('translates validation issues into Spanish messages', () => {
+  it('uses the Spanish message written by the backend, naming the field', () => {
+    // Shape and wording produced by backend/app/api/errors.py.
     const error = buildAxiosError(422, {
       detail: [
-        { loc: ['body', 'email'], msg: 'value is not a valid email address', type: 'value_error' },
-        { loc: ['body', 'password'], msg: 'String should have at least 8 characters', type: 'string_too_short' },
+        { loc: ['body', 'email'], msg: 'El correo electrónico no tiene un formato válido.', type: 'value_error' },
+        { loc: ['body', 'password'], msg: 'Debe tener como máximo 72 caracteres.', type: 'string_too_long' },
       ],
     });
 
-    const message = extractErrorMessage(error);
+    expect(extractErrorMessage(error)).toBe(
+      'Correo electrónico: el correo electrónico no tiene un formato válido. Contraseña: debe tener como máximo 72 caracteres.',
+    );
+  });
 
-    expect(message).toBe('Ingresá un correo electrónico válido. Ingresá una contraseña.');
-    expect(message).not.toContain('value is not a valid email address');
+  it('labels nested consent issues and repeats each message once', () => {
+    const issue = { loc: ['body', 'consent', 'policy_version'], msg: 'Este campo es obligatorio.', type: 'missing' };
+    const error = buildAxiosError(422, { detail: [issue, issue] });
+
+    expect(extractErrorMessage(error)).toBe('Condiciones de privacidad: este campo es obligatorio.');
+  });
+
+  it('keeps the message of fields it does not know without a label', () => {
+    const error = buildAxiosError(422, {
+      detail: [{ loc: ['query', 'limit'], msg: 'Este campo debe ser un número entero.', type: 'int_parsing' }],
+    });
+
+    expect(extractErrorMessage(error)).toBe('Este campo debe ser un número entero.');
+  });
+
+  it('shows the rate limit message sent by the API', () => {
+    const error = buildAxiosError(429, {
+      detail: 'Demasiados intentos. Esperá unos minutos y volvé a intentar.',
+    });
+
+    expect(extractErrorMessage(error)).toBe('Demasiados intentos. Esperá unos minutos y volvé a intentar.');
   });
 
   it('reports a connectivity problem when there is no response', () => {
@@ -122,5 +146,22 @@ describe('extractErrorMessage', () => {
 
   it('falls back to a generic message for a non axios error', () => {
     expect(extractErrorMessage(new Error('boom'))).toBe(GENERIC_ERROR_MESSAGE);
+  });
+});
+describe('isConsentRequiredError', () => {
+  const CONSENT_REQUIRED_BODY = {
+    detail: 'Para cargar o modificar datos de salud necesitás aceptar las condiciones de privacidad vigentes.',
+    code: 'consent_required',
+  };
+
+  it('recognizes the 403 sent when the consent is missing', () => {
+    expect(isConsentRequiredError(buildAxiosError(403, CONSENT_REQUIRED_BODY))).toBe(true);
+    expect(extractErrorMessage(buildAxiosError(403, CONSENT_REQUIRED_BODY))).toBe(CONSENT_REQUIRED_BODY.detail);
+  });
+
+  it('ignores other forbidden answers and other status codes', () => {
+    expect(isConsentRequiredError(buildAxiosError(403, { detail: 'La cuenta está deshabilitada.' }))).toBe(false);
+    expect(isConsentRequiredError(buildAxiosError(409, CONSENT_REQUIRED_BODY))).toBe(false);
+    expect(isConsentRequiredError(new Error('boom'))).toBe(false);
   });
 });

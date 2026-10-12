@@ -1,28 +1,34 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Query, status
 
-from app.api.deps import CurrentUser
-from app.core.database import get_db
+from app.api.deps import ConsentedUser, CurrentUser, DbSession
 from app.schemas.treatment import (
     TreatmentCreate,
     TreatmentDetailRead,
-    TreatmentRead,
     TreatmentStatusFilter,
 )
 from app.services import treatment_service
 
 router = APIRouter(prefix="/treatments", tags=["Tratamientos"])
-DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 
-@router.post("", response_model=TreatmentRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=TreatmentDetailRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        401: {"description": "Falta el token de acceso."},
+        403: {"description": "Falta el consentimiento vigente (code: consent_required)."},
+        404: {"description": "El medicamento no existe, es de otra cuenta o se eliminó."},
+    },
+)
 async def create_treatment(
-    data: TreatmentCreate, db: DbSession, current_user: CurrentUser
-) -> TreatmentRead:
+    data: TreatmentCreate, db: DbSession, current_user: ConsentedUser
+) -> TreatmentDetailRead:
+    """Crea el tratamiento y lo devuelve con la misma forma que el detalle."""
     treatment = await treatment_service.create_treatment(db, current_user, data)
-    return TreatmentRead.model_validate(treatment)
+    return TreatmentDetailRead.model_validate(treatment)
 
 
 @router.get("", response_model=list[TreatmentDetailRead])
@@ -32,8 +38,16 @@ async def list_treatments(
     status_filter: Annotated[
         TreatmentStatusFilter, Query(alias="status")
     ] = TreatmentStatusFilter.ALL,
+    limit: Annotated[int | None, Query(ge=1, le=200)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[TreatmentDetailRead]:
-    treatments = await treatment_service.list_treatments(db, current_user, status_filter)
+    """Lista los tratamientos propios, activos primero.
+
+    Sin ``limit`` devuelve todos, como antes de agregar la paginación.
+    """
+    treatments = await treatment_service.list_treatments(
+        db, current_user, status_filter, limit=limit, offset=offset
+    )
     return [TreatmentDetailRead.model_validate(t) for t in treatments]
 
 

@@ -2,11 +2,18 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CONSENT_REQUIRED_MESSAGE,
+  FULL_NAME_TOO_LONG_MESSAGE,
   MIN_PASSWORD_LENGTH,
   VALIDATION_SUMMARY_MESSAGE,
   validateRegisterForm,
 } from '../src/hooks/useRegisterForm';
 import type { RegisterFormValues } from '../src/hooks/useRegisterForm';
+import {
+  MAX_FULL_NAME_LENGTH,
+  MAX_PASSWORD_BYTES,
+  PASSWORD_TOO_LONG_MESSAGE,
+  utf8ByteLength,
+} from '../src/utils/credentials';
 
 const VALID_VALUES: RegisterFormValues = {
   email: 'ana.perez@example.com',
@@ -110,5 +117,43 @@ describe('validateRegisterForm', () => {
     expect(VALIDATION_SUMMARY_MESSAGE).toBe(
       'Revisá los campos marcados para poder continuar.',
     );
+  });
+
+  describe('backend limits', () => {
+    it('accepts a full name of exactly 120 characters, counting the space', () => {
+      // 59 + 1 + 60 = 120 characters in full_name.
+      const values = buildValues({ firstName: 'A'.repeat(59), lastName: 'B'.repeat(60) });
+      expect(validateRegisterForm(values)).toEqual({});
+    });
+
+    it('rejects a longer full name on the longer field', () => {
+      expect(MAX_FULL_NAME_LENGTH).toBe(120);
+      expect(validateRegisterForm(buildValues({ firstName: 'Ana', lastName: 'B'.repeat(117) }))).toEqual({
+        lastName: FULL_NAME_TOO_LONG_MESSAGE,
+      });
+      expect(validateRegisterForm(buildValues({ firstName: 'A'.repeat(118), lastName: 'Pé' }))).toEqual({
+        firstName: FULL_NAME_TOO_LONG_MESSAGE,
+      });
+    });
+
+    it('measures the password in UTF-8 bytes, like bcrypt', () => {
+      expect(MAX_PASSWORD_BYTES).toBe(72);
+      expect(utf8ByteLength('ñ')).toBe(2);
+      expect(utf8ByteLength('💊')).toBe(4);
+    });
+
+    it('accepts a password of 72 bytes', () => {
+      const password = 'a'.repeat(70) + 'ñ';
+      expect(utf8ByteLength(password)).toBe(72);
+      expect(validateRegisterForm(buildValues({ password, passwordConfirmation: password }))).toEqual({});
+    });
+
+    it('rejects a password over 72 bytes even with fewer than 72 characters', () => {
+      const password = 'ñ'.repeat(40);
+      expect(password).toHaveLength(40);
+      expect(validateRegisterForm(buildValues({ password, passwordConfirmation: password }))).toEqual({
+        password: PASSWORD_TOO_LONG_MESSAGE,
+      });
+    });
   });
 });

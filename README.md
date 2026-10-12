@@ -2,69 +2,192 @@
 
 Plataforma accesible y trazable para la gestión cotidiana de tratamientos farmacológicos, control de stock y acompañamiento con permisos granulares.
 
-## 🛠️ Tecnologías del Proyecto
-- **Backend:** Python 3.11 + FastAPI
-- **Base de Datos:** PostgreSQL 15 + SQLAlchemy 2.0 Async (asyncpg) + Alembic
-- **Frontend:** React + Vite + Tailwind CSS + Radix UI
-- **Contenerización:** Docker & Docker Compose
+Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Informáticos.
 
-## 🚀 Cómo Correr el Proyecto
-### Requisitos Previos
-Tener instalado Docker Desktop y asegurarse de que el servicio esté corriendo.
-### Pasos para Ejecutar
+## Tecnologías
 
-1. #### Clonar el repositorio y situarse en la raíz:
+- **Backend:** Python 3.11 + FastAPI.
+- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.0 async (asyncpg). El esquema lo manejan las migraciones de Alembic: al arrancar, el contenedor del backend aplica las pendientes (`alembic upgrade head`).
+- **Frontend:** React 18 + TypeScript + Vite + Tailwind CSS 4. De Radix UI se usan solo los primitives instalados (`Label` y `Slot`).
+- **Contenedores:** Docker con Compose v2.
 
-``` bash
-cd meditrace
-```
+## Cómo correr el proyecto
 
-2. #### Levantar el entorno con Docker Compose:
+### Requisitos
 
-``` bash
-docker compose up --build
-```
-*(Agregando `-d` al final se corren los contenedores en segundo plano).*
+- Docker con Compose v2 (Docker Desktop o Docker Engine con el plugin `docker compose`). El servicio tiene que estar corriendo.
+- Para correr los checks fuera de Docker (opcional): Python 3.11 y Node 22.22.2 o superior dentro de la rama 22 (es la versión de `frontend/Dockerfile`; algunas dependencias de desarrollo la exigen).
 
-3. #### Verificar los servicios:
+### Pasos
 
-- **Frontend (React + Vite):** http://localhost:5173
-- **Documentación Interactiva (Swagger):** http://localhost:8000/docs
-- **Base de Datos PostgreSQL:** Conexión en `localhost:5432` (Usuario: `postgres`, Password: `postgrespassword`, BD: `meditrace_db`).
+1. Cloná el repositorio y entrá en la carpeta:
 
-### 🛑 Comandos Útiles
+   ```bash
+   git clone https://github.com/MateoGonzalezPautaso/MediTrace.git
+   cd MediTrace
+   ```
 
-- #### Detener los contenedores:
+2. (Opcional en desarrollo) Copiá las variables de ejemplo:
 
-``` bash
-docker compose down
-```
+   ```bash
+   cp .env.example .env
+   ```
 
-- #### Detener y borrar los volúmenes de datos de PostgreSQL:
+   Compose funciona sin `.env`: todas las variables de desarrollo ya están en `docker-compose.yml`. Del `.env` de la raíz solo toma `SECRET_KEY`; el resto se lista como referencia. Si vas a correr el backend sin Docker, usá `backend/.env.example` → `backend/.env`.
 
-``` bash
-docker compose down -v
-```
+   `ENVIRONMENT` vale `development` en Compose. Con cualquier otro valor (`production`, `staging`, …) el backend **se niega a arrancar** si `SECRET_KEY` sigue siendo la de ejemplo o si `REFRESH_COOKIE_SECURE` es `false`.
 
-- #### Ver logs del Backend en tiempo real:
+3. Levantá el entorno:
 
-``` bash
-docker compose logs -f backend
-```
+   ```bash
+   docker compose up --build
+   ```
 
-- #### Después de cambiar `package.json` del frontend (deps nuevas):
+   Con `-d` al final los contenedores corren en segundo plano.
 
-El frontend usa un volumen anónimo para `/app/node_modules` y Docker Compose **reusa ese volumen** entre recreaciones, así que las dependencias nuevas quedan tapadas por las viejas y el container de Vite crashea con `Cannot find package '...'`. Hay que renovar el volumen:
+4. Verificá los servicios:
 
-``` bash
-docker compose up -d --build --renew-anon-volumes frontend
-```
+   - **Frontend (React + Vite):** http://localhost:5173
+   - **Documentación interactiva de la API (Swagger):** http://localhost:8000/docs
+   - **PostgreSQL:** `127.0.0.1:5432` (usuario `postgres`, contraseña `postgrespassword`, base `meditrace_db`). El puerto queda publicado solo en la interfaz local de tu máquina, no en la red.
 
-> Esto **no** borra la base de datos. Para limpiar todo, `docker compose down -v`.
+Las migraciones se aplican solas: después de traer cambios con migraciones nuevas, alcanza con `docker compose up --build`. El contenedor del backend corre `scripts/start.sh`, que ejecuta `alembic upgrade head` y después levanta la API.
 
-- #### Correr los tests:
+> [!WARNING]
+> **Paso único si tu base de desarrollo es anterior a Alembic.** Si la creaste antes de que el proyecto tuviera migraciones, el backend no arranca hasta hacer una de estas dos cosas:
+>
+> - **Recomendado:** empezar de cero. Se borran los datos de desarrollo.
+>
+>   ```bash
+>   docker compose down -v
+>   docker compose up --build
+>   ```
+>
+> - **Conservar los datos:** marcar la base como migrada sin tocarla. Se usa `run` y no `exec` porque, con una base vieja, el contenedor del backend no llega a arrancar (`alembic upgrade head` choca con las tablas que ya existen):
+>
+>   ```bash
+>   docker compose run --rm backend alembic stamp head
+>   docker compose up --build
+>   ```
+>
+>   Solo sirve si la base ya tiene el esquema de los modelos actuales. Los nombres de las restricciones pueden no coincidir con los de las migraciones, y una migración futura que las toque podría fallar.
+>
+> Después de este paso no hace falta volver a usar `down -v`: los cambios de esquema llegan como migraciones.
 
-``` bash
-docker compose exec backend pytest -v
+### Comandos útiles
+
+- Detener los contenedores:
+
+  ```bash
+  docker compose down
+  ```
+
+- Detener y borrar los volúmenes (incluida la base de PostgreSQL):
+
+  ```bash
+  docker compose down -v
+  ```
+
+- Ver los logs del backend en tiempo real:
+
+  ```bash
+  docker compose logs -f backend
+  ```
+
+- Después de cambiar `package.json` del frontend (dependencias nuevas):
+
+  El frontend usa un volumen anónimo para `/app/node_modules` y Docker Compose **reusa ese volumen** entre recreaciones, así que las dependencias nuevas quedan tapadas por las viejas y el contenedor de Vite falla con `Cannot find package '...'`. Hay que renovar el volumen:
+
+  ```bash
+  docker compose up -d --build --renew-anon-volumes frontend
+  ```
+
+  Esto **no** borra la base de datos. Para limpiar todo, `docker compose down -v`.
+
+## Desarrollo y checks
+
+Son los mismos checks que corre la CI (`.github/workflows/ci.yml`) en cada PR a `main`. Corrélos antes de abrir el PR.
+
+| Parte | Check | Comando |
+|---|---|---|
+| Backend | Lint | `ruff check .` |
+| Backend | Tests (SQLite en memoria, no necesitan PostgreSQL) | `pytest` |
+| Frontend | Lint (corta también con warnings) | `npm run lint` |
+| Frontend | Tipos | `npm run typecheck` |
+| Frontend | Tests (incluye auditorías axe) | `npm test` |
+| Frontend | Build | `npm run build` |
+
+La CI además aplica las migraciones sobre un SQLite descartable y corre `alembic check`: falla si un modelo cambió sin su migración. En los PR hacia `main` también corre toda la suite del backend contra PostgreSQL 15 (job «Backend contra PostgreSQL»), porque SQLite acepta cosas que PostgreSQL rechaza.
+
+Para correr esa misma suite contra PostgreSQL en tu máquina, apuntá `TEST_DATABASE_URL` a una base **vacía y descartable** (los tests crean y borran las tablas), por ejemplo `TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgrespassword@localhost:5432/meditrace_test pytest`. Nunca uses `meditrace_db`.
+
+### Con Docker Compose (con los contenedores levantados)
+
+```bash
+docker compose exec backend ruff check .
+docker compose exec backend pytest
+
+docker compose exec frontend npm run lint
+docker compose exec frontend npm run typecheck
 docker compose exec frontend npm test
+docker compose exec frontend npm run build
 ```
+
+### Localmente, sin Docker
+
+Backend, con Python 3.11:
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # en Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+ruff check .
+pytest
+```
+
+Frontend, con Node 22.22.2+ (rama 22):
+
+```bash
+cd frontend
+npm ci
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Para correr el frontend fuera de Docker contra el backend local, copiá `frontend/.env.example` a `frontend/.env.local` (Git lo ignora) y corré `npm run dev`. Sin `VITE_API_URL` el cliente usa `/api/v1` relativo y Vite no tiene proxy, así que las llamadas fallan.
+
+### Migraciones de la base
+
+Si cambiás un modelo del backend, generá la migración, revisala a mano e incluila en el mismo PR:
+
+```bash
+docker compose exec backend alembic revision --autogenerate -m "agregar tabla de tomas"
+docker compose exec backend alembic upgrade head
+```
+
+Un modelo nuevo tiene que importarse en `backend/app/db/all_models.py`, o autogenerate no ve su tabla. El detalle está en [`backend/AGENTS.md`](backend/AGENTS.md#base-de-datos).
+
+### Script de demostración del consentimiento
+
+`backend/scripts/consent_demo.py` recorre el flujo de consentimiento informado contra la API real:
+
+```bash
+docker compose exec -T backend python /app/scripts/consent_demo.py
+```
+
+Tené en cuenta que **escribe en la base de desarrollo** (crea una cuenta sintética nueva en cada corrida) y que el registro tiene un límite de intentos por IP: correrlo varias veces seguidas puede devolver `429` durante unos minutos.
+
+## Documentación
+
+- [Arquitectura](docs/arquitectura.md): contenedores, capas, sesión, consentimiento y límites de intentos.
+- [API](docs/api.md): endpoints, códigos de error y paginación.
+- [Modelo de datos](docs/modelo-de-datos.md): tablas actuales y planificadas.
+- [Estado de las historias de usuario](docs/estado-historias.md).
+- [Decisiones de diseño](docs/decisiones/): una por archivo, con el problema, la decisión y su impacto. La primera es la de [HU17 «según necesidad»](docs/decisiones/0001-hu17-segun-necesidad.md).
+- [Cómo contribuir](CONTRIBUTING.md): ramas, commits, PR y Definition of Done.
+- [Skill de frontend](.agents/skills/meditrace-frontend/README.md) para agentes de código.
+- [Reglas de desarrollo](docs/ai-development-rules.md) y [decisiones de UI](docs/ui-decisions.md).
+- Instrucciones para agentes de IA: [`AGENTS.md`](AGENTS.md), [`backend/AGENTS.md`](backend/AGENTS.md), [`frontend/AGENTS.md`](frontend/AGENTS.md) y [flujo de trabajo de frontend](docs/ai-frontend-workflow.md).

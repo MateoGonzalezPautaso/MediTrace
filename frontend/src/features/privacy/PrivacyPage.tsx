@@ -1,20 +1,22 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { useAuth } from '../../context/AuthContext';
-import { extractErrorMessage } from '../../services/authService';
+import { extractErrorMessage } from '../../services/errors';
 import {
   fetchConsentHistory,
   fetchConsentState,
   grantConsent,
   revokeConsent,
 } from '../../services/consentService';
+import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { usePrivacyNotice } from '../../hooks/usePrivacyNotice';
 import { cn } from '../../utils/cn';
 import { formatTimestamp } from '../../utils/date';
+import { withFinalPeriod } from '../../utils/text';
 import type {
+  ConsentOption,
   ConsentRecord,
   ConsentRevocation,
   ConsentState,
@@ -31,9 +33,53 @@ function eventLabel(event: string): string {
   return EVENT_LABELS[event] ?? event;
 }
 
+// state/consequences: after accepting or revoking. revoke-step/revoke-button:
+// when the revocation step opens and when it is cancelled.
+type FocusTarget = 'state' | 'consequences' | 'revoke-step' | 'revoke-button';
+
+// Ids of the revocation step: the confirm button is described by the consequences.
+const REVOKE_HEADING_ID = 'revocar-titulo';
+const REVOKE_CONSEQUENCES_ID = 'revocar-consecuencias';
+
+function ConsequenceList({ id, consequences }: { id?: string; consequences: string[] }) {
+  return (
+    <ul id={id} className="mt-2 flex list-disc flex-col gap-2 pl-5 text-slate-700">
+      {consequences.map((consequence) => (
+        <li key={consequence}>{consequence}</li>
+      ))}
+    </ul>
+  );
+}
+
+function OptionList({ options }: { options: ConsentOption[] }) {
+  return (
+    <ul className="mt-2 flex flex-col gap-3">
+      {options.map((option) => (
+        <li key={option.code} className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+          <p className="font-semibold text-slate-900">{option.label}</p>
+          <p className="text-sm text-slate-700">{option.description}</p>
+          <p
+            className={cn(
+              'mt-1 text-sm font-semibold',
+              option.available ? 'text-emerald-800' : 'text-slate-600',
+            )}
+          >
+            {option.available ? 'Disponible' : 'Todavía no disponible'}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ProtectedRoute only mounts this page with an authenticated session.
 export function PrivacyPage() {
-  const { status } = useAuth();
-  const { notice, isLoading: isNoticeLoading } = usePrivacyNotice();
+  const {
+    notice,
+    isLoading: isNoticeLoading,
+    loadError: noticeLoadError,
+    reload: reloadNotice,
+  } = usePrivacyNotice();
 
   const [state, setState] = useState<ConsentState | null>(null);
   const [records, setRecords] = useState<ConsentRecord[]>([]);
@@ -44,14 +90,20 @@ export function PrivacyPage() {
   const [isRevoking, setIsRevoking] = useState(false);
   const [reason, setReason] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+  // Grows on each rejected accept/revoke: the focus moves to the error alert.
+  const [actionFailureCount, setActionFailureCount] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [revocation, setRevocation] = useState<ConsentRevocation | null>(null);
+  // After accepting or revoking, the button that had the focus disappears: the
+  // focus moves to the heading that describes the result.
+  const [focusTarget, setFocusTarget] = useState<{ target: FocusTarget } | null>(null);
+  const stateHeadingRef = useRef<HTMLHeadingElement>(null);
+  const consequencesHeadingRef = useRef<HTMLHeadingElement>(null);
+  const revokeHeadingRef = useRef<HTMLHeadingElement>(null);
+  const revokeActionRef = useRef<HTMLDivElement>(null);
+  const actionErrorRef = useFocusOnFailure(actionFailureCount);
 
   useEffect(() => {
-    if (status !== 'authenticated') {
-      return;
-    }
-
     let cancelled = false;
 
     Promise.all([fetchConsentState(), fetchConsentHistory()])
@@ -61,6 +113,7 @@ export function PrivacyPage() {
         }
         setState(consentState);
         setRecords(history.records);
+        setLoadError(null);
       })
       .catch((error: unknown) => {
         if (cancelled) {
@@ -77,13 +130,32 @@ export function PrivacyPage() {
     return () => {
       cancelled = true;
     };
-  }, [status, attempt]);
+  }, [attempt]);
+
+  useEffect(() => {
+    if (focusTarget === null) {
+      return;
+    }
+    const targets: Record<FocusTarget, HTMLElement | null> = {
+      state: stateHeadingRef.current,
+      consequences: consequencesHeadingRef.current,
+      'revoke-step': revokeHeadingRef.current,
+      'revoke-button': revokeActionRef.current?.querySelector('button') ?? null,
+    };
+    targets[focusTarget.target]?.focus();
+  }, [focusTarget]);
 
   // El reintento se dispara desde la UI, así que la resincronización de estado se
   // hace acá y no en el effect (que solo debe leer el resultado del fetch).
   const reload = useCallback(() => {
     setIsLoading(true);
     setLoadError(null);
+    setAttempt((current) => current + 1);
+  }, []);
+
+  // After a decision the state and history are read again without hiding the
+  // page, so the result the person is reading stays mounted.
+  const reloadInBackground = useCallback(() => {
     setAttempt((current) => current + 1);
   }, []);
 
@@ -102,13 +174,15 @@ export function PrivacyPage() {
       setState(nextState);
       setIsRevoking(false);
       setReason('');
-      reload();
+      setFocusTarget({ target: 'state' });
+      reloadInBackground();
     } catch (error) {
       setActionError(extractErrorMessage(error));
+      setActionFailureCount((current) => current + 1);
     } finally {
       setIsSubmitting(false);
     }
-  }, [notice, reload]);
+  }, [notice, reloadInBackground]);
 
   const handleRevoke = useCallback(async () => {
     setActionError(null);
@@ -120,38 +194,50 @@ export function PrivacyPage() {
       setRevocation(result);
       setIsRevoking(false);
       setReason('');
-      reload();
+      setFocusTarget({ target: 'consequences' });
+      reloadInBackground();
     } catch (error) {
       setActionError(extractErrorMessage(error));
+      setActionFailureCount((current) => current + 1);
     } finally {
       setIsSubmitting(false);
     }
-  }, [reason, reload]);
+  }, [reason, reloadInBackground]);
 
-  if (status === 'restoring') {
-    return (
-      <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-10">
-        <p aria-live="polite" className="text-slate-700">
-          Verificando tu sesión…
-        </p>
-      </main>
-    );
-  }
+  const openRevocation = useCallback(() => {
+    setActionError(null);
+    setRevocation(null);
+    setIsRevoking(true);
+    setFocusTarget({ target: 'revoke-step' });
+  }, []);
 
-  if (status !== 'authenticated') {
-    return <Navigate to="/login" replace />;
+  const cancelRevocation = useCallback(() => {
+    setIsRevoking(false);
+    setReason('');
+    setActionError(null);
+    setFocusTarget({ target: 'revoke-button' });
+  }, []);
+
+  // Escape inside the revocation step works like its "Cancelar" button.
+  function handleRevokeKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === 'Escape' && !isSubmitting) {
+      event.preventDefault();
+      cancelRevocation();
+    }
   }
 
   return (
     <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-10">
       <h1 className="text-2xl font-bold text-slate-900">Privacidad y consentimiento</h1>
       <p className="mt-2 text-slate-700">
-        Mirá qué datos tratamos, cuándo aceptaste estas condiciones y cambia tu
+        Mirá qué datos tratamos, cuándo aceptaste estas condiciones y cambiá tu
         decisión cuando quieras.
       </p>
 
       <div aria-live="polite" className="mt-6 flex flex-col gap-6">
-        {isLoading ? <p className="text-slate-700">Cargando tu consentimiento…</p> : null}
+        {isLoading && state === null ? (
+          <p className="text-slate-700">Cargando tu consentimiento…</p>
+        ) : null}
 
         {loadError !== null ? (
           <Alert tone="error" title="No pudimos leer tu consentimiento">
@@ -163,10 +249,15 @@ export function PrivacyPage() {
         ) : null}
       </div>
 
-      {!isLoading && loadError === null && state !== null ? (
+      {state !== null ? (
         <div className="mt-6 flex flex-col gap-6">
           <section aria-labelledby="estado-titulo">
-            <h2 id="estado-titulo" className="text-lg font-bold text-slate-900">
+            <h2
+              id="estado-titulo"
+              ref={stateHeadingRef}
+              tabIndex={-1}
+              className="text-lg font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
+            >
               Tu consentimiento
             </h2>
 
@@ -177,7 +268,7 @@ export function PrivacyPage() {
                     <p>
                       Aceptaste la versión{' '}
                       <span className="font-semibold">{state.policy_version}</span> el{' '}
-                      {state.granted_at !== null ? formatTimestamp(state.granted_at) : '—'}.
+                      {state.granted_at !== null ? withFinalPeriod(formatTimestamp(state.granted_at)) : '—.'}
                     </p>
                   </Alert>
 
@@ -196,9 +287,9 @@ export function PrivacyPage() {
                     {state.revoked_at !== null ? (
                       <>
                         Lo revocaste el{' '}
-                        {formatTimestamp(state.revoked_at)}.
+                        {withFinalPeriod(formatTimestamp(state.revoked_at))}
                         {state.revoked_reason !== null
-                          ? ` Motivo: ${state.revoked_reason}.`
+                          ? ` Motivo: ${withFinalPeriod(state.revoked_reason)}`
                           : ''}
                       </>
                     ) : (
@@ -226,16 +317,12 @@ export function PrivacyPage() {
               ) : null}
 
               {state.granted && !isRevoking ? (
-                <div>
+                <div ref={revokeActionRef}>
                   <Button
                     type="button"
                     variant="secondary"
                     disabled={isSubmitting}
-                    onClick={() => {
-                      setActionError(null);
-                      setRevocation(null);
-                      setIsRevoking(true);
-                    }}
+                    onClick={openRevocation}
                   >
                     Revocar el consentimiento
                   </Button>
@@ -245,23 +332,61 @@ export function PrivacyPage() {
           </section>
 
           {actionError !== null ? (
-            <Alert tone="error" title="No pudimos completar la operación">
+            <Alert tone="error" title="No pudimos completar la operación" focusRef={actionErrorRef}>
               <p>{actionError}</p>
             </Alert>
           ) : null}
 
           {isRevoking ? (
-            <section aria-labelledby="revocar-titulo" className="rounded-xl bg-white p-6 ring-1 ring-slate-300">
-              <h2 id="revocar-titulo" className="text-lg font-bold text-slate-900">
+            <section
+              aria-labelledby={REVOKE_HEADING_ID}
+              onKeyDown={handleRevokeKeyDown}
+              className="rounded-xl bg-white p-6 ring-1 ring-slate-300"
+            >
+              <h2
+                id={REVOKE_HEADING_ID}
+                ref={revokeHeadingRef}
+                tabIndex={-1}
+                className="text-lg font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
+              >
                 Revocar el consentimiento
               </h2>
               <p className="mt-2 text-sm text-slate-700">
                 Al revocar dejás de autorizar el uso de tus datos para las finalidades
-                de estas condiciones. En el paso siguiente vas a ver qué implica y qué
+                de estas condiciones. Antes de confirmar, revisá qué implica y qué
                 opciones te quedan.
               </p>
 
-              <div className="mt-4 flex flex-col gap-4">
+              {/* HU03: the consequences are read before confirming, not only after. */}
+              <div aria-live="polite" className="mt-4">
+                {notice !== null ? (
+                  <>
+                    <h3 className="font-semibold text-slate-900">Si revocás tu consentimiento</h3>
+                    <ConsequenceList
+                      id={REVOKE_CONSEQUENCES_ID}
+                      consequences={notice.revocation_consequences}
+                    />
+                    <h4 className="mt-4 font-semibold text-slate-900">
+                      Qué opciones te quedan después
+                    </h4>
+                    <OptionList options={notice.revocation_options} />
+                  </>
+                ) : isNoticeLoading ? (
+                  <p className="text-sm text-slate-700">Cargando qué implica revocar…</p>
+                ) : noticeLoadError !== null ? (
+                  <Alert tone="error" title="No pudimos cargar qué implica revocar">
+                    <p>
+                      Volvé a intentar para leer las consecuencias antes de confirmar.
+                      Si confirmás igual, te las mostramos después de revocar.
+                    </p>
+                    <Button type="button" variant="secondary" className="mt-3" onClick={reloadNotice}>
+                      Volver a intentar
+                    </Button>
+                  </Alert>
+                ) : null}
+              </div>
+
+              <div className="mt-6 flex flex-col gap-4">
                 <div className="flex flex-col gap-2">
                   <label
                     htmlFor="motivo-revocacion"
@@ -276,7 +401,7 @@ export function PrivacyPage() {
                     value={reason}
                     onChange={(event) => setReason(event.target.value)}
                     disabled={isSubmitting}
-                    className="w-full rounded-lg border-2 border-slate-400 bg-white px-3 py-2 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 disabled:bg-slate-100"
+                    className="w-full rounded-lg border-2 border-control-border bg-white px-3 py-2 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 disabled:bg-slate-100"
                   />
                   <p className="text-sm text-slate-700">
                     Se guarda junto con la fecha de la revocación.
@@ -287,6 +412,7 @@ export function PrivacyPage() {
                   <Button
                     type="button"
                     disabled={isSubmitting}
+                    aria-describedby={notice !== null ? REVOKE_CONSEQUENCES_ID : undefined}
                     onClick={() => void handleRevoke()}
                   >
                     {isSubmitting ? 'Revocando…' : 'Confirmar revocación'}
@@ -295,11 +421,7 @@ export function PrivacyPage() {
                     type="button"
                     variant="secondary"
                     disabled={isSubmitting}
-                    onClick={() => {
-                      setIsRevoking(false);
-                      setReason('');
-                      setActionError(null);
-                    }}
+                    onClick={cancelRevocation}
                   >
                     Cancelar
                   </Button>
@@ -313,7 +435,12 @@ export function PrivacyPage() {
               aria-labelledby="consecuencias-titulo"
               className="rounded-xl bg-white p-6 ring-1 ring-slate-300"
             >
-              <h2 id="consecuencias-titulo" className="text-lg font-bold text-slate-900">
+              <h2
+                id="consecuencias-titulo"
+                ref={consequencesHeadingRef}
+                tabIndex={-1}
+                className="text-lg font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
+              >
                 Qué pasa ahora
               </h2>
 
@@ -327,32 +454,10 @@ export function PrivacyPage() {
               <h3 className="mt-5 font-semibold text-slate-900">
                 Consecuencias de esta revocación
               </h3>
-              <ul className="mt-2 flex list-disc flex-col gap-2 pl-5 text-slate-700">
-                {revocation.consequences.map((consequence) => (
-                  <li key={consequence}>{consequence}</li>
-                ))}
-              </ul>
+              <ConsequenceList consequences={revocation.consequences} />
 
               <h3 className="mt-5 font-semibold text-slate-900">Qué podés hacer ahora</h3>
-              <ul className="mt-2 flex flex-col gap-3">
-                {revocation.available_options.map((option) => (
-                  <li
-                    key={option.code}
-                    className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200"
-                  >
-                    <p className="font-semibold text-slate-900">{option.label}</p>
-                    <p className="text-sm text-slate-700">{option.description}</p>
-                    <p
-                      className={cn(
-                        'mt-1 text-sm font-semibold',
-                        option.available ? 'text-emerald-800' : 'text-slate-600',
-                      )}
-                    >
-                      {option.available ? 'Disponible' : 'Todavía no disponible'}
-                    </p>
-                  </li>
-                ))}
-              </ul>
+              <OptionList options={revocation.available_options} />
             </section>
           ) : null}
 
@@ -368,7 +473,14 @@ export function PrivacyPage() {
             {records.length === 0 ? (
               <p className="mt-3 text-slate-700">Todavía no hay decisiones registradas.</p>
             ) : (
-              <div className="mt-3 overflow-x-auto">
+              // At narrow widths the table scrolls sideways: the container takes
+              // the focus so the keyboard can scroll it, and it has a name.
+              <div
+                role="region"
+                aria-label="Historial de decisiones (desplazable)"
+                tabIndex={0}
+                className="mt-3 overflow-x-auto rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
+              >
                 <table className="w-full border-collapse text-left text-sm">
                   <caption className="sr-only">
                     Historial de decisiones de consentimiento, de la más reciente a la más

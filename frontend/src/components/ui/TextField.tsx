@@ -21,6 +21,8 @@ export interface TextFieldProps {
   inputRef?: Ref<HTMLInputElement>;
   appearance?: 'default' | 'brand';
   passwordVisibilityLabel?: string;
+  /** Id of another element that also describes the field, e.g. the error of its group. */
+  describedBy?: string;
 }
 
 const CONTROL_CLASSES =
@@ -42,6 +44,7 @@ export function TextField({
   inputRef,
   appearance = 'default',
   passwordVisibilityLabel = 'contraseña',
+  describedBy: extraDescribedBy,
 }: TextFieldProps) {
   const generatedId = useId();
   const inputId = `${name}-${generatedId}`;
@@ -54,7 +57,7 @@ export function TextField({
   const hasError = Boolean(error);
   const isBrand = appearance === 'brand';
 
-  const describedBy = [hint ? hintId : null, hasError ? errorId : null]
+  const describedBy = [hint ? hintId : null, hasError ? errorId : null, extraDescribedBy ?? null]
     .filter((entry): entry is string => entry !== null)
     .join(' ');
 
@@ -92,7 +95,7 @@ export function TextField({
           onChange={(event) => onChange(event.target.value)}
           className={cn(
             CONTROL_CLASSES,
-            hasError ? 'border-red-700' : 'border-slate-400',
+            hasError ? 'border-red-700' : 'border-control-border',
             isBrand && 'min-h-12 rounded-md border bg-surface text-ink focus-visible:outline-focus disabled:bg-canvas disabled:text-muted',
             isBrand && (hasError ? 'border-danger' : 'border-control-border'),
             isPassword ? 'pr-12' : undefined,

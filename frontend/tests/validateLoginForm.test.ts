@@ -4,6 +4,7 @@ import {
   LOGIN_VALIDATION_SUMMARY_MESSAGE,
   validateLoginForm,
 } from '../src/hooks/useLoginForm';
+import { PASSWORD_TOO_LONG_MESSAGE } from '../src/utils/credentials';
 
 const VALID = { email: 'ana.perez@example.com', password: 'Synthetic#2026' };
 
@@ -80,5 +81,12 @@ describe('validateLoginForm', () => {
       expect(message?.toLowerCase()).not.toContain('contraseña incorrecta');
       expect(message?.toLowerCase()).not.toContain('no existe');
     }
+  });
+
+  it('rejects a password the backend could never accept (over 72 bytes)', () => {
+    expect(validateLoginForm({ ...VALID, password: 'á'.repeat(37) })).toEqual({
+      password: PASSWORD_TOO_LONG_MESSAGE,
+    });
+    expect(validateLoginForm({ ...VALID, password: 'á'.repeat(36) })).toEqual({});
   });
 });

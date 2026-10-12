@@ -1,9 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, HTTPException, Request, Response, status
 
-from app.api.deps import CurrentUser
+from app.api.deps import CurrentUser, DbSession, client_ip, enforce_rate_limit
 from app.core.config import get_settings
-from app.core.database import get_db
+from app.core.rate_limit import RateLimitRule
 from app.schemas.user import (
     AuthResponse,
     LogoutResponse,
@@ -22,6 +21,20 @@ from app.services.auth_service import (
 router = APIRouter(prefix="/auth", tags=["Autenticación"])
 
 settings = get_settings()
+
+_TOO_MANY_ATTEMPTS = {429: {"description": "Demasiados intentos. Incluye Retry-After."}}
+
+
+def _login_rule() -> RateLimitRule:
+    return RateLimitRule(settings.login_rate_limit, settings.login_rate_window_seconds)
+
+
+def _register_rule() -> RateLimitRule:
+    return RateLimitRule(settings.register_rate_limit, settings.register_rate_window_seconds)
+
+
+def _refresh_rule() -> RateLimitRule:
+    return RateLimitRule(settings.refresh_rate_limit, settings.refresh_rate_window_seconds)
 
 
 def _set_refresh_cookie(response: Response, token: str) -> None:
@@ -57,13 +70,23 @@ def _clear_refresh_cookie(response: Response) -> None:
     response_model=AuthResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Crear una cuenta en MediTrace",
+    responses=_TOO_MANY_ATTEMPTS,
 )
 async def register(
     payload: UserRegisterRequest,
-    db: AsyncSession = Depends(get_db),
+    request: Request,
+    response: Response,
+    db: DbSession,
 ) -> AuthResponse:
-    """Registra una cuenta nueva y devuelve el token de acceso."""
-    return await register_user(db, payload)
+    """Registra una cuenta nueva y deja la sesión iniciada.
+
+    Igual que el inicio de sesión: el token de acceso va en el cuerpo y el refresh
+    token en una cookie httpOnly.
+    """
+    enforce_rate_limit("register", client_ip(request), _register_rule())
+    session = await register_user(db, payload)
+    _set_refresh_cookie(response, session.refresh_token)
+    return session.response
 
 
 @router.post(
@@ -73,18 +96,23 @@ async def register(
     responses={
         401: {"description": "Correo o contraseña incorrectos."},
         403: {"description": "La cuenta está deshabilitada."},
+        **_TOO_MANY_ATTEMPTS,
     },
 )
 async def login(
     payload: UserLoginRequest,
+    request: Request,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> AuthResponse:
     """Valida las credenciales y devuelve el token de acceso.
 
     El refresh token viaja en una cookie httpOnly y no en el cuerpo de la
     respuesta.
     """
+    # Keyed by address and account: one person mistyping cannot lock out others
+    # behind the same NAT, and one address cannot brute force a single account.
+    enforce_rate_limit("login", f"{client_ip(request)}:{payload.email.lower()}", _login_rule())
     session = await authenticate_user(db, payload)
     _set_refresh_cookie(response, session.refresh_token)
     return session.response
@@ -94,18 +122,19 @@ async def login(
     "/refresh",
     response_model=AuthResponse,
     summary="Renovar el token de acceso",
-    responses={401: {"description": "No hay sesión activa."}},
+    responses={401: {"description": "No hay sesión activa."}, **_TOO_MANY_ATTEMPTS},
 )
 async def refresh(
     request: Request,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> AuthResponse:
     """Entrega un token de acceso nuevo rotando el refresh token.
 
     Cada uso invalida el token anterior: si alguien reutiliza uno que ya se usó,
     se revoca toda la familia de sesiones.
     """
+    enforce_rate_limit("refresh", client_ip(request), _refresh_rule())
     plain_token = request.cookies.get(settings.refresh_cookie_name)
     if not plain_token:
         raise HTTPException(
@@ -126,7 +155,7 @@ async def refresh(
 async def logout(
     request: Request,
     response: Response,
-    db: AsyncSession = Depends(get_db),
+    db: DbSession,
 ) -> LogoutResponse:
     """Revoca la sesión y borra la cookie."""
     await logout_session(db, request.cookies.get(settings.refresh_cookie_name))

@@ -40,6 +40,16 @@ export function TreatmentDetailPage() {
         Volver a mis tratamientos
       </Link>
 
+      {treatment && !isLoading && loadError === null ? (
+        <h1 className="mt-6 break-words text-2xl font-bold text-slate-900">
+          {treatment.medication.name}
+        </h1>
+      ) : (
+        // Every state keeps a page heading, so screen reader users can orient
+        // themselves while loading or after an error.
+        <h1 className="mt-6 text-2xl font-bold text-slate-900">Detalle del tratamiento</h1>
+      )}
+
       {isLoading ? (
         <p aria-live="polite" className="mt-8 text-slate-700">
           Cargando el tratamiento…
@@ -59,13 +69,6 @@ export function TreatmentDetailPage() {
         </div>
       ) : treatment ? (
         <>
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <h1 className="break-words text-2xl font-bold text-slate-900">
-              {treatment.medication.name}
-            </h1>
-            <TreatmentStatusBadge treatment={treatment} />
-          </div>
-
           <dl className="mt-8 divide-y divide-slate-200 rounded-xl bg-white px-6 shadow-sm ring-1 ring-slate-300">
             {rows.map(([label, value]) => (
               <div key={label} className="grid gap-1 py-4 sm:grid-cols-3 sm:gap-4">

@@ -24,7 +24,7 @@ class ConsentRecord(Base):
     conditions appends a new ``granted`` row. Nothing is overwritten, so the whole
     sequence of acceptances and withdrawals stays on record.
 
-The current state is the last row, which is what
+    The current state is the last row, which is what
     :func:`app.services.consent_service.get_consent_status` reads. A row is only ever
     inserted once per request, and ``created_at`` is set by the application instead of
     by ``server_default`` because Postgres resolves ``now()`` to the start of the

@@ -1,7 +1,14 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { extractErrorMessage, extractValidationIssues } from '../services/authService';
+import {
+  extractErrorMessage,
+  extractValidationIssues,
+  fieldErrorsFromIssues,
+  isConsentRequiredError,
+  issueRootField,
+} from '../services/errors';
+import type { ApiValidationIssue } from '../services/errors';
 import type { TreatmentPayload } from '../types/treatment';
 
 export interface TreatmentFormValues {
@@ -29,6 +36,21 @@ function isValidDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+// Fields that show their own error message. `is_continuous` has none: an issue
+// about it only appears in the form-level alert.
+const FIELDS_WITH_ERRORS: readonly TreatmentFormField[] = [
+  'medication_id',
+  'quantity',
+  'frequency_hours',
+  'start_date',
+  'end_date',
+];
+
+function treatmentFieldFor(issue: ApiValidationIssue): TreatmentFormField | undefined {
+  const field = issueRootField(issue);
+  return FIELDS_WITH_ERRORS.find((candidate) => candidate === field);
 }
 
 export function validateTreatmentForm(values: TreatmentFormValues): TreatmentFormErrors {
@@ -59,8 +81,11 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
   const [values, setValues] = useState<TreatmentFormValues>(EMPTY_VALUES);
   const [errors, setErrors] = useState<TreatmentFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [requiresConsent, setRequiresConsent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
+  // Grows each time the server rejects a submit without pointing at a field.
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [successCount, setSuccessCount] = useState(0);
   const [firstInvalidField, setFirstInvalidField] = useState<TreatmentFormField | null>(null);
 
@@ -76,6 +101,7 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
       ...(field === 'is_continuous' ? { end_date: undefined } : {}),
     }));
     setFormError(null);
+    setRequiresConsent(false);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -83,6 +109,7 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
     if (isSubmitting) return;
     setSubmitAttempt((current) => current + 1);
     setFormError(null);
+    setRequiresConsent(false);
     const validation = validateTreatmentForm(values);
     const firstInvalid = (Object.keys(validation) as TreatmentFormField[])[0] ?? null;
     setErrors(validation);
@@ -104,17 +131,16 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
       setValues(EMPTY_VALUES);
       setSuccessCount((current) => current + 1);
     } catch (error) {
-      const issues = extractValidationIssues(error);
-      const serverErrors: TreatmentFormErrors = {};
-      for (const issue of issues) {
-        const field = String(issue.loc[issue.loc.length - 1]);
-        if (field in EMPTY_VALUES) serverErrors[field as TreatmentFormField] = issue.msg;
-      }
+      // Each message goes next to its field; the alert lists them all, labelled.
+      const serverErrors = fieldErrorsFromIssues(extractValidationIssues(error), treatmentFieldFor);
+      const firstServerField = FIELDS_WITH_ERRORS.find((field) => serverErrors[field]) ?? null;
       setErrors(serverErrors);
-      setFirstInvalidField((Object.keys(serverErrors) as TreatmentFormField[])[0] ?? null);
-      setFormError(
-        issues.length ? issues.map((issue) => issue.msg).join(' ') : extractErrorMessage(error),
-      );
+      setFirstInvalidField(firstServerField);
+      setFormError(extractErrorMessage(error));
+      setRequiresConsent(isConsentRequiredError(error));
+      if (firstServerField === null) {
+        setFailedSubmitCount((current) => current + 1);
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -124,8 +150,10 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
     values,
     errors,
     formError,
+    requiresConsent,
     isSubmitting,
     submitAttempt,
+    failedSubmitCount,
     successCount,
     firstInvalidField,
     handleChange,

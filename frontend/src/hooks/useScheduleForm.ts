@@ -1,7 +1,16 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { extractErrorMessage, extractValidationIssues } from '../services/authService';
+import {
+  describeIssues,
+  extractErrorMessage,
+  extractValidationIssues,
+  isConsentRequiredError,
+  issueItemIndex,
+  issueMessage,
+  issueRootField,
+} from '../services/errors';
+import type { ApiValidationIssue } from '../services/errors';
 import type { SchedulePayload } from '../types/schedule';
 
 export const MAX_TIMES_PER_DAY = 24;
@@ -9,7 +18,46 @@ export const MAX_TIMES_PER_DAY = 24;
 export interface ScheduleFormErrors {
   /** Un mensaje por horario, en la misma posición que el horario. */
   times: (string | undefined)[];
+  /** A problem with the times as a whole (amount, spacing) that the API reported. */
+  group?: string;
   form?: string;
+  /** The API rejected the write because the consent is revoked or outdated. */
+  requiresConsent?: boolean;
+}
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MINUTES_PER_DAY = 24 * 60;
+
+function toMinutes(value: string): number {
+  const [hours, minutes] = value.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+/** Allowed deviation from the exact interval, in minutes (mirrors the backend rule). */
+export function spacingTolerance(frequencyHours: number): number {
+  return Math.min(60, frequencyHours * 15);
+}
+
+/**
+ * When the frequency divides the day (every 1, 2, 3, 4, 6, 8 or 12 hours), the
+ * times have to be evenly spread, counting the gap that crosses midnight. The
+ * backend applies the same rule; checking it here avoids a round trip.
+ */
+export function hasEvenSpacing(times: string[], frequencyHours: number): boolean {
+  if (frequencyHours >= 24 || 24 % frequencyHours !== 0 || times.length !== 24 / frequencyHours) {
+    return true;
+  }
+  const sorted = times.map(toMinutes).sort((a, b) => a - b);
+  const expected = frequencyHours * 60;
+  const tolerance = spacingTolerance(frequencyHours);
+  return sorted.every((minute, index) => {
+    const next = index + 1 < sorted.length ? sorted[index + 1] : sorted[0] + MINUTES_PER_DAY;
+    return Math.abs(next - minute - expected) <= tolerance;
+  });
+}
+
+export function spacingErrorMessage(frequencyHours: number): string {
+  return `Los horarios tienen que estar separados cada ${frequencyHours} horas (con hasta ${spacingTolerance(frequencyHours)} minutos de diferencia).`;
 }
 
 function initialTimes(times: string[], requiredTimes: number | null): string[] {
@@ -24,7 +72,7 @@ export function validateScheduleForm(
 ): ScheduleFormErrors {
   const errors: ScheduleFormErrors = { times: times.map(() => undefined) };
   times.forEach((value, index) => {
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+    if (!TIME_PATTERN.test(value)) {
       errors.times[index] = 'Ingresá un horario válido, por ejemplo 08:00.';
     } else if (times.indexOf(value) !== index) {
       errors.times[index] = 'Este horario ya está cargado. No repitas el mismo horario.';
@@ -36,12 +84,49 @@ export function validateScheduleForm(
     errors.form = `El tratamiento es cada ${frequencyHours} horas: indicá ${requiredTimes} ${
       requiredTimes === 1 ? 'horario' : 'horarios'
     } por día.`;
+  } else if (
+    errors.times.every((message) => message === undefined) &&
+    !hasEvenSpacing(times, frequencyHours)
+  ) {
+    errors.form = spacingErrorMessage(frequencyHours);
   }
   return errors;
 }
 
 export function hasScheduleErrors(errors: ScheduleFormErrors): boolean {
-  return errors.form !== undefined || errors.times.some((message) => message !== undefined);
+  return (
+    errors.form !== undefined ||
+    errors.group !== undefined ||
+    errors.times.some((message) => message !== undefined)
+  );
+}
+
+/**
+ * Places the issues of a 422 next to the field they refer to: `['body', 'times']`
+ * goes to the group of times, `['body', 'times', 2]` to the third time sent. The
+ * times are sent sorted, so each position is translated back to the field that
+ * holds that value. The form-level message lists every issue, labelled with the
+ * field position the person sees.
+ */
+export function scheduleErrorsFromIssues(
+  issues: ApiValidationIssue[],
+  sentTimes: string[],
+  fieldTimes: string[],
+): Pick<ScheduleFormErrors, 'times' | 'group' | 'form'> {
+  const times: (string | undefined)[] = fieldTimes.map(() => undefined);
+  let group: string | undefined;
+  const relabelled = issues.map((issue) => {
+    if (issueRootField(issue) !== 'times') return issue;
+    const sentIndex = issueItemIndex(issue);
+    const fieldIndex = sentIndex === undefined ? -1 : fieldTimes.indexOf(sentTimes[sentIndex] ?? '');
+    if (fieldIndex === -1) {
+      group ??= issueMessage(issue);
+      return issue;
+    }
+    times[fieldIndex] ??= issueMessage(issue);
+    return { ...issue, loc: [...issue.loc.slice(0, -1), fieldIndex] };
+  });
+  return { times, group, form: issues.length > 0 ? describeIssues(relabelled) : undefined };
 }
 
 export function useScheduleForm(
@@ -54,6 +139,8 @@ export function useScheduleForm(
   const [errors, setErrors] = useState<ScheduleFormErrors>({ times: [] });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
+  // Grows each time the server rejects a submit without pointing at a time.
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [firstInvalidIndex, setFirstInvalidIndex] = useState<number | null>(null);
   // Índice del horario recién agregado, para llevarle el foco.
   const [addedIndex, setAddedIndex] = useState<number | null>(null);
@@ -97,14 +184,24 @@ export function useScheduleForm(
     }
     clearErrors();
     setIsSubmitting(true);
+    const sentTimes = [...times].sort();
     try {
-      await onSubmit({ times: [...times].sort() });
+      await onSubmit({ times: sentTimes });
       setTimes((current) => [...current].sort());
     } catch (error) {
-      const issues = extractValidationIssues(error);
+      const placed = scheduleErrorsFromIssues(extractValidationIssues(error), sentTimes, times);
+      const invalidTime = placed.times.findIndex((message) => message !== undefined);
+      // A problem with the whole group takes the focus to its first time, which
+      // is described by the group message.
+      const focusIndex = invalidTime !== -1 ? invalidTime : placed.group !== undefined ? 0 : null;
+      setFirstInvalidIndex(focusIndex);
+      if (focusIndex === null) {
+        setFailedSubmitCount((current) => current + 1);
+      }
       setErrors({
-        times: [],
-        form: issues.length ? issues.map((issue) => issue.msg).join(' ') : extractErrorMessage(error),
+        ...placed,
+        form: placed.form ?? extractErrorMessage(error),
+        requiresConsent: isConsentRequiredError(error),
       });
     } finally {
       setIsSubmitting(false);
@@ -116,6 +213,7 @@ export function useScheduleForm(
     errors,
     isSubmitting,
     submitAttempt,
+    failedSubmitCount,
     firstInvalidIndex,
     addedIndex,
     handleChange,

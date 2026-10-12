@@ -99,9 +99,14 @@ async def test_register_is_refused_when_consent_is_false(client: AsyncClient) ->
     response = await client.post("/api/v1/auth/register", json=payload)
 
     assert response.status_code == 422
-    assert response.json()["detail"] == (
-        "Necesita aceptar las condiciones de privacidad para crear una cuenta."
-    )
+    # Same list shape as any other 422, pointed at the consent checkbox.
+    assert response.json()["detail"] == [
+        {
+            "type": "value_error",
+            "loc": ["body", "consent", "granted"],
+            "msg": "Necesita aceptar las condiciones de privacidad para crear una cuenta.",
+        }
+    ]
 
 
 async def test_register_does_not_write_any_ledger_row_without_consent(
@@ -293,6 +298,10 @@ async def test_grant_is_refused_when_consent_is_false(client: AsyncClient) -> No
     )
 
     assert response.status_code == 422
+    # The body of /consent/grant is the consent itself, so the field is ``granted``.
+    assert [(e["loc"], e["type"]) for e in response.json()["detail"]] == [
+        (["body", "granted"], "value_error")
+    ]
 
 
 async def test_grant_requires_a_token(client: AsyncClient) -> None:
@@ -334,6 +343,41 @@ async def test_revoke_returns_the_consequences_and_the_options(
         o["label"].strip() and o["description"].strip()
         for o in body["available_options"]
     )
+
+
+async def test_notice_states_the_revocation_consequences_before_revoking(
+    client: AsyncClient,
+) -> None:
+    """HU03: the person reads what revoking implies before confirming it, without a session."""
+    response = await client.get(NOTICE_URL)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["revocation_consequences"]) >= 3
+    assert all(c.strip() for c in body["revocation_consequences"])
+    assert {o["code"] for o in body["revocation_options"]} >= {
+        "contact_privacy_team",
+        "delete_account",
+    }
+    for option in body["revocation_options"]:
+        assert set(option) == {"code", "label", "description", "available"}
+        assert option["label"].strip() and option["description"].strip()
+    # Account deletion is not implemented: it must not be offered as available.
+    deletion = next(o for o in body["revocation_options"] if o["code"] == "delete_account")
+    assert deletion["available"] is False
+
+
+async def test_notice_and_revocation_promise_the_same_consequences(
+    client: AsyncClient,
+) -> None:
+    """What is shown before confirming is exactly what the revocation then reports."""
+    notice = (await client.get(NOTICE_URL)).json()
+    headers = await _registered(client)
+
+    revocation = (await client.post(REVOKE_URL, headers=headers)).json()
+
+    assert notice["revocation_consequences"] == revocation["consequences"]
+    assert notice["revocation_options"] == revocation["available_options"]
 
 
 async def test_revoke_works_without_a_body(client: AsyncClient) -> None:

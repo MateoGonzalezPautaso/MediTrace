@@ -118,3 +118,71 @@ async def test_token_can_be_decoded_and_matches_the_user(
     payload = decode_access_token(body["token"]["access_token"])
 
     assert payload["sub"] == body["user"]["id"]
+
+
+async def test_register_starts_a_session_like_login(client: AsyncClient) -> None:
+    """M2: the refresh cookie comes with the registration, not only with login."""
+    from app.core.config import get_settings
+
+    settings = get_settings()
+
+    response = await client.post("/api/v1/auth/register", json=VALID_REGISTRATION)
+
+    header = response.headers["set-cookie"]
+    assert settings.refresh_cookie_name in header
+    assert "HttpOnly" in header
+    assert f"Path={settings.refresh_cookie_path}" in header
+    assert "refresh" not in response.json()["token"]
+
+
+async def test_refresh_right_after_register_works(client: AsyncClient) -> None:
+    registered = await client.post("/api/v1/auth/register", json=VALID_REGISTRATION)
+
+    response = await client.post("/api/v1/auth/refresh")
+
+    assert response.status_code == 200
+    assert response.json()["user"]["id"] == registered.json()["user"]["id"]
+
+
+async def test_a_failed_registration_sets_no_cookie(client: AsyncClient) -> None:
+    await client.post("/api/v1/auth/register", json=VALID_REGISTRATION)
+    client.cookies.clear()
+
+    response = await client.post("/api/v1/auth/register", json=VALID_REGISTRATION)
+
+    assert response.status_code == 409
+    assert "set-cookie" not in response.headers
+
+
+PASSWORD_TOO_LONG = (
+    "La contraseña puede tener hasta 72 caracteres "
+    "(algunos símbolos y letras con tilde ocupan más)."
+)
+
+
+async def test_register_rejects_a_password_over_72_bytes(client: AsyncClient) -> None:
+    """40 "ñ" are 40 characters but 80 bytes: bcrypt would ignore the last 8."""
+    response = await client.post(
+        "/api/v1/auth/register", json={**VALID_REGISTRATION, "password": "ñ" * 40}
+    )
+
+    assert response.status_code == 422
+    assert [e["msg"] for e in response.json()["detail"]] == [PASSWORD_TOO_LONG]
+    assert "ñ" * 40 not in response.text
+
+
+async def test_register_accepts_exactly_72_bytes(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/auth/register", json={**VALID_REGISTRATION, "password": "ñ" * 36}
+    )
+
+    assert response.status_code == 201
+
+
+async def test_login_rejects_a_password_over_72_bytes(client: AsyncClient) -> None:
+    response = await client.post(
+        "/api/v1/auth/login", json={"email": VALID_REGISTRATION["email"], "password": "ñ" * 40}
+    )
+
+    assert response.status_code == 422
+    assert [e["msg"] for e in response.json()["detail"]] == [PASSWORD_TOO_LONG]

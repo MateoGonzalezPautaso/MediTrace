@@ -6,6 +6,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { useAuth } from '../../context/AuthContext';
+import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { useLoginForm } from '../../hooks/useLoginForm';
 import type { LoginFormField } from '../../hooks/useLoginForm';
 import { getLoginDestination } from '../../utils/authNavigation';
@@ -20,10 +21,12 @@ export function LoginPage() {
     formError,
     isSubmitting,
     submitAttempt,
+    failedSubmitCount,
     firstInvalidField,
     handleChange,
     handleSubmit,
   } = useLoginForm();
+  const formErrorRef = useFocusOnFailure(failedSubmitCount);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -60,8 +63,8 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
-      <p className="mb-5 text-xs font-semibold tracking-wide text-focus">
-        BIENVENIDA A TU ESPACIO
+      <p className="mb-5 text-xs font-semibold tracking-wide text-focus uppercase">
+        Bienvenida a tu espacio
       </p>
       <h1 id="login-titulo" className="text-3xl font-semibold tracking-tight text-ink">
         Iniciá sesión
@@ -108,7 +111,12 @@ export function LoginPage() {
 
         <div aria-live="assertive" aria-atomic="true" className={formError === null ? 'sr-only' : undefined}>
           {formError !== null ? (
-            <Alert tone="error" title="No pudimos iniciar sesión" className="bg-danger-surface text-danger ring-0 [&>svg]:text-danger">
+            <Alert
+              tone="error"
+              title="No pudimos iniciar sesión"
+              focusRef={formErrorRef}
+              className="bg-danger-surface text-danger ring-0 focus-visible:outline-focus [&>svg]:text-danger"
+            >
               <p>{formError}</p>
             </Alert>
           ) : null}

@@ -1,15 +1,10 @@
-from typing import Annotated
+from fastapi import APIRouter
 
-from fastapi import APIRouter, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.api.deps import CurrentUser
-from app.core.database import get_db
+from app.api.deps import ConsentedUser, CurrentUser, DbSession
 from app.schemas.schedule import ScheduleRead, ScheduleUpdate
 from app.services import schedule_service
 
 router = APIRouter(prefix="/treatments/{treatment_id}/schedule", tags=["Horarios"])
-DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 
 @router.get("", response_model=ScheduleRead)
@@ -19,8 +14,17 @@ async def get_schedule(
     return await schedule_service.get_schedule(db, current_user, treatment_id)
 
 
-@router.put("", response_model=ScheduleRead)
+@router.put(
+    "",
+    response_model=ScheduleRead,
+    responses={
+        401: {"description": "Falta el token de acceso."},
+        403: {"description": "Falta el consentimiento vigente (code: consent_required)."},
+        409: {"description": "El tratamiento ya finalizó."},
+        422: {"description": "Cantidad o separación de horarios inválida."},
+    },
+)
 async def replace_schedule(
-    treatment_id: int, data: ScheduleUpdate, db: DbSession, current_user: CurrentUser
+    treatment_id: int, data: ScheduleUpdate, db: DbSession, current_user: ConsentedUser
 ) -> ScheduleRead:
     return await schedule_service.replace_schedule(db, current_user, treatment_id, data)

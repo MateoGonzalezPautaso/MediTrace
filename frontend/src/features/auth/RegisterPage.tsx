@@ -8,6 +8,7 @@ import { ConsentCheckbox } from '../../components/ui/ConsentCheckbox';
 import { TextField } from '../../components/ui/TextField';
 import { MIN_PASSWORD_LENGTH, useRegisterForm } from '../../hooks/useRegisterForm';
 import type { RegisterFormField } from '../../hooks/useRegisterForm';
+import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { usePrivacyNotice } from '../../hooks/usePrivacyNotice';
 import { PrivacyNotice } from '../privacy/PrivacyNotice';
 import { AuthLayout } from './AuthLayout';
@@ -26,11 +27,13 @@ export function RegisterPage() {
     isSubmitting,
     registeredUser,
     submitAttempt,
+    failedSubmitCount,
     firstInvalidField,
     handleChange,
     handleConsentChange,
     handleSubmit,
   } = useRegisterForm(notice?.policy_version ?? null);
+  const formErrorRef = useFocusOnFailure(failedSubmitCount);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const firstNameRef = useRef<HTMLInputElement>(null);
@@ -110,7 +113,7 @@ export function RegisterPage() {
         </a>
       }
     >
-      <p className="mb-6 text-xs font-semibold tracking-wide text-focus">CUENTA PERSONAL</p>
+      <p className="mb-6 text-xs font-semibold tracking-wide text-focus uppercase">Cuenta personal</p>
       <h1 id="registro-titulo" className="text-3xl font-semibold tracking-tight text-ink">
         Creá tu cuenta
       </h1>
@@ -232,7 +235,12 @@ export function RegisterPage() {
 
         <div aria-live="assertive" aria-atomic="true" className={formError === null ? 'sr-only' : undefined}>
           {formError !== null ? (
-            <Alert tone="error" title="No pudimos crear la cuenta" className="bg-danger-surface text-danger ring-0 [&>svg]:text-danger">
+            <Alert
+              tone="error"
+              title="No pudimos crear la cuenta"
+              focusRef={formErrorRef}
+              className="bg-danger-surface text-danger ring-0 focus-visible:outline-focus [&>svg]:text-danger"
+            >
               <p>{formError}</p>
             </Alert>
           ) : null}

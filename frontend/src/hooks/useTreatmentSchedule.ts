@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { useAuth } from '../context/AuthContext';
-import { extractErrorMessage } from '../services/authService';
+import { extractErrorMessage } from '../services/errors';
 import * as scheduleService from '../services/scheduleService';
 import type { SchedulePayload, TreatmentSchedule } from '../types/schedule';
-
-const SESSION_EXPIRED_MESSAGE = 'Tu sesión expiró. Iniciá sesión de nuevo.';
 
 export interface UseTreatmentScheduleResult {
   schedule: TreatmentSchedule | null;
@@ -16,27 +13,16 @@ export interface UseTreatmentScheduleResult {
 }
 
 export function useTreatmentSchedule(treatmentId: number): UseTreatmentScheduleResult {
-  const { getValidAccessToken } = useAuth();
   const [schedule, setSchedule] = useState<TreatmentSchedule | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
-  const withToken = useCallback(
-    async <T>(request: (token: string) => Promise<T>): Promise<T> => {
-      const token = await getValidAccessToken();
-      if (token === null) {
-        throw new Error(SESSION_EXPIRED_MESSAGE);
-      }
-      return request(token);
-    },
-    [getValidAccessToken],
-  );
-
   useEffect(() => {
     let cancelled = false;
 
-    withToken((token) => scheduleService.getSchedule(token, treatmentId))
+    scheduleService
+      .getSchedule(treatmentId)
       .then((loaded) => {
         if (!cancelled) {
           setSchedule(loaded);
@@ -56,7 +42,7 @@ export function useTreatmentSchedule(treatmentId: number): UseTreatmentScheduleR
     return () => {
       cancelled = true;
     };
-  }, [withToken, treatmentId, reloadKey]);
+  }, [treatmentId, reloadKey]);
 
   // Para el botón "Reintentar".
   const reload = useCallback(() => {
@@ -67,13 +53,11 @@ export function useTreatmentSchedule(treatmentId: number): UseTreatmentScheduleR
 
   const saveSchedule = useCallback(
     async (payload: SchedulePayload) => {
-      const saved = await withToken((token) =>
-        scheduleService.updateSchedule(token, treatmentId, payload),
-      );
+      const saved = await scheduleService.updateSchedule(treatmentId, payload);
       setSchedule(saved);
       return saved;
     },
-    [withToken, treatmentId],
+    [treatmentId],
   );
 
   return { schedule, isLoading, loadError, reload, saveSchedule };

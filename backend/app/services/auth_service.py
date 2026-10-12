@@ -1,6 +1,7 @@
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import NoReturn
 
 from fastapi import HTTPException, status
 from sqlalchemy import select, update
@@ -25,6 +26,7 @@ from app.schemas.user import (
     UserRegisterRequest,
 )
 from app.services.consent_service import build_grant, validate_registration_consent
+from app.tasks.expiration_cleaner import purge_stale_refresh_tokens
 
 settings = get_settings()
 
@@ -54,16 +56,6 @@ def build_token_response(user_id: uuid.UUID) -> TokenResponse:
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
-
-
-def _as_utc(value: datetime) -> datetime:
-    """Normalize a datetime read from the database to an aware UTC value.
-
-    SQLite drops the timezone, so rows loaded there come back naive.
-    """
-    if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
-    return value.astimezone(timezone.utc)
 
 
 def _unauthorized(detail: str = INVALID_SESSION_DETAIL) -> HTTPException:
@@ -125,16 +117,18 @@ async def _revoke_family(
     )
 
 
-async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> AuthResponse:
-    """Create a new account and return its access token.
+async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> Session:
+    """Create a new account and start its first session.
 
     The consent is validated before anything is written and appended to the ledger
     in the same transaction as the account, so a registration can never end up
-    without a consent row on record.
+    without a consent row on record. The first refresh token is written in that same
+    transaction too, so a new account gets the same session a login would give.
 
     Raises:
-        HTTPException: 422 when consent was not granted, 409 when the accepted
-            conditions are out of date or the email is already registered.
+        BusinessValidationError: 422 at ``consent.granted`` when consent was not granted.
+        HTTPException: 409 when the accepted conditions are out of date or the
+            email is already registered.
     """
     policy_version = validate_registration_consent(payload.consent)
 
@@ -159,6 +153,7 @@ async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> AuthR
         # account row is inserted.
         await db.flush()
         db.add(build_grant(user.id, policy_version))
+        refresh_token = await _issue_refresh_token(db, user.id)
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -169,7 +164,10 @@ async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> AuthR
 
     await db.refresh(user)
 
-    return AuthResponse(user=user, token=build_token_response(user.id))
+    return Session(
+        response=AuthResponse(user=user, token=build_token_response(user.id)),
+        refresh_token=refresh_token,
+    )
 
 
 async def authenticate_user(db: AsyncSession, payload: UserLoginRequest) -> Session:
@@ -196,6 +194,8 @@ async def authenticate_user(db: AsyncSession, payload: UserLoginRequest) -> Sess
             detail="La cuenta está deshabilitada.",
         )
 
+    # Opportunistic housekeeping, scoped to this account so it stays cheap.
+    await purge_stale_refresh_tokens(db, user_id=user.id)
     refresh_token = await _issue_refresh_token(db, user.id)
     await db.commit()
 
@@ -208,37 +208,43 @@ async def authenticate_user(db: AsyncSession, payload: UserLoginRequest) -> Sess
 async def refresh_session(db: AsyncSession, plain_token: str) -> Session:
     """Rotate a refresh token and mint a new access token.
 
+    The token is consumed with a single conditional ``UPDATE ... RETURNING``: only
+    a row that is still unrevoked and unexpired matches, and the database lets
+    exactly one concurrent request flip it. Every other request presenting the
+    same token sees zero rows and falls into the reuse path below, which revokes
+    the whole family. Two refreshes racing with the same cookie therefore end the
+    session, so the client must not send them in parallel.
+
     Raises:
         HTTPException: 401 when the token is unknown, expired, already used, or
             belongs to a session that was revoked.
     """
-    result = await db.execute(
-        select(RefreshToken).where(
-            RefreshToken.token_hash == hash_refresh_token(plain_token)
+    token_hash = hash_refresh_token(plain_token)
+    now = _utc_now()
+
+    consumed = (
+        await db.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.token_hash == token_hash,
+                RefreshToken.revoked_at.is_(None),
+                RefreshToken.expires_at > now,
+            )
+            .values(revoked_at=now, revoked_reason="rotated")
+            .returning(RefreshToken.user_id, RefreshToken.family_id)
         )
-    )
-    stored = result.scalar_one_or_none()
+    ).first()
 
-    if stored is None:
-        raise _unauthorized()
+    if consumed is None:
+        await _reject_unusable_token(db, token_hash)
 
-    if stored.revoked_at is not None:
-        # A rotated or revoked token came back: assume it leaked and kill the
-        # whole family, including any session the attacker may hold.
-        await _revoke_family(db, stored.family_id, reason="reuse_detected")
-        await db.commit()
-        raise _unauthorized()
-
-    if _as_utc(stored.expires_at) <= _utc_now():
-        raise _unauthorized()
-
-    user = await get_user_by_id(db, stored.user_id)
+    user_id, family_id = consumed
+    user = await get_user_by_id(db, user_id)
     if user is None or not user.is_active:
+        await db.rollback()
         raise _unauthorized()
 
-    stored.revoked_at = _utc_now()
-    stored.revoked_reason = "rotated"
-    rotated_token = await _issue_refresh_token(db, user.id, family_id=stored.family_id)
+    rotated_token = await _issue_refresh_token(db, user.id, family_id=family_id)
     await db.commit()
 
     return Session(
@@ -247,10 +253,37 @@ async def refresh_session(db: AsyncSession, plain_token: str) -> Session:
     )
 
 
+async def _reject_unusable_token(db: AsyncSession, token_hash: str) -> NoReturn:
+    """Explain why a refresh token could not be consumed, and always refuse it.
+
+    Raises:
+        HTTPException: 401 in every case. When the token exists but was already
+            revoked (rotated, logged out, or lost a race), the whole family is
+            revoked first, because a used token coming back means it leaked.
+    """
+    stored = (
+        await db.execute(select(RefreshToken).where(RefreshToken.token_hash == token_hash))
+    ).scalar_one_or_none()
+
+    if stored is not None and stored.revoked_at is not None:
+        await _revoke_family(db, stored.family_id, reason="reuse_detected")
+        await db.commit()
+    else:
+        # Unknown or merely expired: nothing to revoke.
+        await db.rollback()
+
+    raise _unauthorized()
+
+
 async def logout_session(db: AsyncSession, plain_token: str | None) -> None:
     """Revoke the token family behind the given refresh token.
 
     Unknown or missing tokens are ignored so that logout stays idempotent.
+
+    Only the refresh side is revoked. Access tokens are stateless JWTs, so one
+    issued before the logout stays valid until it expires, at most
+    ``ACCESS_TOKEN_EXPIRE_MINUTES`` later (15 minutes by default). The frontend
+    drops it from memory on logout; revoking it server side would need a denylist.
     """
     if not plain_token:
         return

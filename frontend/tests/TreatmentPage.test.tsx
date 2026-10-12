@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import axios from 'axios';
 import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,13 @@ const SESSION = {
 };
 const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' }];
 
+function consentRequiredError(): Error {
+  return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: { detail: 'Necesitás aceptar las condiciones vigentes.', code: 'consent_required' },
+    status: 403, statusText: '', headers: {}, config: { headers: {} },
+  } as never);
+}
+
 function renderPage() {
   return render(<MemoryRouter initialEntries={['/tratamientos/nuevo']}><App /></MemoryRouter>);
 }
@@ -35,11 +43,16 @@ beforeEach(() => {
 });
 
 describe('TreatmentPage', () => {
-  it('loads owned medications and saves with the session token', async () => {
+  it('loads owned medications and shows the treatment returned by the API', async () => {
     const user = userEvent.setup();
     const payload = { medication_id: 7, quantity: '0.5', frequency_hours: 8,
       start_date: '2026-10-07', end_date: '2026-10-21', is_continuous: false };
-    createTreatment.mockResolvedValue({ ...payload, id: 1, user_id: 'synthetic-user', created_at: '2026-10-07T00:00:00Z' });
+    // POST /treatments answers with the detail shape (TreatmentDetailRead).
+    createTreatment.mockResolvedValue({
+      id: 1, medication: MEDICATIONS[0], quantity: '0.500', frequency_hours: 8,
+      start_date: '2026-10-07', end_date: '2026-10-21', is_continuous: false,
+      is_active: true, status: 'active', status_label: 'Activo', created_at: '2026-10-07T00:00:00Z',
+    });
     const { container } = renderPage();
     await user.selectOptions(await screen.findByLabelText(/^medicamento/i), '7');
     await user.type(screen.getByLabelText(/^cantidad por toma/i), '0.5');
@@ -48,13 +61,32 @@ describe('TreatmentPage', () => {
     fireEvent.change(screen.getByLabelText(/^fecha de finalización/i), { target: { value: '2026-10-21' } });
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
     expect(await screen.findByText('Tratamiento creado correctamente')).toBeInTheDocument();
-    expect(listMedications).toHaveBeenCalledWith('synthetic-token');
-    expect(createTreatment).toHaveBeenCalledExactlyOnceWith('synthetic-token', payload);
+    expect(listMedications).toHaveBeenCalledOnce();
+    expect(createTreatment).toHaveBeenCalledExactlyOnceWith(payload);
     expect(screen.getByText(/7 de octubre de 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Medicamento de prueba: 0,5 por toma, cada 8 horas.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Configurar los horarios de las tomas' }))
       .toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(document.title).toBe('Crear tratamiento | MediTrace');
     expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('moves the focus to the error alert when the API rejects the treatment', async () => {
+    const user = userEvent.setup();
+    createTreatment.mockRejectedValue(consentRequiredError());
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText(/^medicamento/i), '7');
+    await user.type(screen.getByLabelText(/^cantidad por toma/i), '1');
+    await user.type(screen.getByLabelText(/^frecuencia/i), '8');
+    fireEvent.change(screen.getByLabelText(/^fecha de inicio/i), { target: { value: '2026-10-07' } });
+    await user.click(screen.getByLabelText('Tratamiento continuo'));
+    await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
+
+    const message = await screen.findByText('Necesitás aceptar las condiciones vigentes.');
+    const alert = message.closest<HTMLElement>('[tabindex="-1"]');
+    if (alert === null) throw new Error('The error alert is not focusable.');
+    await waitFor(() => expect(alert).toHaveFocus());
+    expect(within(alert).getByRole('link', { name: /privacidad y consentimiento/i })).toBeInTheDocument();
   });
 
   it('shows a link to register a medication when none are available', async () => {

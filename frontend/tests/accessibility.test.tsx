@@ -65,6 +65,24 @@ const PRIVACY_NOTICE = {
       required: false,
     },
   ],
+  revocation_consequences: [
+    'MediTrace deja de usar tus datos para las finalidades descritas.',
+    'Tu cuenta sigue activa.',
+  ],
+  revocation_options: [
+    {
+      code: 'contact_privacy_team',
+      label: 'Escribir al equipo de privacidad',
+      description: 'Escribí a privacidad@meditrace.example.',
+      available: true,
+    },
+    {
+      code: 'delete_account',
+      label: 'Solicitar la eliminación de la cuenta',
+      description: 'Se atiende a pedido.',
+      available: false,
+    },
+  ],
 };
 
 const CONSENT_STATE = {
@@ -263,6 +281,8 @@ describe('accesibilidad WCAG 2.2 AA', () => {
 
     await user.click(screen.getByRole('button', { name: /revocar el consentimiento/i }));
     await screen.findByRole('heading', { name: /revocar el consentimiento/i });
+    // Audited with the consequences already on screen, before confirming (HU03).
+    await screen.findByRole('heading', { level: 3, name: 'Si revocás tu consentimiento' });
 
     await audit(container);
   });

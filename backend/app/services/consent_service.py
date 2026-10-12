@@ -6,6 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import validation_error
 from app.core.privacy import (
     AVAILABLE_OPTIONS,
     DATA_CATEGORIES,
@@ -16,6 +17,7 @@ from app.core.privacy import (
     REVOCATION_MESSAGE,
 )
 from app.models.consent_record import ConsentEvent, ConsentRecord
+from app.models.user import User
 from app.schemas.consent import (
     ConsentGrantRequest,
     ConsentHistoryRead,
@@ -79,8 +81,24 @@ class ConsentStatus:
         return self.grant is not None and self.grant.policy_version == POLICY_VERSION
 
 
+def _revocation_options() -> list[ConsentOptionRead]:
+    return [
+        ConsentOptionRead(
+            code=option.code,
+            label=option.label,
+            description=option.description,
+            available=option.available,
+        )
+        for option in AVAILABLE_OPTIONS
+    ]
+
+
 def build_privacy_notice() -> PrivacyNoticeRead:
-    """Return the conditions the user has to read before registering."""
+    """Return the conditions the user has to read before registering.
+
+    Includes what a revocation implies, the same text the revocation response
+    repeats, so it can be shown before the person confirms it.
+    """
     return PrivacyNoticeRead(
         policy_version=POLICY_VERSION,
         effective_from=POLICY_EFFECTIVE_FROM,
@@ -93,21 +111,26 @@ def build_privacy_notice() -> PrivacyNoticeRead:
             )
             for category in DATA_CATEGORIES
         ],
+        revocation_consequences=list(REVOCATION_CONSEQUENCES),
+        revocation_options=_revocation_options(),
     )
 
 
-def _validate_acceptance(consent: ConsentGrantRequest) -> str:
+def _validate_acceptance(
+    consent: ConsentGrantRequest, field_path: tuple[str, ...] = ()
+) -> str:
     """Check an acceptance and return the version that gets stored.
 
+    ``field_path`` is where the consent object sits in the request body, so the
+    422 points at its ``granted`` field: ``("consent",)`` inside a registration,
+    nothing for ``POST /consent/grant``, whose body is the consent itself.
+
     Raises:
-        HTTPException: 422 when consent was not granted, 409 when the accepted
-            version is not the current one.
+        BusinessValidationError: 422 when consent was not granted.
+        HTTPException: 409 when the accepted version is not the current one.
     """
     if not consent.granted:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=CONSENT_REQUIRED_DETAIL,
-        )
+        raise validation_error((*field_path, "granted"), CONSENT_REQUIRED_DETAIL)
 
     if consent.policy_version != POLICY_VERSION:
         raise HTTPException(
@@ -125,10 +148,10 @@ def validate_registration_consent(consent: ConsentGrantRequest) -> str:
     reaches the database.
 
     Raises:
-        HTTPException: 422 when consent was not granted, 409 when the accepted
-            version is not the current one.
+        BusinessValidationError: 422 at ``consent.granted`` when consent was not granted.
+        HTTPException: 409 when the accepted version is not the current one.
     """
-    return _validate_acceptance(consent)
+    return _validate_acceptance(consent, ("consent",))
 
 
 def build_grant(user_id: uuid.UUID, policy_version: str) -> ConsentRecord:
@@ -233,6 +256,19 @@ async def read_consent_history(
     )
 
 
+async def _lock_account(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """Serialize ledger writes of one account with ``SELECT ... FOR UPDATE``.
+
+    Grant and revoke read the last row and then append one. Without a lock, two
+    concurrent requests could both read the same state and both append, leaving
+    two revocations of one grant (or two identical grants) in the ledger. Locking
+    the account row makes the second request wait until the first commits and
+    then read the new state. SQLite ignores ``FOR UPDATE``; it already serializes
+    writers on its own.
+    """
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+
+
 async def grant_consent(
     db: AsyncSession,
     user_id: uuid.UUID,
@@ -246,11 +282,12 @@ async def grant_consent(
     there is nothing to record.
 
     Raises:
-        HTTPException: 422 when consent was not granted, 409 when the accepted
-            version is out of date or already standing.
+        BusinessValidationError: 422 at ``granted`` when consent was not granted.
+        HTTPException: 409 when the accepted version is out of date or already standing.
     """
     policy_version = _validate_acceptance(consent)
 
+    await _lock_account(db, user_id)
     current = await get_consent_status(db, user_id)
     if current.granted and current.grant is not None:
         if current.grant.policy_version == policy_version:
@@ -272,14 +309,15 @@ async def revoke_consent(
 ) -> ConsentRevocationRead:
     """Append a withdrawal to the ledger and explain what it implies.
 
-    Idempotent, like logout: revoking an already revoked consent keeps the first
-    revocation row instead of appending a second one, so the original withdrawal
-    date is not lost.
+    Not idempotent: revoking an already revoked consent is refused with 409 and
+    nothing is appended, so the ledger keeps a single revocation per grant and the
+    original withdrawal date is not lost.
 
     Raises:
         HTTPException: 404 when the account has no consent on record, 409 when
             the consent is already revoked.
     """
+    await _lock_account(db, user_id)
     current = await get_consent_status(db, user_id)
 
     if current.grant is None and current.revocation is None:
@@ -303,13 +341,5 @@ async def revoke_consent(
         revoked_at=_as_utc(revocation.created_at),
         policy_version=revocation.policy_version,
         consequences=list(REVOCATION_CONSEQUENCES),
-        available_options=[
-            ConsentOptionRead(
-                code=option.code,
-                label=option.label,
-                description=option.description,
-                available=option.available,
-            )
-            for option in AVAILABLE_OPTIONS
-        ],
+        available_options=_revocation_options(),
     )

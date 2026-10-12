@@ -1,0 +1,4 @@
+interface:
+  display_name: "MediTrace Frontend"
+  short_description: "Implementa wireframes con UX crítica y accesible"
+  default_prompt: "Usá $meditrace-frontend para implementar una pantalla desde su imagen del repo, revisar la UX y validar escritorio y celular sin modificar el backend."

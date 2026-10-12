@@ -4,9 +4,15 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import validation_error
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
-from app.schemas.schedule import ScheduleRead, ScheduleUpdate, required_times_per_day
+from app.schemas.schedule import (
+    ScheduleRead,
+    ScheduleUpdate,
+    required_times_per_day,
+    spacing_error,
+)
 from app.services.treatment_service import get_owned_treatment
 
 
@@ -32,15 +38,23 @@ async def replace_schedule(
     db: AsyncSession, user: User, treatment_id: int, data: ScheduleUpdate
 ) -> ScheduleRead:
     treatment = await get_owned_treatment(db, user, treatment_id)
-    required = required_times_per_day(treatment.frequency_hours)
-    if required is not None and len(data.times) != required:
+    if not treatment.is_active:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=(
-                f"El tratamiento es cada {treatment.frequency_hours} horas: "
-                f"indicá {required} {'horario' if required == 1 else 'horarios'} por día."
-            ),
+            status_code=status.HTTP_409_CONFLICT,
+            detail="El tratamiento ya finalizó: no se pueden modificar sus horarios.",
         )
+    required = required_times_per_day(treatment.frequency_hours)
+    # These rules depend on the stored treatment, so the schema cannot check them;
+    # they answer with the same 422 shape, pointed at the ``times`` field.
+    if required is not None and len(data.times) != required:
+        raise validation_error(
+            ("times",),
+            f"El tratamiento es cada {treatment.frequency_hours} horas: "
+            f"indicá {required} {'horario' if required == 1 else 'horarios'} por día.",
+        )
+    spacing_problem = spacing_error(treatment.frequency_hours, data.times)
+    if spacing_problem is not None:
+        raise validation_error(("times",), spacing_problem)
     await db.execute(
         delete(TreatmentSchedule).where(TreatmentSchedule.treatment_id == treatment.id)
     )

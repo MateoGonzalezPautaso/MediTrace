@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
 
       # El .gitignore no alcanza para los archivos que ya estaban versionados
-      # cuando se creo, asi que se verifica el indice de git y no el disco.
+      # cuando se creó, así que se verifica el índice de git y no el disco.
       - name: No hay artefactos ni secretos versionados
         run: |
           set -uo pipefail
@@ -35,7 +35,7 @@ jobs:
             local matches
             matches=$(git ls-files | grep -E "$pattern" || true)
             if [ -n "$matches" ]; then
-              echo "::error::$label no deberian estar versionados:"
+              echo "::error::$label no deberían estar versionados:"
               echo "$matches" | sed 's/^/  /'
               failed=1
             fi
@@ -76,15 +76,30 @@ jobs:
         with:
           python-version: '3.11'
           cache: pip
-          cache-dependency-path: backend/requirements-dev.txt
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
 
       - name: Instalar dependencias
         run: pip install -r requirements-dev.txt
 
       - name: Lint
-        run: ruff check app tests
+        run: ruff check .
 
-      # Los tests corren contra SQLite en memoria, asi que este job no necesita
+      # El esquema lo crean las migraciones de Alembic. Este paso las aplica con el
+      # mismo CLI que usa el contenedor, sobre un SQLite descartable (sin servicio de
+      # PostgreSQL), y falla si un modelo cambió sin su migración (alembic check).
+      # SQLite no puede comparar el índice por expresión de medications: ese caso
+      # lo cubre tests/integration/test_migrations.py con TEST_DATABASE_URL.
+      - name: Migraciones sincronizadas con los modelos
+        env:
+          DATABASE_URL: sqlite+aiosqlite:///${{ runner.temp }}/migrations.db
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+
+      # Los tests corren contra SQLite en memoria, así que este job no necesita
       # un servicio de PostgreSQL.
       - name: Tests
         run: pytest -q --junitxml=pytest-report.xml
@@ -96,6 +111,52 @@ jobs:
           name: backend-pytest-report
           path: backend/pytest-report.xml
           retention-days: 7
+
+  # La misma suite contra PostgreSQL 15, la versión del docker-compose. SQLite
+  # deja pasar cosas que PostgreSQL rechaza (tipos, booleanos, restricciones),
+  # así que este job las detecta antes del merge. Corre solo en los PR hacia
+  # main y no en cada push, porque tarda más que el job de SQLite.
+  backend-postgres:
+    name: Backend contra PostgreSQL
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: meditrace_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/meditrace_test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      # Con TEST_DATABASE_URL definida también corre test_migrations.py, que sube,
+      # compara y baja las migraciones sobre esta misma base.
+      - name: Tests
+        run: pytest -q
 
   frontend:
     name: Frontend (tipos + lint + tests + build)
@@ -115,7 +176,7 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      # El eslint corre con --max-warnings 0, asi que los warnings tambien cortan.
+      # El eslint corre con --max-warnings 0, así que los warnings también cortan.
       - name: Tipos
         run: npm run typecheck
 
@@ -129,7 +190,7 @@ jobs:
         run: npm run build
 
   accessibility:
-    name: Accesibilidad (WCAG 2.2 AA)
+    name: Accesibilidad automática (axe)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -147,8 +208,9 @@ jobs:
         run: npm ci
 
       # Los tests de accesibilidad ya corren dentro del job de frontend. Se
-      # repiten aqui para que el PR muestre un check propio chamado WCAG 2.2 AA,
-      # que es lo que revisa la definicion de done del proyecto.
+      # repiten aquí para que el PR muestre un check propio llamado así. axe solo
+      # detecta una parte de los problemas: no reemplaza la revisión manual de
+      # WCAG 2.2 AA que pide la definición de done del proyecto.
       - name: Auditar con axe
         run: npm run test -- tests/accessibility.test.tsx --reporter=verbose
 

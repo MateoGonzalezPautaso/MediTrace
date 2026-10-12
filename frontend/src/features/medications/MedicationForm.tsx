@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'react';
+import type { KeyboardEvent } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
+import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { useMedicationForm } from '../../hooks/useMedicationForm';
 import type { MedicationPayload } from '../../types/medication';
+import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
 export interface MedicationFormProps {
   label: string;
@@ -31,13 +34,16 @@ export function MedicationForm({
     values,
     errors,
     formError,
+    requiresConsent,
     isSubmitting,
     submitAttempt,
+    failedSubmitCount,
     successCount,
     firstInvalidField,
     handleChange,
     handleSubmit,
   } = useMedicationForm({ initialValues, resetOnSuccess, onSubmit });
+  const formErrorRef = useFocusOnFailure(failedSubmitCount);
 
   const nameRef = useRef<HTMLInputElement>(null);
   const presentationRef = useRef<HTMLInputElement>(null);
@@ -63,10 +69,19 @@ export function MedicationForm({
     }
   }, [resetOnSuccess, successCount]);
 
+  // Escape cancels an edition, like its "Cancelar" button.
+  function handleKeyDown(event: KeyboardEvent<HTMLFormElement>) {
+    if (event.key === 'Escape' && onCancel && !isSubmitting) {
+      event.preventDefault();
+      onCancel();
+    }
+  }
+
   return (
     <form
       noValidate
       aria-label={label}
+      onKeyDown={handleKeyDown}
       onSubmit={(event) => void handleSubmit(event)}
       className="flex flex-col gap-6"
     >
@@ -94,7 +109,11 @@ export function MedicationForm({
       />
 
       <div aria-live="assertive">
-        {formError !== null ? <Alert tone="error" title={formError} /> : null}
+        {formError !== null ? (
+          <Alert tone="error" title={formError} focusRef={formErrorRef}>
+            {requiresConsent ? <ConsentRequiredLink /> : null}
+          </Alert>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap gap-3">

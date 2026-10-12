@@ -8,11 +8,20 @@ has to change, and only rewrites the human readable text.
 It also stops echoing the submitted body back. The default handler includes the
 ``input`` key of each error, which for a failed registration means the plaintext
 password goes out in the response body and lands in any access log that records it.
+
+Every 422 of the API has that same list shape, including the business rules the
+services check (consent not granted, schedule times that do not fit the
+frequency): they raise :func:`validation_error`, which points ``loc`` at the most
+specific field so the client can show the message next to it.
+
+Finally it defines :class:`CodedHTTPException`, for the few errors the client has
+to tell apart by a stable ``code`` instead of by the wording of ``detail``.
 """
 
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from fastapi import Request, status
+from fastapi import HTTPException, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -56,6 +65,13 @@ _ITEM_LIMITS: dict[str, str] = {
     "too_short": "Debe tener al menos {min_length} elementos.",
     "too_long": "Debe tener como máximo {max_length} elementos.",
 }
+# Numeric bounds (``Field(ge=..., le=...)``) also carry the limit in ``ctx``.
+_NUMBER_LIMITS: dict[str, str] = {
+    "greater_than": "Debe ser mayor que {gt}.",
+    "greater_than_equal": "Debe ser mayor o igual a {ge}.",
+    "less_than": "Debe ser menor que {lt}.",
+    "less_than_equal": "Debe ser menor o igual a {le}.",
+}
 
 # ``EmailStr`` is Pydantic's own type, so its message is built in English and
 # cannot be overridden from a validator. Match the prefix instead of translating
@@ -75,10 +91,18 @@ def _strip_value_error_prefix(message: str) -> str:
 
 
 def _length_message(error: dict[str, Any]) -> str | None:
-    template = _CHARACTER_LIMITS.get(error["type"]) or _ITEM_LIMITS.get(error["type"])
+    error_type = error.get("type", "")
+    template = (
+        _CHARACTER_LIMITS.get(error_type)
+        or _ITEM_LIMITS.get(error_type)
+        or _NUMBER_LIMITS.get(error_type)
+    )
     if template is None:
         return None
-    return template.format(**error.get("ctx") or {})
+    try:
+        return template.format(**error.get("ctx") or {})
+    except (KeyError, IndexError):
+        return None
 
 
 def translate_message(error: dict[str, Any]) -> str:
@@ -102,6 +126,35 @@ def translate_message(error: dict[str, Any]) -> str:
     return _STATIC_MESSAGES.get(error_type, "El valor enviado no es válido.")
 
 
+class BusinessValidationError(RequestValidationError):
+    """A 422 raised by a business rule, answered with the same shape as a schema error.
+
+    Its messages are written in Spanish by the service that raises it, so the
+    handler returns them untouched instead of translating them by ``type``.
+    """
+
+
+def validation_error(
+    field_path: Sequence[str | int],
+    msg: str,
+    error_type: str = "value_error",
+    *,
+    location: str = "body",
+) -> BusinessValidationError:
+    """Build a 422 for a rule the schemas cannot check on their own.
+
+    The response is ``{"detail": [{"type", "loc", "msg"}]}``, exactly like a
+    Pydantic error, with ``loc`` set to ``[location, *field_path]``. Point it at the
+    most specific field (``("consent", "granted")``, ``("times",)``) so the client
+    can show the message next to that field.
+
+    Usage: ``raise validation_error(("times",), "Indicá 3 horarios por día.")``.
+    """
+    return BusinessValidationError(
+        [{"type": error_type, "loc": (location, *field_path), "msg": msg}]
+    )
+
+
 async def validation_exception_handler(
     request: Request,
     exc: RequestValidationError,
@@ -112,15 +165,47 @@ async def validation_exception_handler(
     dropped on purpose: ``input`` can contain the submitted password and ``ctx``
     the raw reason from a third party validator.
     """
+    already_spanish = isinstance(exc, BusinessValidationError)
     detail = [
         {
             "type": error.get("type", "value_error"),
             "loc": list(error.get("loc", ())),
-            "msg": translate_message(error),
+            "msg": error.get("msg", "") if already_spanish else translate_message(error),
         }
         for error in exc.errors()
     ]
     return JSONResponse(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         content=jsonable_encoder({"detail": detail}),
+    )
+
+
+class CodedHTTPException(HTTPException):
+    """An HTTP error whose body carries a machine readable ``code`` next to ``detail``.
+
+    The body is ``{"detail": "<texto en español>", "code": "<stable_code>"}``.
+    ``detail`` stays a plain string, so a client that only reads ``detail`` keeps
+    working, while the frontend can branch on ``code`` without matching wording.
+    """
+
+    def __init__(
+        self,
+        status_code: int,
+        detail: str,
+        code: str,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
+        super().__init__(status_code=status_code, detail=detail, headers=dict(headers or {}))
+        self.code = code
+
+
+async def coded_http_exception_handler(
+    request: Request,
+    exc: CodedHTTPException,
+) -> JSONResponse:
+    """Render a :class:`CodedHTTPException` as ``{"detail", "code"}``."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail, "code": exc.code},
+        headers=exc.headers,
     )

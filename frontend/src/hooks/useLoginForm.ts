@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { useAuth } from '../context/AuthContext';
-import { extractErrorMessage } from '../services/authService';
+import { extractErrorMessage } from '../services/errors';
+import { MAX_PASSWORD_BYTES, PASSWORD_TOO_LONG_MESSAGE, utf8ByteLength } from '../utils/credentials';
 
 export interface LoginFormValues {
   email: string;
@@ -35,6 +36,8 @@ export function validateLoginForm(values: LoginFormValues): LoginFormErrors {
 
   if (!values.password) {
     errors.password = 'Ingresá tu contraseña.';
+  } else if (utf8ByteLength(values.password) > MAX_PASSWORD_BYTES) {
+    errors.password = PASSWORD_TOO_LONG_MESSAGE;
   }
 
   return errors;
@@ -46,6 +49,8 @@ export interface UseLoginFormResult {
   formError: string | null;
   isSubmitting: boolean;
   submitAttempt: number;
+  /** Grows each time the server rejects a submit; the page focuses the alert. */
+  failedSubmitCount: number;
   firstInvalidField: LoginFormField | null;
   handleChange: (field: LoginFormField, value: string) => void;
   handleSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
@@ -58,6 +63,7 @@ export function useLoginForm(): UseLoginFormResult {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [firstInvalidField, setFirstInvalidField] = useState<LoginFormField | null>(null);
 
   const handleChange = useCallback((field: LoginFormField, value: string) => {
@@ -97,6 +103,7 @@ export function useLoginForm(): UseLoginFormResult {
         await login({ email: values.email.trim(), password: values.password });
       } catch (error) {
         setFormError(extractErrorMessage(error));
+        setFailedSubmitCount((current) => current + 1);
       } finally {
         setIsSubmitting(false);
       }
@@ -110,6 +117,7 @@ export function useLoginForm(): UseLoginFormResult {
     formError,
     isSubmitting,
     submitAttempt,
+    failedSubmitCount,
     firstInvalidField,
     handleChange,
     handleSubmit,

@@ -9,6 +9,10 @@ export interface AuthContextValue {
   user: User | null;
   login: (payload: LoginPayload) => Promise<void>;
   logout: () => Promise<void>;
+  /**
+   * Same mechanism the HTTP interceptor uses: a usable token, renewed if needed.
+   * Null without a session; rejects when the renewal fails for a transient cause.
+   */
   getValidAccessToken: () => Promise<string | null>;
 }
 

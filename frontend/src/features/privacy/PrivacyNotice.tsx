@@ -1,4 +1,5 @@
 import { ClipboardList } from 'lucide-react';
+import { useId } from 'react';
 
 import { cn } from '../../utils/cn';
 import { formatEffectiveDate } from '../../utils/date';
@@ -45,6 +46,8 @@ export interface PrivacyNoticeProps {
 
 export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, appearance = 'default', collapsibleCategories = false }: PrivacyNoticeProps) {
   const isBrand = appearance === 'brand';
+  // The notice can appear twice on a page (landing, login), so the id must be unique.
+  const headingId = `aviso-privacidad-titulo-${useId()}`;
   const categories = (
     <ul className={isBrand ? 'grid gap-x-6 min-[80rem]:grid-cols-2' : 'flex flex-col gap-2'} data-testid="categorias-datos">
       {notice.data_categories.map((category) => (
@@ -54,12 +57,12 @@ export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, app
   );
   return (
     <section
-      aria-labelledby="aviso-privacidad-titulo"
+      aria-labelledby={headingId}
       className={cn('flex flex-col gap-3', className)}
     >
       <div className="flex items-start gap-2">
         {!isBrand ? <ClipboardList className="mt-0.5 size-5 shrink-0 text-blue-800" aria-hidden="true" /> : null}
-        <h2 id="aviso-privacidad-titulo" className={isBrand ? 'text-2xl font-semibold tracking-tight text-ink' : 'text-lg font-bold text-slate-900'}>
+        <h2 id={headingId} className={isBrand ? 'text-2xl font-semibold tracking-tight text-ink' : 'text-lg font-bold text-slate-900'}>
           {heading}
         </h2>
       </div>
