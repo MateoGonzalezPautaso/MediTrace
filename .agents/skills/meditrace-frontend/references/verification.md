@@ -28,11 +28,7 @@ El suite `tests/accessibility.test.tsx` usa jest-axe. Eso detecta parte de los p
 
 ## Revisión en navegador
 
-<<<<<<< HEAD
 Usar la herramienta de navegador disponible en tu entorno (la del agente, un navegador automatizado o uno manual). No asumir que Playwright está instalado: no figura en `frontend/package.json`. Si no se dispone de navegador, reportar el bloqueo y dejar una revisión manual concreta; no fabricar capturas ni declarar QA completado.
-=======
-Usar la herramienta de navegador realmente disponible en Codex. No asumir que Playwright está instalado: no existe en package.json inicial. Si no se dispone de navegador, reportar el bloqueo y dejar una revisión manual concreta; no fabricar capturas ni declarar QA completado.
->>>>>>> 4d45f7d (feat: agregar stack de skills para IA)
 
 1. Levantar la app y abrir la ruta solicitada. Confirmar carga y ausencia de errores relevantes en consola. Verificar servicios/API con configuración local existente.
 2. Comparar a resolución del wireframe; después comprobar 1440x900, 768x1024, 390x844 y reflow a 320 CSS px. Los tamaños son muestras, no breakpoints obligatorios.
