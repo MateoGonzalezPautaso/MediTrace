@@ -27,6 +27,12 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 
 ## Decisiones implementadas
 
+### Favicon con isotipo — 12 de octubre de 2026
+
+- **Marca:** el favicon usa únicamente el símbolo de «Uso en pequeño formato», abajo a la derecha en `docs/wireframes/Meditrace-logos.png`, a pedido del usuario. Se extrae el asset original, se elimina el fondo claro y se centra en un PNG transparente de 96×96 px, sin texto ni redibujar el logo.
+- **Alcance global:** `frontend/public/favicon.png` y su referencia en `frontend/index.html`; aplica a todas las rutas públicas y privadas. El query `v=isotipo` evita reutilizar la referencia anterior de la caché.
+- **Verificación:** TypeScript, ESLint, 373 tests y build pasan. Chrome headless comprueba la referencia, dimensiones, respuesta PNG HTTP 200 y coincidencia con el archivo en escritorio (1440×900) y celular (390×844), sin errores JavaScript. Revisión visual del símbolo sobre fondos claro y oscuro. Capturas y reporte fuera de Git; la sesión del navegador usa una respuesta 401 sintética de QA.
+
 ### Agenda como inicio autenticado — 12 de octubre de 2026
 
 - **Decisión solicitada:** `/agenda` reemplaza a `/tratamientos` como destino predeterminado de la sesión. Aplica al login directo, a `/` y `/registro` con sesión activa y a rutas desconocidas. El login conserva el retorno a una ruta privada válida, incluidos query y fragmento.
