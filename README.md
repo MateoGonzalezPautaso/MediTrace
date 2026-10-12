@@ -186,6 +186,7 @@ Tené en cuenta que **escribe en la base de desarrollo** (crea una cuenta sinté
 - [API](docs/api.md): endpoints, códigos de error y paginación.
 - [Modelo de datos](docs/modelo-de-datos.md): tablas actuales y planificadas.
 - [Estado de las historias de usuario](docs/estado-historias.md).
+- [Decisiones de diseño](docs/decisiones/): una por archivo, con el problema, la decisión y su impacto. La primera es la de [HU17 «según necesidad»](docs/decisiones/0001-hu17-segun-necesidad.md).
 - [Cómo contribuir](CONTRIBUTING.md): ramas, commits, PR y Definition of Done.
 - [Skill de frontend](.agents/skills/meditrace-frontend/README.md) para agentes de código.
 - [Reglas de desarrollo](docs/ai-development-rules.md) y [decisiones de UI](docs/ui-decisions.md).

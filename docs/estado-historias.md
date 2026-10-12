@@ -44,7 +44,7 @@ Rutas relativas a `backend/` (B) y `frontend/` (F).
 | HU14 | Registrar toma omitida | Agenda y seguimiento de tomas | 2 | Por hacer | — |
 | HU15 | Consultar historial de tomas | Agenda y seguimiento de tomas | 2 | Por hacer | — |
 | HU16 | Consultar resumen de seguimiento | Agenda y seguimiento de tomas | 2 | Por hacer | Placeholder: `app/services/summary_service.py`. |
-| HU17 | Gestionar tomas según necesidad | Agenda y seguimiento de tomas | 2 | Por hacer | Diseño pendiente: el modelo exige `frequency_hours` en todo tratamiento (`app/models/treatment.py`), así que hoy no se puede cargar uno sin frecuencia fija. Ver las notas de Sprint 2. |
+| HU17 | Gestionar tomas según necesidad | Agenda y seguimiento de tomas | 2 | Por hacer | Requiere cambio de modelo: hoy `frequency_hours` es obligatorio en todo tratamiento (`app/models/treatment.py`). Propuesta en [`decisiones/0001-hu17-segun-necesidad.md`](decisiones/0001-hu17-segun-necesidad.md). |
 | HU18 | Registrar stock | Stock y reposición | 3 | Planificada | Placeholders: `app/services/stock_service.py`, F `src/features/stock/`. |
 | HU19 | Actualizar stock automáticamente | Stock y reposición | 3 | Planificada | — |
 | HU20 | Recibir alerta de reposición | Stock y reposición | 3 | Planificada | — |
@@ -58,7 +58,7 @@ Rutas relativas a `backend/` (B) y `frontend/` (F).
 | HU28 | Revocar resumen compartido | Resúmenes | 4 | Planificada | — |
 | HU29 | Consultar accesos al resumen | Resúmenes | 4 | Planificada | — |
 | HU30 | Exportar mis datos | Privacidad y datos | 4 | Planificada | Placeholder: `app/api/v1/endpoints/user_data.py`. |
-| HU31 | Eliminar mis datos | Privacidad y datos | 4 | Planificada | Placeholder: `app/api/v1/endpoints/user_data.py`. `app/core/privacy.py` marca la eliminación como no disponible. |
+| HU31 | Eliminar mis datos | Privacidad y datos | 4 | Planificada | Placeholder: `app/api/v1/endpoints/user_data.py`. `app/core/privacy.py` marca la eliminación como no disponible. Tiene que borrar de verdad todos los datos, incluidos los que hoy se conservan por borrado lógico: ver las notas de Sprint 4. |
 
 ## Notas de Sprint 1
 
@@ -69,4 +69,8 @@ Brechas conocidas de historias finalizadas:
 
 ## Notas de Sprint 2
 
-- **HU17 (diseño pendiente):** un tratamiento «según necesidad» no tiene frecuencia fija, pero hoy `frequency_hours` es obligatorio en el modelo y en la API. El equipo todavía no decidió cómo modelarlo. Hay que resolverlo antes de implementar la historia.
+- **HU17 (requiere cambio de modelo):** un tratamiento «según necesidad» no tiene frecuencia fija, pero hoy `frequency_hours` es obligatorio en el modelo y en la API. La propuesta está en [`decisiones/0001-hu17-segun-necesidad.md`](decisiones/0001-hu17-segun-necesidad.md): un campo `schedule_type` (`fixed` o `as_needed`), sin horarios ni tomas automáticas para los `as_needed` y con registro manual de tomas. El equipo tiene que confirmarla antes de implementar la historia, y conviene hacerla después de HU08.
+
+## Notas de Sprint 4
+
+- **HU31 (borrado real):** desde HU04, eliminar un medicamento que aparece en tratamientos finalizados no borra la fila: la marca con `deleted_at` para que el historial lo siga mostrando. Eso está bien mientras la cuenta existe, pero cuando la persona pide eliminar sus datos, HU31 tiene que borrar o anonimizar **todo** lo de su cuenta: medicamentos, incluidos los marcados con `deleted_at`, tratamientos, horarios, tomas, historial, consentimientos y sesiones. No alcanza con ocultarlos. Es el derecho de supresión de la Ley 25.326 (art. 16). Los tests de HU31 tienen que verificar que no quede ninguna fila asociada a la cuenta.
