@@ -7,7 +7,7 @@ import { Button } from '../ui/Button';
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Inicio',
-  '/agenda': 'Agenda diaria',
+  '/agenda': 'Agenda',
   '/registro': 'Crear tu cuenta',
   '/login': 'Iniciar sesión',
   '/privacidad': 'Privacidad y consentimiento',
@@ -21,7 +21,7 @@ export interface MainLayoutContext {
 }
 
 function resolveRouteTitle(pathname: string): string {
-  if (/^\/agenda\/?$/i.test(pathname)) return 'Agenda diaria';
+  if (/^\/agenda\/?$/i.test(pathname)) return 'Agenda';
   if (/^\/tratamientos\/\d+\/horarios$/.test(pathname)) return 'Configurar horarios';
   return (
     ROUTE_TITLES[pathname] ??

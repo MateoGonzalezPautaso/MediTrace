@@ -17,7 +17,7 @@ React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 | `/` | `features/home/HomeRoute.tsx` → `HomePage.tsx` (landing) | Pública. Con sesión redirige a `/tratamientos`; mientras restaura muestra «Verificando tu sesión…» |
 | `/login` | `features/auth/LoginPage.tsx` | Pública. Con sesión vuelve al destino guardado (`utils/authNavigation.ts`) o a `/tratamientos` |
 | `/registro` | `features/auth/RegisterPage.tsx` bajo `RegistrationRoute.tsx` | Pública. Con sesión redirige a `/tratamientos` |
-| `/agenda` | `features/agenda/AgendaPage.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; UI en progreso, sin API de agenda |
+| `/agenda` | `features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; vistas Día/Semana, UI en progreso sin API de agenda |
 | `/medicamentos` | `features/medications/MedicationPage.tsx` | Protegida |
 | `/tratamientos` | `features/treatments/TreatmentListPage.tsx` | Protegida |
 | `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx` | Protegida |
@@ -90,4 +90,4 @@ Login y registro siguen sus wireframes; sus decisiones están en `docs/ui-decisi
 - No muestres ejemplos de error ni anotaciones del prototipo como contenido inicial. Los errores de credenciales no dicen cuál de los datos falló.
 - No hay ruta ni endpoint de recuperación de contraseña. No crees un enlace falso; señalá la falta.
 - `/privacidad` es privada: el aviso público se lee en la landing, en el login (desplegable) y en el registro, antes de la casilla.
-- `/agenda` implementa la composición del wireframe y la selección local de fecha, con aviso visible «Trabajo en progreso». Consulta de tomas, registros, recordatorios, historial, según necesidad y stock siguen sin integración; no muestra ejemplos sintéticos como datos reales ni simula persistencia. Evidencia en `features/agenda/README.md`. El destino inicial autenticado sigue siendo `/tratamientos`.
+- `/agenda` conserva la vista diaria del wireframe y ofrece la vista semanal acordada: siete columnas cuando el contenido dispone de 54 rem, lista por días con menos espacio. La selección local de fecha se conserva al cambiar de vista; las flechas recorren días o semanas, «Hoy» siempre está visible y «Ver día» abre/enfoca el detalle diario. Semana es el valor inicial desde 64 rem de viewport; Día en tamaños menores. `features/agenda/useAgendaView.ts` recuerda exclusivamente `day`/`week` en `meditrace.agenda.view`, sin fechas, datos de salud ni sesión, con fallback en memoria si el almacenamiento falla. El título de documento es «Agenda | MediTrace». Conserva aviso visible «Trabajo en progreso». Consulta de tomas, registros, recordatorios, historial, según necesidad y stock siguen sin integración; no muestra ejemplos sintéticos como datos reales ni simula persistencia. Evidencia en `features/agenda/README.md`. El destino inicial autenticado sigue siendo `/tratamientos`.

@@ -70,8 +70,8 @@ describe('Authentication navigation', () => {
     await signIn(user);
     expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
-    expect(screen.getByRole('main')).toHaveFocus();
-    expect(document.title).toBe('Agenda diaria | MediTrace');
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
+    expect(document.title).toBe('Agenda | MediTrace');
     expect(listTreatmentsMock).not.toHaveBeenCalled();
     expect(listMedicationsMock).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
@@ -89,7 +89,7 @@ describe('Authentication navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'MediTrace, inicio' })).toBeInTheDocument();
-    expect(document.title).toBe('Agenda diaria | MediTrace');
+    expect(document.title).toBe('Agenda | MediTrace');
   });
 
   it('restores a session on / without mounting the landing first', async () => {
