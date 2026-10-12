@@ -1,6 +1,8 @@
 """Medication catalog: CRUD (HU04), isolation between accounts (HU02) and paging."""
 
+import uuid
 from datetime import date, timedelta
+from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
@@ -10,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
 from app.models.medication import Medication
+from app.models.treatment import Treatment
 
 URL = "/api/v1/medications"
 DEMO = {"name": "Medicamento Demo", "presentation": "Comprimidos 500 mg"}
@@ -164,7 +167,6 @@ async def test_delete_with_only_finished_treatments_keeps_the_history(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
     """I took it for a year and deleted it: the history still says what it was."""
-    await db_session.execute(text("PRAGMA foreign_keys=ON"))
     headers = await register(client, "synthetic.owner@example.com")
     created = await create(client, headers, name="Ibuprofeno", presentation="Comprimidos 400 mg")
     treatment = await add_treatment(client, headers, created["id"], finished=True)
@@ -361,7 +363,6 @@ async def test_the_database_refuses_a_treatment_with_a_foreign_medication(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
     """B11: the composite foreign key ties a treatment to its owner's medication."""
-    await db_session.execute(text("PRAGMA foreign_keys=ON"))
     owner = await register(client, "synthetic.owner@example.com")
     created = await create(client, owner)
     await register(client, "synthetic.other@example.com")
@@ -370,14 +371,18 @@ async def test_the_database_refuses_a_treatment_with_a_foreign_medication(
     )
 
     with pytest.raises(IntegrityError):
-        await db_session.execute(
-            text(
-                "INSERT INTO treatments (user_id, medication_id, quantity, frequency_hours, "
-                "start_date, end_date, is_continuous) "
-                "VALUES (:user_id, :medication_id, 1, 8, '2026-01-01', NULL, 1)"
-            ),
-            {"user_id": other_id, "medication_id": created["id"]},
+        db_session.add(
+            Treatment(
+                user_id=uuid.UUID(str(other_id)),
+                medication_id=created["id"],
+                quantity=Decimal("1"),
+                frequency_hours=8,
+                start_date=date(2026, 1, 1),
+                end_date=None,
+                is_continuous=True,
+            )
         )
+        await db_session.flush()
     await db_session.rollback()
 
 

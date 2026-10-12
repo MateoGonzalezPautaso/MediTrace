@@ -194,7 +194,6 @@ async def test_other_users_and_missing_treatments_are_not_found(client: AsyncCli
 async def test_times_are_deleted_with_their_treatment(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    await db_session.execute(text("PRAGMA foreign_keys=ON"))
     headers = await register(client, "synthetic.owner@example.com")
     treatment_id = await add_treatment(client, headers, frequency_hours=24)
     await client.put(schedule_url(treatment_id), headers=headers, json={"times": ["08:00"]})

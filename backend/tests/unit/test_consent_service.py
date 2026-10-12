@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
 from app.models.consent_record import ConsentEvent, ConsentRecord
+from app.models.user import User
 from app.schemas.consent import ConsentGrantRequest
 from app.services.consent_service import (
     ALREADY_GRANTED_DETAIL,
@@ -42,6 +43,18 @@ def _utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
 
 
+async def _new_user_id(db: AsyncSession) -> uuid.UUID:
+    """Create a synthetic account so consent rows satisfy their foreign key."""
+    user = User(
+        email=f"persona-{uuid.uuid4().hex[:12]}@example.com",
+        full_name="Persona Sintética",
+        hashed_password="not-a-real-hash",
+    )
+    db.add(user)
+    await db.commit()
+    return user.id
+
+
 async def _persist(db: AsyncSession, record: ConsentRecord) -> ConsentRecord:
     db.add(record)
     await db.commit()
@@ -55,7 +68,7 @@ async def _seed_grant(
     policy_version: str = POLICY_VERSION,
 ) -> ConsentRecord:
     return await _persist(
-        db, build_grant(user_id or uuid.uuid4(), policy_version)
+        db, build_grant(user_id or await _new_user_id(db), policy_version)
     )
 
 
@@ -153,7 +166,7 @@ async def test_an_empty_ledger_is_not_granted(db_session: AsyncSession) -> None:
 
 
 async def test_the_last_grant_is_the_current_one(db_session: AsyncSession) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     await _seed_grant(db_session, user_id)
 
     status_ = await get_consent_status(db_session, user_id)
@@ -165,7 +178,7 @@ async def test_the_last_grant_is_the_current_one(db_session: AsyncSession) -> No
 async def test_a_revocation_wins_over_the_grant_it_cancels(
     db_session: AsyncSession,
 ) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     grant = await _seed_grant(db_session, user_id)
     await _persist(db_session, build_revocation(grant, "ya no quiero"))
 
@@ -180,7 +193,7 @@ async def test_a_revocation_wins_over_the_grant_it_cancels(
 
 async def test_a_later_grant_reinstates_the_consent(db_session: AsyncSession) -> None:
     """Re-granting after a revocation must bring the state back."""
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     grant = await _seed_grant(db_session, user_id)
     await _persist(db_session, build_revocation(grant))
     await _seed_grant(db_session, user_id)
@@ -194,7 +207,7 @@ async def test_a_later_grant_reinstates_the_consent(db_session: AsyncSession) ->
 async def test_state_reports_a_fresh_consent_as_granted(
     db_session: AsyncSession,
 ) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     grant = await _seed_grant(db_session, user_id)
 
     state = await read_consent_state(db_session, user_id)
@@ -207,7 +220,7 @@ async def test_state_reports_a_fresh_consent_as_granted(
 
 
 async def test_state_reports_a_revoked_consent(db_session: AsyncSession) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     grant = await _seed_grant(db_session, user_id)
     await _persist(db_session, build_revocation(grant, "Ya no quiero usar el servicio"))
 
@@ -239,7 +252,7 @@ def test_state_flags_a_consent_taken_on_an_older_version() -> None:
 
 
 async def test_state_normalizes_naive_datetimes(db_session: AsyncSession) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     await _seed_grant(db_session, user_id)
 
     state = await read_consent_state(db_session, user_id)
@@ -252,7 +265,7 @@ async def test_state_normalizes_naive_datetimes(db_session: AsyncSession) -> Non
 
 async def test_the_ledger_is_never_overwritten(db_session: AsyncSession) -> None:
     """Every acceptance and withdrawal has to stay on record."""
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     first = await _seed_grant(db_session, user_id, OTHER_VERSION)
     await _persist(db_session, build_revocation(first, "primera revocación"))
     await _seed_grant(db_session, user_id)
@@ -268,7 +281,7 @@ async def test_the_ledger_is_never_overwritten(db_session: AsyncSession) -> None
 
 
 async def test_the_ledger_comes_back_newest_first(db_session: AsyncSession) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     first = await _seed_grant(db_session, user_id)
     await _persist(db_session, build_revocation(first))
 
@@ -279,7 +292,7 @@ async def test_the_ledger_comes_back_newest_first(db_session: AsyncSession) -> N
 
 
 async def test_history_reports_the_current_version(db_session: AsyncSession) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     await _seed_grant(db_session, user_id)
 
     history = await read_consent_history(db_session, user_id)
@@ -304,7 +317,7 @@ async def test_history_of_an_account_without_records_is_empty(
 async def test_grant_appends_when_the_current_version_is_not_standing(
     db_session: AsyncSession,
 ) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     await _seed_grant(db_session, user_id, OTHER_VERSION)
 
     state = await grant_consent(db_session, user_id, _grant())
@@ -317,7 +330,7 @@ async def test_grant_appends_when_the_current_version_is_not_standing(
 async def test_grant_is_refused_when_the_current_version_already_stands(
     db_session: AsyncSession,
 ) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     await _seed_grant(db_session, user_id)
 
     with pytest.raises(HTTPException) as error:
@@ -329,7 +342,7 @@ async def test_grant_is_refused_when_the_current_version_already_stands(
 
 async def test_grant_works_again_after_a_revocation(db_session: AsyncSession) -> None:
     """This is what makes a revocation a dead end no more."""
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     grant = await _seed_grant(db_session, user_id)
     await _persist(db_session, build_revocation(grant))
 
@@ -343,7 +356,7 @@ async def test_grant_works_again_after_a_revocation(db_session: AsyncSession) ->
 async def test_grant_validates_before_writing_anything(
     db_session: AsyncSession,
 ) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
 
     with pytest.raises(HTTPException):
         await grant_consent(db_session, user_id, _grant(policy_version=OTHER_VERSION))
@@ -357,7 +370,7 @@ async def test_grant_validates_before_writing_anything(
 async def test_revoke_appends_a_row_pointing_at_the_grant(
     db_session: AsyncSession,
 ) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     grant = await _seed_grant(db_session, user_id)
 
     result = await revoke_consent(db_session, user_id, "ya no quiero usarlo")
@@ -375,7 +388,7 @@ async def test_revoke_appends_a_row_pointing_at_the_grant(
 async def test_revoke_keeps_the_original_acceptance_on_record(
     db_session: AsyncSession,
 ) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     grant = await _seed_grant(db_session, user_id)
 
     await revoke_consent(db_session, user_id)
@@ -390,7 +403,7 @@ async def test_revoke_keeps_the_original_acceptance_on_record(
 async def test_revoke_reports_consequences_and_options(
     db_session: AsyncSession,
 ) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     await _seed_grant(db_session, user_id)
 
     result = await revoke_consent(db_session, user_id)
@@ -408,7 +421,7 @@ async def test_revoke_reports_consequences_and_options(
 async def test_revoke_does_not_advertise_an_unavailable_option(
     db_session: AsyncSession,
 ) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     await _seed_grant(db_session, user_id)
 
     result = await revoke_consent(db_session, user_id)
@@ -418,7 +431,7 @@ async def test_revoke_does_not_advertise_an_unavailable_option(
 
 
 async def test_revoke_without_reason_is_allowed(db_session: AsyncSession) -> None:
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     await _seed_grant(db_session, user_id)
 
     result = await revoke_consent(db_session, user_id)
@@ -430,7 +443,7 @@ async def test_revoke_without_reason_is_allowed(db_session: AsyncSession) -> Non
 
 async def test_revoke_is_refused_when_already_revoked(db_session: AsyncSession) -> None:
     """The ledger keeps one revocation per grant, so a second one is refused."""
-    user_id = uuid.uuid4()
+    user_id = await _new_user_id(db_session)
     grant = await _seed_grant(db_session, user_id)
     await _persist(db_session, build_revocation(grant))
 

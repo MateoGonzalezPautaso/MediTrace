@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
@@ -146,7 +146,6 @@ async def test_finished_treatment_preserves_medication_history(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
     """HU04: deleting a medication used only in finished treatments keeps the history."""
-    await db_session.execute(text("PRAGMA foreign_keys=ON"))
     headers, _ = await register(client, "synthetic.owner@example.com")
     medication_id = await add_medication(client, headers)
     response = await client.post(
