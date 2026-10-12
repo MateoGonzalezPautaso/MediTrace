@@ -1,0 +1,30 @@
+# Tratamientos y detalle
+
+`/tratamientos` implementa `docs/wireframes/Tratamientos y detalle.png` con los datos reales de HU07 y los horarios de HU06. Conserva las rutas de alta, detalle completo y configuración de horarios. El encuadre comparte `AgendaShell` con `/agenda`; `MainLayout` mantiene protección, cierre de sesión, título, anuncio de navegación, salto al contenido y foco después de navegar.
+
+Los botones Activos/Finalizados filtran los resultados ya cargados por `GET /treatments?status=all`, con contadores derivados de la respuesta. El estado viene del servidor; no se calcula por fechas en el navegador. Cada filtro selecciona inicialmente su primer elemento. Una consulta vacía de un filtro se distingue de una lista sin tratamientos y de un error de carga.
+
+El detalle consulta `GET /treatments/{id}/schedule` únicamente para el elemento seleccionado. Se monta con una clave por tratamiento: una respuesta tardía de una selección anterior no puede reemplazar los horarios visibles. El error de horarios conserva los datos del tratamiento y permite reintentar solamente esa consulta. Una respuesta con `times: []` se muestra como «Sin horarios configurados». Configurar horarios aparece para tratamientos activos; los finalizados conservan sus datos y acceso al detalle completo.
+
+Con más de 48 rem de ancho de contenido se presenta la lista a la izquierda y el detalle a la derecha. Con menos espacio, el mismo panel aparece inmediatamente después de la tarjeta elegida, manteniendo el orden de lectura y sin duplicar consultas ni regiones accesibles. Abrir el detalle enfoca su título; volver a elegirlo enfoca el mismo título. Cambiar de filtro conserva el foco en el botón. Los filtros usan botones nativos y `aria-pressed`; el cambio de colores es inmediato para evitar contraste bajo durante una transición.
+
+Se reutilizan el logo transparente y los tokens de marca actuales. Los ejemplos del wireframe, el perfil ficticio, la fecha fija y el rótulo de demo no se incluyen como datos de la cuenta. Las cantidades y frecuencias se muestran como vienen del contrato: no se deduce una unidad por toma desde la presentación ni se convierte una frecuencia en una recomendación.
+
+## Diferencias e integraciones pendientes
+
+| Elemento del wireframe | Evidencia actual | Comportamiento implementado |
+| --- | --- | --- |
+| Horarios en cada tarjeta | `TreatmentDetail` no incluye horarios; el servicio de horarios expone una consulta por tratamiento (`services/scheduleService.ts`). | Se consultan y muestran en el detalle seleccionado, sin lanzar una consulta por tarjeta. |
+| Editar tratamiento | `backend/app/api/v1/endpoints/treatments.py` expone alta, lista y detalle, sin endpoint de edición. | Se informa que está en progreso. Se ofrece la configuración real de horarios en su ruta existente. |
+| Indicación transcripta y autor | `backend/app/schemas/treatment.py` y `types/treatment.ts` no incluyen indicación ni autor de transcripción. | No se presenta una cita ficticia; el aviso explica que no está disponible. |
+| Según necesidad | El contrato exige `frequency_hours`; ver `docs/decisiones/0001-hu17-segun-necesidad.md`. No existe registro de tomas. | Aviso de función en progreso, sin controles de escritura ficticios. |
+| Conservación de tomas pasadas al editar | No hay edición ni historial de tomas integrado en estos endpoints. | Se omite la promesa de modificaciones solo a futuro hasta contar con ese contrato. Los finalizados existentes siguen consultables. |
+| Activos y finalizados juntos en la captura | Ambos estados están disponibles en la lista real. | Se interpreta el selector como filtros excluyentes con contadores, evitando mostrar finalizados debajo del filtro Activos. |
+
+Hace falta definir y conectar los contratos correspondientes antes de habilitar esas funciones. No se modificó backend ni se añadió persistencia local de tratamientos.
+
+## Verificación
+
+Los tests de `TreatmentListPage.test.tsx` comprueban filtros, acceso a rutas existentes, foco y teclado, respuestas tardías, carga de horarios, errores/reintento, vacío, sesión y axe. Los tests existentes de detalle, horarios y logout se preservan.
+
+QA de Chromium con respuestas sintéticas aisladas: 1440×1426 (tamaño del wireframe), 1440×900, 768×1024, 390×844, 320×740 y 844×390, texto y zoom CSS al 200%, movimiento reducido, navegación con teclado y salto al contenido. Se revisaron Agenda, alta/detalle/horarios, medicamentos, privacidad, login, registro y landing. Veinticuatro auditorías axe sin infracciones ni desbordamiento general; sin errores JavaScript. Capturas y reporte fuera de Git. No se probó con lector de pantalla, dispositivos físicos ni zoom nativo; axe no certifica cumplimiento WCAG completo.

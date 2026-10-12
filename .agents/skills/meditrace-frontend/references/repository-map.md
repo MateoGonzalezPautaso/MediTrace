@@ -19,7 +19,7 @@ React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 | `/registro` | `features/auth/RegisterPage.tsx` bajo `RegistrationRoute.tsx` | Pública. Con sesión redirige a `/agenda` |
 | `/agenda` | `features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; vistas Día/Semana, UI en progreso sin API de agenda |
 | `/medicamentos` | `features/medications/MedicationPage.tsx` | Protegida |
-| `/tratamientos` | `features/treatments/TreatmentListPage.tsx` | Protegida |
+| `/tratamientos` | `features/treatments/TreatmentListPage.tsx`, `TreatmentCard.tsx`, `TreatmentDetailPanel.tsx`; encuadre `AgendaShell` | Protegida; filtros Activos/Finalizados y detalle integrado |
 | `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx` | Protegida |
 | `/tratamientos/:id` | `features/treatments/TreatmentDetailPage.tsx` | Protegida |
 | `/tratamientos/:treatmentId/horarios` | `features/treatments/SchedulePage.tsx` | Protegida |
@@ -61,7 +61,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
   - el foco en `contenido-principal` después de navegar;
   - la navegación autenticada con «Cerrar sesión» y el pie con los límites del producto.
 
-  `/agenda` usa `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado y cierre de sesión existente. El guard sigue protegiendo el contenido. Las otras pantallas privadas agregan el enlace «Agenda», sin adoptar ese encuadre.
+  `/agenda` y `/tratamientos` usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado y cierre de sesión existente. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto). El guard sigue protegiendo el contenido. Las otras pantallas privadas agregan el enlace «Agenda», sin adoptar ese encuadre.
 
   `/`, `/login` y `/registro` no usan el encabezado ni el pie: tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing).
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
@@ -70,10 +70,10 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 
 ## Marca y assets
 
-- `frontend/src/assets/meditrace-logo-transparent.png`: logo horizontal transparente, usado en la landing, en `HomeRoute` y en `AgendaShell`.
+- `frontend/src/assets/meditrace-logo-transparent.png`: logo horizontal transparente, usado en la landing, en `HomeRoute` y en `AgendaShell` (agenda/lista de tratamientos).
 - `frontend/src/assets/meditrace-brand.png`: lámina completa de logos (≈1 MB). Login y registro recortan de ahí la variante sobre fondo oscuro; falta un asset independiente de esa variante.
 - `docs/wireframes/Meditrace-logos.png`: lámina original de referencia. No extraigas ni redibujes logos sin pedirlo.
-- Wireframes disponibles: `docs/wireframes/login-desktop.jpeg`, `register-desktop.png` y `Agenda diaria · escritorio.png`.
+- Wireframes disponibles: `docs/wireframes/login-desktop.jpeg`, `register-desktop.png`, `Agenda diaria · escritorio.png` y `Tratamientos y detalle.png`.
 
 ## Arranque
 
@@ -84,6 +84,8 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 - Si el contenedor del frontend tiene dependencias viejas, usá la renovación del volumen anónimo que explica el README (`--renew-anon-volumes`). No borra la base.
 
 ## Pantallas ya implementadas a partir de wireframes
+
+`/tratamientos` filtra la lista real por estado y muestra un único detalle junto a la lista (debajo de su tarjeta en celular). `TreatmentDetailPanel`, montado con clave por tratamiento, usa `useTreatmentSchedule` para consultar sólo los horarios seleccionados y descartar respuestas tardías. Se preservan carga, error/reintento, vacío, rutas existentes y estado del servidor; no se simula edición, indicación transcripta ni según necesidad. Contratos faltantes y diferencias respecto a la imagen en `frontend/src/features/treatments/README.md`.
 
 Login y registro siguen sus wireframes; sus decisiones están en `docs/ui-decisions.md`. Para revisarlas o extenderlas, tené en cuenta:
 

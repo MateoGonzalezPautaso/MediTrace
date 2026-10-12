@@ -96,7 +96,7 @@ describe('SchedulePage', () => {
 
   it('redirects an invalid treatment id to the treatment list', async () => {
     renderPage('/tratamientos/abc/horarios');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tus tratamientos' })).toBeInTheDocument();
     expect(getSchedule).not.toHaveBeenCalled();
   });
 

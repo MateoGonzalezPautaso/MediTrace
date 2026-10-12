@@ -672,3 +672,38 @@ body {
     .agenda-navigation > a { transition: none; }
   }
 }
+
+@layer components {
+  .treatment-page { max-width: 88rem; }
+  .treatment-page a:focus-visible,
+  .treatment-page button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .treatment-filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1.75rem 1.25rem; }
+  .treatment-list { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1fr); align-items: start; gap: 1.25rem 1.75rem; }
+  .treatment-list-item { display: contents; }
+  .treatment-card { grid-column: 1; min-width: 0; padding: 1.25rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
+  .treatment-card[data-selected="true"] { border-color: var(--color-focus); box-shadow: inset 0 0 0 1px var(--color-focus); background: var(--color-landing-soft); }
+  .treatment-detail-button,
+  .treatment-text-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; border-radius: .25rem; color: var(--color-focus); font-weight: 600; text-align: left; }
+  .treatment-detail-button { margin-top: .25rem; cursor: pointer; }
+  .treatment-detail-button:hover,
+  .treatment-text-link:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .treatment-detail-region { grid-column: 2; min-width: 0; }
+  .treatment-detail-card { padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
+  .treatment-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-top: 1.25rem; }
+  .treatment-availability-note { display: flex; align-items: start; gap: .75rem; margin-top: 1.5rem; padding: 1.25rem; border-radius: .625rem; background: var(--color-agenda-soft); }
+  .treatment-empty { padding: 2rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
+
+  @container agenda-content (max-width: 48rem) {
+    .treatment-list { grid-template-columns: minmax(0, 1fr); }
+    .treatment-card,
+    .treatment-detail-region { grid-column: 1; grid-row: auto !important; }
+    .treatment-detail-region { margin-block: -.25rem .75rem; }
+    .treatment-detail-card { border-left: 3px solid var(--color-focus); }
+  }
+  @media (max-width: 47.99rem) {
+    .treatment-card,
+    .treatment-detail-card,
+    .treatment-empty { padding: min(1.25rem, 5vw); }
+    .treatment-facts { grid-template-columns: minmax(0, 1fr); }
+  }
+}

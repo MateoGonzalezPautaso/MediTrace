@@ -198,7 +198,7 @@ describe('Authentication navigation', () => {
     logoutUserMock.mockReturnValue(new Promise((resolve) => { finishLogout = () => resolve({ message: 'Sesión cerrada.' }); }));
     refreshSessionMock.mockResolvedValue(SESSION);
     renderAt('/tratamientos');
-    await screen.findByRole('heading', { name: 'Mis tratamientos' });
+    await screen.findByRole('heading', { name: 'Tus tratamientos' });
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(screen.getByRole('button', { name: 'Cerrando sesión…' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Cerrando sesión…' }));

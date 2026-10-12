@@ -12,9 +12,9 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 - **Sin sesión**, una ruta privada lleva a `/login` guardando el destino (`returnTo`); después de iniciar sesión se vuelve ahí. Solo se aceptan destinos privados existentes.
 - **Restauración:** al cargar, la app intenta renovar la sesión con la cookie de refresh. Mientras tanto se muestra «Verificando tu sesión…»; la landing no aparece para quien ya tiene sesión. Errores de red, 5xx o 429 no cierran la sesión: se reintenta.
 - **Registro:** crea la cuenta y registra el consentimiento; la pantalla de éxito ofrece iniciar sesión (no entra directo).
-- **Logout:** desde el encabezado de las pantallas privadas y la navegación lateral de agenda. Cierra la sesión local aunque falle la petición.
+- **Logout:** desde el encabezado de las pantallas privadas y la navegación lateral de agenda y tratamientos. Cierra la sesión local aunque falle la petición.
 - **Consentimiento:** si el backend rechaza una escritura con `consent_required`, el error muestra un enlace a `/privacidad`. La aceptación sigue siendo una acción explícita de la persona.
-- **Marca:** la landing y la agenda usan el logo transparente (≈79 KB); login y registro usan la variante sobre fondo oscuro recortada de la lámina completa (≈1 MB), pendiente de un asset independiente.
+- **Marca:** la landing, la agenda y la lista de tratamientos usan el logo transparente (≈79 KB); login y registro usan la variante sobre fondo oscuro recortada de la lámina completa (≈1 MB), pendiente de un asset independiente.
 
 ## Acuerdos iniciales
 
@@ -26,6 +26,17 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 - Preservar lógica e integraciones. No modificar backend; documentar lo faltante.
 
 ## Decisiones implementadas
+
+### Tratamientos con detalle integrado — 12 de octubre de 2026
+
+- **Referencia y composición:** `/tratamientos` sigue `docs/wireframes/Tratamientos y detalle.png`: logo real, navegación lateral, encabezado personal, acción «Nuevo tratamiento», filtros con recuentos, tarjetas y detalle lateral. Se conservan las rutas de alta, detalle completo y horarios. Los filtros Activos/Finalizados son excluyentes; el estado lo devuelve el servidor. No se incluye el perfil ficticio ni la fecha/demo del wireframe.
+- **Datos reales:** se preserva `GET /treatments?status=all`; el detalle consulta los horarios del tratamiento elegido con el servicio existente. La cantidad no agrega una unidad inferida de la presentación. La frecuencia conserva su intervalo en horas. Se distinguen carga, error/reintento, lista vacía, filtro vacío y horarios sin configurar. Una respuesta tardía de otro tratamiento no cambia la selección actual.
+- **Celular y foco:** con hasta 48 rem de contenido, el detalle pasa inmediatamente debajo de su tarjeta. Se mantiene una sola región de detalle y una sola consulta. Abrirlo o volver a elegirlo enfoca su título; cambiar filtros conserva el foco en el botón. El `main` admite foco desde la carga inicial para el salto al contenido. Se usan botones nativos con `aria-pressed` y `aria-expanded` según su función.
+- **Identidad y movimiento:** tokens existentes canvas/surface/ink/muted/brand/focus y fondos suaves de Agenda, fuente de sistema, tarjetas de borde fino y selección verde con texto «Detalle abierto». No se añaden tokens ni dependencias. El cambio de color de los filtros es inmediato: la interpolación de fondo y texto producía contraste bajo en un estado intermedio. Los controles restantes mantienen el feedback compatible con movimiento reducido.
+- **Alcance compartido:** `MainLayout` aplica el encuadre ya existente de Agenda a la lista de tratamientos; `AgendaShell` acepta una sección activa optativa, con Agenda como valor por defecto. `/agenda` conserva su apariencia; alta, detalle por URL, horarios, medicamentos y privacidad conservan el layout anterior. Se mantienen sesión, permisos, consentimiento, logout, títulos, anuncios y límites clínicos.
+- **Límites de integración:** no hay edición del tratamiento, indicación transcripta/autor, modalidad según necesidad ni registro/historial de tomas integrado. El aviso «Funciones en progreso» explica los tres primeros; no se muestra una promesa sobre conservación de tomas futuras/pasadas. Configurar horarios usa la ruta real y sólo se ofrece para tratamientos activos. Evidencia y efecto en `frontend/src/features/treatments/README.md`.
+- **Verificación:** TypeScript, ESLint, build y 377 tests en 26 archivos pasan. Chromium con respuestas sintéticas: 1440×1426, 1440×900, 768×1024, 390×844, 320×740 y 844×390; filtros, teclado, foco, salto al contenido, respuesta tardía, errores/reintentos, vacío, rutas y logout/guard. Veinticuatro auditorías axe sin infracciones, un solo `main`, sin desbordamiento general ni errores JavaScript. Regresión de Agenda, alta, detalle, horarios, medicamentos, privacidad, login, registro y landing; texto y zoom CSS al 200% y movimiento reducido. Contrastes sólidos: ink/canvas 10,74:1, muted/surface 6,26:1, focus/landing-soft 5,30:1 y borde de control/surface 3,53:1.
+- **Evidencia y límites:** capturas de escritorio/celular y reporte en `treatments/` de los artefactos de esta sesión, fuera de Git, con datos sintéticos. No se creó una cuenta ni se modificaron datos reales. Sin backend, contratos, infraestructura, dependencias, push o despliegue. No se probó lector de pantalla, dispositivos físicos ni zoom nativo; los resultados de axe no certifican cumplimiento WCAG completo.
 
 ### Favicon con isotipo — 12 de octubre de 2026
 

@@ -1,4 +1,4 @@
-import { CalendarDays, LockKeyhole, LogOut } from 'lucide-react';
+import { CalendarDays, ClipboardList, LockKeyhole, LogOut } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -9,9 +9,10 @@ interface AgendaShellProps {
   children: ReactNode;
   isLoggingOut: boolean;
   onLogout: () => void;
+  activeSection?: 'agenda' | 'treatments';
 }
 
-export function AgendaShell({ children, isLoggingOut, onLogout }: AgendaShellProps) {
+export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 'agenda' }: AgendaShellProps) {
   return (
     <div className="agenda-shell">
       <aside className="agenda-sidebar" aria-label="Tu espacio personal">
@@ -23,10 +24,13 @@ export function AgendaShell({ children, isLoggingOut, onLogout }: AgendaShellPro
           <p className="mt-1 text-sm text-muted">Mi organización diaria</p>
         </div>
         <nav aria-label="Secciones" className="agenda-navigation">
-          <Link to="/agenda" aria-current="page" className="agenda-navigation-active">
+          <Link to="/agenda" aria-current={activeSection === 'agenda' ? 'page' : undefined} className={activeSection === 'agenda' ? 'agenda-navigation-active' : undefined}>
             <CalendarDays size={20} aria-hidden="true" /> Agenda
           </Link>
-          <Link to="/tratamientos">Tratamientos</Link>
+          <Link to="/tratamientos" aria-current={activeSection === 'treatments' ? 'page' : undefined} className={activeSection === 'treatments' ? 'agenda-navigation-active' : undefined}>
+            {activeSection === 'treatments' ? <ClipboardList size={20} aria-hidden="true" /> : null}
+            Tratamientos
+          </Link>
           <Link to="/medicamentos">Medicamentos</Link>
           {['Stock', 'Historial', 'Cuidadores', 'Compartir resumen'].map((label) => (
             <span key={label} className="agenda-navigation-pending">

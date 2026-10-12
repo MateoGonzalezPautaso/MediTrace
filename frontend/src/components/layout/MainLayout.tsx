@@ -38,6 +38,8 @@ export function MainLayout() {
   const routeTitle = resolveRouteTitle(location.pathname);
   const isStandalonePage = ['/', '/login', '/registro'].includes(location.pathname);
   const isAgendaPage = /^\/agenda\/?$/i.test(location.pathname);
+  const isTreatmentListPage = /^\/tratamientos\/?$/i.test(location.pathname);
+  const usesWorkspaceShell = isAgendaPage || isTreatmentListPage;
 
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
@@ -76,7 +78,7 @@ export function MainLayout() {
         Saltar al contenido principal
       </a>
 
-      {!isStandalonePage && !isAgendaPage ? (
+      {!isStandalonePage && !usesWorkspaceShell ? (
         <header className="border-b border-slate-300 bg-white">
           <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 px-4 py-4">
             <Link
@@ -132,15 +134,15 @@ export function MainLayout() {
         {routeTitle}
       </div>
 
-      <div className={isStandalonePage || isAgendaPage ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
-        {isAgendaPage && (status === 'authenticated' || isLoggingOut) ? (
-          <AgendaShell isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
+      <div className={isStandalonePage || usesWorkspaceShell ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
+        {usesWorkspaceShell && (status === 'authenticated' || isLoggingOut) ? (
+          <AgendaShell activeSection={isTreatmentListPage ? 'treatments' : 'agenda'} isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
             <Outlet context={{ isLoggingOut }} />
           </AgendaShell>
         ) : <Outlet context={{ isLoggingOut }} />}
       </div>
 
-      {!isStandalonePage && !isAgendaPage ? (
+      {!isStandalonePage && !usesWorkspaceShell ? (
         <footer className="border-t border-slate-300 bg-white">
           <div className="mx-auto w-full max-w-5xl px-4 py-6 text-sm text-slate-700">
             <p>
