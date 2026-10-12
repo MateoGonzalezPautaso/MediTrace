@@ -465,4 +465,27 @@ describe('LoginPage', () => {
     finishLogin?.(SESSION);
     expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
   });
+
+  it('shows the rate limit message from the API and keeps the email', async () => {
+    const user = userEvent.setup();
+    loginUserMock.mockRejectedValue(
+      buildAxiosError(429, { detail: 'Demasiados intentos. Esperá unos minutos y volvé a intentar.' }),
+    );
+    renderLoginPage();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+
+    expect(await screen.findByText('Demasiados intentos. Esperá unos minutos y volvé a intentar.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^correo electrónico/i)).toHaveValue(VALID_EMAIL);
+  });
+
+  it('does not end the restoration on a rate limited refresh', async () => {
+    refreshSessionMock.mockReset()
+      .mockRejectedValueOnce(buildAxiosError(429, { detail: 'Demasiados intentos. Esperá unos minutos y volvé a intentar.' }))
+      .mockResolvedValueOnce(SESSION);
+    renderLoginPage();
+
+    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' }, { timeout: 3000 })).toBeInTheDocument();
+    expect(refreshSessionMock).toHaveBeenCalledTimes(2);
+  });
 });

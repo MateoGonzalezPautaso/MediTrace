@@ -1,9 +1,21 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
+import axios from 'axios';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import { TreatmentForm } from '../src/features/treatments/TreatmentForm';
+
+const CONSENT_REQUIRED_DETAIL =
+  'Para cargar o modificar datos de salud necesitás aceptar las condiciones de privacidad vigentes.';
+
+function consentRequiredError(): Error {
+  return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: { detail: CONSENT_REQUIRED_DETAIL, code: 'consent_required' },
+    status: 403, statusText: '', headers: {}, config: { headers: {} },
+  } as never);
+}
 
 const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' }];
 
@@ -126,5 +138,16 @@ describe('TreatmentForm', () => {
     expect(screen.getByRole('button', { name: 'Crear tratamiento' })).toHaveFocus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(submit).toHaveBeenCalledWith(expect.objectContaining({ is_continuous: true })));
+  });
+
+  it('shows the consent message with a link to accept it when the API asks for consent', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockRejectedValue(consentRequiredError());
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
+    await fillForm(user);
+    await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
+
+    expect(await screen.findByText(CONSENT_REQUIRED_DETAIL)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /privacidad y consentimiento/i })).toHaveAttribute('href', '/privacidad');
   });
 });

@@ -1,0 +1,304 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axios from 'axios';
+import { axe } from 'jest-axe';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { App } from '../src/App';
+import { MedicationItem } from '../src/features/medications/MedicationItem';
+import {
+  NAME_MAX_LENGTH,
+  PRESENTATION_MAX_LENGTH,
+  validateMedicationForm,
+} from '../src/hooks/useMedicationForm';
+import type * as AuthServiceModule from '../src/services/authService';
+import type { Medication } from '../src/types/medication';
+
+const refreshSession = vi.hoisted(() => vi.fn());
+const listMedications = vi.hoisted(() => vi.fn());
+const createMedication = vi.hoisted(() => vi.fn());
+const updateMedication = vi.hoisted(() => vi.fn());
+const deleteMedication = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/authService', async (importOriginal) => ({
+  ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
+}));
+vi.mock('../src/services/medicationService', () => ({
+  listMedications, createMedication, updateMedication, deleteMedication,
+}));
+
+const SESSION = {
+  user: { id: 'synthetic-user', full_name: 'Persona Sintética', email: 'persona@example.invalid',
+    is_active: true, created_at: '2026-10-07T00:00:00Z' },
+  token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
+};
+
+const CONSENT_REQUIRED_DETAIL =
+  'Para cargar o modificar datos de salud necesitás aceptar las condiciones de privacidad vigentes.';
+
+function medication(id: number, name: string, presentation = 'Comprimidos 500 mg'): Medication {
+  return { id, name, presentation, created_at: '2026-10-07T00:00:00Z' };
+}
+
+function httpError(status: number, body: unknown): Error {
+  return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: body, status, statusText: '', headers: {}, config: { headers: {} },
+  } as never);
+}
+
+const CONSENT_REQUIRED = () => httpError(403, { detail: CONSENT_REQUIRED_DETAIL, code: 'consent_required' });
+
+function renderPage() {
+  return render(<MemoryRouter initialEntries={['/medicamentos']}><App /></MemoryRouter>);
+}
+
+function listItemOf(element: HTMLElement): HTMLLIElement {
+  const item = element.closest('li');
+  if (item === null) throw new Error('The element is not inside a list item.');
+  return item;
+}
+
+async function waitForList() {
+  return screen.findByRole('list');
+}
+
+beforeEach(() => {
+  refreshSession.mockReset().mockResolvedValue(SESSION);
+  listMedications.mockReset().mockResolvedValue([
+    medication(2, 'Sintetizol'), medication(1, 'Ácido sintético', 'Jarabe 120 ml'),
+  ]);
+  createMedication.mockReset();
+  updateMedication.mockReset();
+  deleteMedication.mockReset();
+});
+
+describe('validateMedicationForm', () => {
+  it('asks for both fields', () => {
+    expect(validateMedicationForm({ name: '  ', presentation: '' })).toEqual({
+      name: 'Ingresá el nombre del medicamento.',
+      presentation: 'Ingresá la presentación del medicamento.',
+    });
+  });
+
+  it('applies the backend limits to the trimmed values', () => {
+    expect(validateMedicationForm({
+      name: ` ${'a'.repeat(NAME_MAX_LENGTH)} `,
+      presentation: ` ${'b'.repeat(PRESENTATION_MAX_LENGTH)} `,
+    })).toEqual({});
+    expect(validateMedicationForm({
+      name: 'a'.repeat(NAME_MAX_LENGTH + 1),
+      presentation: 'b'.repeat(PRESENTATION_MAX_LENGTH + 1),
+    })).toEqual({
+      name: `El nombre no puede superar los ${NAME_MAX_LENGTH} caracteres.`,
+      presentation: `La presentación no puede superar los ${PRESENTATION_MAX_LENGTH} caracteres.`,
+    });
+  });
+});
+
+describe('MedicationsPage', () => {
+  it('lists the medications sorted by name and has no axe violations', async () => {
+    const { container } = renderPage();
+    const list = await waitForList();
+    const names = within(list).getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+
+    expect(names).toEqual(['Ácido sintético', 'Sintetizol']);
+    expect(listMedications).toHaveBeenCalledOnce();
+    expect(document.title).toBe('Mis medicamentos | MediTrace');
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('creates a medication, announces it and returns the focus to the name field', async () => {
+    const user = userEvent.setup();
+    createMedication.mockResolvedValue(medication(3, 'Nuevo sintético', 'Gotas 20 ml'));
+    renderPage();
+    await waitForList();
+
+    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
+    await user.type(within(form).getByLabelText(/^nombre del medicamento/i), '  Nuevo sintético ');
+    await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
+    await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
+
+    expect(await screen.findByText('Se agregó «Nuevo sintético» a tus medicamentos.')).toBeInTheDocument();
+    expect(createMedication).toHaveBeenCalledExactlyOnceWith({ name: 'Nuevo sintético', presentation: 'Gotas 20 ml' });
+    expect(within(screen.getByRole('list')).getByRole('heading', { name: 'Nuevo sintético' })).toBeInTheDocument();
+    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveValue('');
+    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveFocus();
+  });
+
+  it('validates before calling the API and focuses the first invalid field', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await waitForList();
+
+    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
+    await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
+
+    expect(await within(form).findByText('Revisá los campos marcados para poder continuar.')).toBeInTheDocument();
+    expect(within(form).getByText('Ingresá el nombre del medicamento.')).toBeInTheDocument();
+    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveFocus();
+    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(createMedication).not.toHaveBeenCalled();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('shows the consent message and a link to accept it when the API asks for consent', async () => {
+    const user = userEvent.setup();
+    createMedication.mockRejectedValue(CONSENT_REQUIRED());
+    const { container } = renderPage();
+    await waitForList();
+
+    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
+    await user.type(within(form).getByLabelText(/^nombre del medicamento/i), 'Nuevo sintético');
+    await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
+    await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
+
+    expect(await within(form).findByText(CONSENT_REQUIRED_DETAIL)).toBeInTheDocument();
+    expect(within(form).getByRole('link', { name: /privacidad y consentimiento/i })).toHaveAttribute('href', '/privacidad');
+    // The typed data is kept so it can be saved after accepting.
+    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveValue('Nuevo sintético');
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('edits a medication and returns the focus to its edit button', async () => {
+    const user = userEvent.setup();
+    updateMedication.mockResolvedValue(medication(2, 'Sintetizol', 'Comprimidos 1 g'));
+    renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
+    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
+    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveFocus();
+    const presentation = within(form).getByLabelText(/^presentación/i);
+    await user.clear(presentation);
+    await user.type(presentation, 'Comprimidos 1 g');
+    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Se guardaron los cambios de «Sintetizol».')).toBeInTheDocument();
+    expect(updateMedication).toHaveBeenCalledExactlyOnceWith(2, { name: 'Sintetizol', presentation: 'Comprimidos 1 g' });
+    expect(screen.getByText('Comprimidos 1 g')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Editar Sintetizol' })).toHaveFocus());
+  });
+
+  it('does not call the API when the edition has no changes', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(updateMedication).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Editar Sintetizol' })).toBeInTheDocument();
+  });
+
+  it('asks for confirmation, starts on the safe option and can cancel', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar Sintetizol' }));
+    const confirmation = screen.getByRole('group', { name: 'Confirmar eliminación de Sintetizol' });
+    expect(within(confirmation).getByText(/Si lo usaste en tratamientos finalizados, ese historial se conserva/)).toBeInTheDocument();
+    expect(within(confirmation).getByRole('button', { name: 'Cancelar' })).toHaveFocus();
+    expect((await axe(container)).violations).toEqual([]);
+
+    await user.click(within(confirmation).getByRole('button', { name: 'Cancelar' }));
+    expect(deleteMedication).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Editar Sintetizol' })).toHaveFocus();
+  });
+
+  it('deletes after confirming and moves the focus to the list heading', async () => {
+    const user = userEvent.setup();
+    deleteMedication.mockResolvedValue(undefined);
+    renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar Sintetizol' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, eliminar' }));
+
+    expect(await screen.findByText('Se eliminó «Sintetizol».')).toBeInTheDocument();
+    expect(deleteMedication).toHaveBeenCalledExactlyOnceWith(2);
+    expect(screen.queryByRole('heading', { name: 'Sintetizol' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Medicamentos registrados' })).toHaveFocus();
+  });
+
+  it('keeps the medication and explains why when it is used in an active treatment', async () => {
+    const user = userEvent.setup();
+    const detail = 'No se puede eliminar un medicamento que forma parte de un tratamiento activo.';
+    deleteMedication.mockRejectedValue(httpError(409, { detail }));
+    const { container } = renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar Sintetizol' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, eliminar' }));
+
+    expect(await screen.findByText(detail)).toBeInTheDocument();
+    const item = listItemOf(screen.getByRole('heading', { level: 3, name: 'Sintetizol' }));
+    expect(within(item).getByText(detail)).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: /confirmar eliminación/i })).not.toBeInTheDocument();
+    // Not a consent problem: no link to the consent screen inside the item.
+    expect(within(item).queryByRole('link')).not.toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('allows retry when the list cannot be loaded', async () => {
+    const user = userEvent.setup();
+    listMedications.mockRejectedValueOnce(new axios.AxiosError('Network Error', 'ERR_NETWORK'));
+    renderPage();
+
+    expect(await screen.findByText(/No pudimos conectar con el servidor/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await waitForList()).toBeInTheDocument();
+    expect(listMedications).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('MedicationItem', () => {
+  function renderItem(onDelete = vi.fn(), onUpdate = vi.fn()) {
+    render(
+      <MemoryRouter>
+        <ul>
+          <MedicationItem medication={medication(5, 'Sintetizol')} onUpdate={onUpdate} onDelete={onDelete} />
+        </ul>
+      </MemoryRouter>,
+    );
+    return { onDelete, onUpdate };
+  }
+
+  it('links to the consent screen when deleting requires consent', async () => {
+    const user = userEvent.setup();
+    const { onDelete } = renderItem(vi.fn().mockRejectedValue(CONSENT_REQUIRED()));
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar Sintetizol' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, eliminar' }));
+
+    expect(await screen.findByText(CONSENT_REQUIRED_DETAIL)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /privacidad y consentimiento/i })).toHaveAttribute('href', '/privacidad');
+    expect(onDelete).toHaveBeenCalledExactlyOnceWith(medication(5, 'Sintetizol'));
+  });
+
+  it('shows the consent link when an edition requires consent', async () => {
+    const user = userEvent.setup();
+    renderItem(vi.fn(), vi.fn().mockRejectedValue(CONSENT_REQUIRED()));
+
+    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
+    await user.type(screen.getByLabelText(/^presentación/i), ' recubiertos');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText(CONSENT_REQUIRED_DETAIL)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /privacidad y consentimiento/i })).toHaveAttribute('href', '/privacidad');
+    expect(screen.getByLabelText(/^presentación/i)).toHaveValue('Comprimidos 500 mg recubiertos');
+  });
+
+  it('disables both options while the deletion is pending', async () => {
+    const user = userEvent.setup();
+    renderItem(vi.fn(() => new Promise<void>(() => undefined)));
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar Sintetizol' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, eliminar' }));
+
+    expect(screen.getByRole('button', { name: 'Eliminando…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+  });
+});

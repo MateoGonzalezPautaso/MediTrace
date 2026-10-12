@@ -110,7 +110,7 @@ export function RegisterPage() {
         </a>
       }
     >
-      <p className="mb-6 text-xs font-semibold tracking-wide text-focus">CUENTA PERSONAL</p>
+      <p className="mb-6 text-xs font-semibold tracking-wide text-focus uppercase">Cuenta personal</p>
       <h1 id="registro-titulo" className="text-3xl font-semibold tracking-tight text-ink">
         Creá tu cuenta
       </h1>

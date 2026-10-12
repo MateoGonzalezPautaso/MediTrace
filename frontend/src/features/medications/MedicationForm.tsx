@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { useMedicationForm } from '../../hooks/useMedicationForm';
 import type { MedicationPayload } from '../../types/medication';
+import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
 export interface MedicationFormProps {
   label: string;
@@ -31,6 +32,7 @@ export function MedicationForm({
     values,
     errors,
     formError,
+    requiresConsent,
     isSubmitting,
     submitAttempt,
     successCount,
@@ -94,7 +96,11 @@ export function MedicationForm({
       />
 
       <div aria-live="assertive">
-        {formError !== null ? <Alert tone="error" title={formError} /> : null}
+        {formError !== null ? (
+          <Alert tone="error" title={formError}>
+            {requiresConsent ? <ConsentRequiredLink /> : null}
+          </Alert>
+        ) : null}
       </div>
 
       <div className="flex flex-wrap gap-3">

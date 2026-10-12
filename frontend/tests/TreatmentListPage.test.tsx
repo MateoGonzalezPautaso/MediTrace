@@ -56,7 +56,7 @@ describe('TreatmentListPage', () => {
     expect(within(finished).getByText('Finalizado')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver detalle de Medicamento activo' }))
       .toHaveAttribute('href', '/tratamientos/1');
-    expect(listTreatments).toHaveBeenCalledWith('synthetic-token');
+    expect(listTreatments).toHaveBeenCalledOnce();
     expect(document.title).toBe('Mis tratamientos | MediTrace');
     expect((await axe(container)).violations).toEqual([]);
   });
@@ -91,14 +91,29 @@ describe('TreatmentDetailPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Medicamento activo' })).toBeInTheDocument();
     expect(screen.getByText('Sin fecha de finalización (tratamiento continuo)')).toBeInTheDocument();
     expect(screen.getByText('7 de octubre de 2026')).toBeInTheDocument();
-    expect(getTreatment).toHaveBeenCalledWith('synthetic-token', 1);
+    expect(getTreatment).toHaveBeenCalledWith(1);
     expect(document.title).toBe('Detalle del tratamiento | MediTrace');
     expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('shows the status once, with its label', async () => {
+    renderAt('/tratamientos/1');
+    await screen.findByRole('heading', { level: 1, name: 'Medicamento activo' });
+    expect(screen.getAllByText('Activo')).toHaveLength(1);
+    expect(screen.getByText('Estado')).toBeInTheDocument();
+  });
+
+  it('keeps a page heading while loading', async () => {
+    getTreatment.mockReturnValue(new Promise(() => undefined));
+    renderAt('/tratamientos/1');
+    expect(await screen.findByText('Cargando el tratamiento…')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Detalle del tratamiento' })).toBeInTheDocument();
   });
 
   it('does not request an invalid id', async () => {
     renderAt('/tratamientos/abc');
     expect(await screen.findByText('Tratamiento no encontrado.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Detalle del tratamiento' })).toBeInTheDocument();
     expect(getTreatment).not.toHaveBeenCalled();
   });
 
@@ -108,6 +123,7 @@ describe('TreatmentDetailPage', () => {
     }));
     renderAt('/tratamientos/99');
     expect(await screen.findByText('Tratamiento no encontrado.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Detalle del tratamiento' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Volver a mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
   });
 });

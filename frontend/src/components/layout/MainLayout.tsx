@@ -49,7 +49,7 @@ export function MainLayout() {
       main.classList.add('focus:outline-none');
       main.focus({ preventScroll: true });
     }
-  }, [location.pathname, isStandalonePage]);
+  }, [location.pathname]);
 
   async function handleLogout() {
     setIsLoggingOut(true);
@@ -103,7 +103,7 @@ export function MainLayout() {
                   </Link>
                   <Link
                     to="/privacidad"
-                    className="rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
+                    className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800"
                   >
                     Privacidad y consentimiento
                   </Link>

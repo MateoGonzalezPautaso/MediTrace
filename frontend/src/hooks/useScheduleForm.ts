@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { extractErrorMessage, extractValidationIssues } from '../services/authService';
+import { extractErrorMessage, extractValidationIssues, isConsentRequiredError } from '../services/errors';
 import type { SchedulePayload } from '../types/schedule';
 
 export const MAX_TIMES_PER_DAY = 24;
@@ -10,6 +10,43 @@ export interface ScheduleFormErrors {
   /** Un mensaje por horario, en la misma posición que el horario. */
   times: (string | undefined)[];
   form?: string;
+  /** The API rejected the write because the consent is revoked or outdated. */
+  requiresConsent?: boolean;
+}
+
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MINUTES_PER_DAY = 24 * 60;
+
+function toMinutes(value: string): number {
+  const [hours, minutes] = value.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+/** Allowed deviation from the exact interval, in minutes (mirrors the backend rule). */
+export function spacingTolerance(frequencyHours: number): number {
+  return Math.min(60, frequencyHours * 15);
+}
+
+/**
+ * When the frequency divides the day (every 1, 2, 3, 4, 6, 8 or 12 hours), the
+ * times have to be evenly spread, counting the gap that crosses midnight. The
+ * backend applies the same rule; checking it here avoids a round trip.
+ */
+export function hasEvenSpacing(times: string[], frequencyHours: number): boolean {
+  if (frequencyHours >= 24 || 24 % frequencyHours !== 0 || times.length !== 24 / frequencyHours) {
+    return true;
+  }
+  const sorted = times.map(toMinutes).sort((a, b) => a - b);
+  const expected = frequencyHours * 60;
+  const tolerance = spacingTolerance(frequencyHours);
+  return sorted.every((minute, index) => {
+    const next = index + 1 < sorted.length ? sorted[index + 1] : sorted[0] + MINUTES_PER_DAY;
+    return Math.abs(next - minute - expected) <= tolerance;
+  });
+}
+
+export function spacingErrorMessage(frequencyHours: number): string {
+  return `Los horarios tienen que estar separados cada ${frequencyHours} horas (con hasta ${spacingTolerance(frequencyHours)} minutos de diferencia).`;
 }
 
 function initialTimes(times: string[], requiredTimes: number | null): string[] {
@@ -24,7 +61,7 @@ export function validateScheduleForm(
 ): ScheduleFormErrors {
   const errors: ScheduleFormErrors = { times: times.map(() => undefined) };
   times.forEach((value, index) => {
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+    if (!TIME_PATTERN.test(value)) {
       errors.times[index] = 'Ingresá un horario válido, por ejemplo 08:00.';
     } else if (times.indexOf(value) !== index) {
       errors.times[index] = 'Este horario ya está cargado. No repitas el mismo horario.';
@@ -36,6 +73,11 @@ export function validateScheduleForm(
     errors.form = `El tratamiento es cada ${frequencyHours} horas: indicá ${requiredTimes} ${
       requiredTimes === 1 ? 'horario' : 'horarios'
     } por día.`;
+  } else if (
+    errors.times.every((message) => message === undefined) &&
+    !hasEvenSpacing(times, frequencyHours)
+  ) {
+    errors.form = spacingErrorMessage(frequencyHours);
   }
   return errors;
 }
@@ -105,6 +147,7 @@ export function useScheduleForm(
       setErrors({
         times: [],
         form: issues.length ? issues.map((issue) => issue.msg).join(' ') : extractErrorMessage(error),
+        requiresConsent: isConsentRequiredError(error),
       });
     } finally {
       setIsSubmitting(false);

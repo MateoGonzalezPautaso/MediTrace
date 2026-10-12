@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { extractErrorMessage, extractValidationIssues } from '../services/authService';
+import { extractErrorMessage, extractValidationIssues, isConsentRequiredError } from '../services/errors';
 import type { TreatmentPayload } from '../types/treatment';
 
 export interface TreatmentFormValues {
@@ -59,6 +59,7 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
   const [values, setValues] = useState<TreatmentFormValues>(EMPTY_VALUES);
   const [errors, setErrors] = useState<TreatmentFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [requiresConsent, setRequiresConsent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
   const [successCount, setSuccessCount] = useState(0);
@@ -76,6 +77,7 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
       ...(field === 'is_continuous' ? { end_date: undefined } : {}),
     }));
     setFormError(null);
+    setRequiresConsent(false);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
@@ -83,6 +85,7 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
     if (isSubmitting) return;
     setSubmitAttempt((current) => current + 1);
     setFormError(null);
+    setRequiresConsent(false);
     const validation = validateTreatmentForm(values);
     const firstInvalid = (Object.keys(validation) as TreatmentFormField[])[0] ?? null;
     setErrors(validation);
@@ -115,6 +118,7 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
       setFormError(
         issues.length ? issues.map((issue) => issue.msg).join(' ') : extractErrorMessage(error),
       );
+      setRequiresConsent(isConsentRequiredError(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -124,6 +128,7 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
     values,
     errors,
     formError,
+    requiresConsent,
     isSubmitting,
     submitAttempt,
     successCount,

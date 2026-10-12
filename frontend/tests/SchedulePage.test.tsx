@@ -52,8 +52,8 @@ describe('SchedulePage', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
     expect(await screen.findByText('Horarios guardados correctamente')).toBeInTheDocument();
     expect(screen.getByText('Tomas a las 08:00, 20:00.')).toBeInTheDocument();
-    expect(getSchedule).toHaveBeenCalledWith('synthetic-token', 3);
-    expect(updateSchedule).toHaveBeenCalledExactlyOnceWith('synthetic-token', 3, { times: ['08:00', '20:00'] });
+    expect(getSchedule).toHaveBeenCalledWith(3);
+    expect(updateSchedule).toHaveBeenCalledExactlyOnceWith(3, { times: ['08:00', '20:00'] });
     expect(document.title).toBe('Configurar horarios | MediTrace');
     expect(screen.getByRole('link', { name: 'Volver al tratamiento' })).toHaveAttribute('href', '/tratamientos/3');
     expect((await axe(container)).violations).toEqual([]);

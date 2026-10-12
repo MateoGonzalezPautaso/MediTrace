@@ -92,7 +92,7 @@ export function TextField({
           onChange={(event) => onChange(event.target.value)}
           className={cn(
             CONTROL_CLASSES,
-            hasError ? 'border-red-700' : 'border-slate-400',
+            hasError ? 'border-red-700' : 'border-control-border',
             isBrand && 'min-h-12 rounded-md border bg-surface text-ink focus-visible:outline-focus disabled:bg-canvas disabled:text-muted',
             isBrand && (hasError ? 'border-danger' : 'border-control-border'),
             isPassword ? 'pr-12' : undefined,

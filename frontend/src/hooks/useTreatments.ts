@@ -1,14 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { useAuth } from '../context/AuthContext';
-import { extractErrorMessage } from '../services/authService';
+import { extractErrorMessage } from '../services/errors';
 import { getTreatment, listTreatments } from '../services/treatmentService';
 import type { TreatmentDetail } from '../types/treatment';
 
-const SESSION_EXPIRED_MESSAGE = 'Tu sesión expiró. Iniciá sesión de nuevo.';
-
 export function useTreatments() {
-  const { getValidAccessToken } = useAuth();
   const [treatments, setTreatments] = useState<TreatmentDetail[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -17,11 +13,7 @@ export function useTreatments() {
   useEffect(() => {
     let cancelled = false;
 
-    getValidAccessToken()
-      .then((token) => {
-        if (token === null) throw new Error(SESSION_EXPIRED_MESSAGE);
-        return listTreatments(token);
-      })
+    listTreatments()
       .then((items) => {
         if (!cancelled) setTreatments(items);
       })
@@ -35,7 +27,7 @@ export function useTreatments() {
     return () => {
       cancelled = true;
     };
-  }, [getValidAccessToken, reloadKey]);
+  }, [reloadKey]);
 
   const reload = useCallback(() => {
     setIsLoading(true);
@@ -48,7 +40,6 @@ export function useTreatments() {
 
 /** `id` en null = id inválido en la URL: no se hace ningún pedido. */
 export function useTreatment(id: number | null) {
-  const { getValidAccessToken } = useAuth();
   const [treatment, setTreatment] = useState<TreatmentDetail | null>(null);
   const [isLoading, setIsLoading] = useState(id !== null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -58,11 +49,7 @@ export function useTreatment(id: number | null) {
     if (id === null) return undefined;
     let cancelled = false;
 
-    getValidAccessToken()
-      .then((token) => {
-        if (token === null) throw new Error(SESSION_EXPIRED_MESSAGE);
-        return getTreatment(token, id);
-      })
+    getTreatment(id)
       .then((item) => {
         if (!cancelled) setTreatment(item);
       })
@@ -76,7 +63,7 @@ export function useTreatment(id: number | null) {
     return () => {
       cancelled = true;
     };
-  }, [getValidAccessToken, id, reloadKey]);
+  }, [id, reloadKey]);
 
   const reload = useCallback(() => {
     setIsLoading(true);

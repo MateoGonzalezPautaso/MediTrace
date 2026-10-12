@@ -1,0 +1,99 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { App } from '../src/App';
+import type * as AuthServiceModule from '../src/services/authService';
+
+const refreshSession = vi.hoisted(() => vi.fn());
+const fetchPrivacyNotice = vi.hoisted(() => vi.fn());
+const fetchConsentState = vi.hoisted(() => vi.fn());
+const fetchConsentHistory = vi.hoisted(() => vi.fn());
+const grantConsent = vi.hoisted(() => vi.fn());
+const revokeConsent = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/authService', async (importOriginal) => ({
+  ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
+}));
+vi.mock('../src/services/consentService', () => ({
+  fetchPrivacyNotice, fetchConsentState, fetchConsentHistory, grantConsent, revokeConsent,
+}));
+
+const USER_ID = '00000000-0000-4000-8000-000000000009';
+const SESSION = {
+  user: { id: USER_ID, email: 'persona@example.invalid', full_name: 'Persona Sintética', is_active: true, created_at: '2026-10-01T00:00:00Z' },
+  token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
+};
+const NOTICE = {
+  policy_version: '1.1', effective_from: '2026-10-01', summary: 'Aviso sintético.',
+  data_categories: [{ category: 'Datos de salud', purpose: 'Finalidad sintética.', required: true }],
+};
+const GRANTED = {
+  granted: true, policy_version: '1.1', granted_at: '2026-10-06T10:00:00Z', revoked_at: null,
+  revoked_reason: null, is_current_version: true, user_id: USER_ID,
+};
+const REVOKED = { ...GRANTED, granted: false, revoked_at: '2026-10-07T10:00:00Z' };
+const HISTORY = {
+  user_id: USER_ID, current_version: '1.1',
+  records: [{ id: 'r1', event: 'granted', policy_version: '1.1', reason: null, revoked_record_id: null, created_at: '2026-10-06T10:00:00Z' }],
+};
+const REVOCATION = {
+  message: 'Revocamos el consentimiento que habías otorgado.', revoked_at: '2026-10-07T10:00:00Z', policy_version: '1.1',
+  consequences: ['Consecuencia sintética de la revocación.'], available_options: [],
+};
+
+function renderPage() {
+  return render(<MemoryRouter initialEntries={['/privacidad']}><App /></MemoryRouter>);
+}
+
+beforeEach(() => {
+  refreshSession.mockReset().mockResolvedValue(SESSION);
+  fetchPrivacyNotice.mockReset().mockResolvedValue(NOTICE);
+  fetchConsentState.mockReset().mockResolvedValue(GRANTED);
+  fetchConsentHistory.mockReset().mockResolvedValue(HISTORY);
+  grantConsent.mockReset();
+  revokeConsent.mockReset();
+});
+
+describe('PrivacyPage', () => {
+  it('uses voseo in the introduction', async () => {
+    renderPage();
+    expect(await screen.findByText(/cambiá tu decisión cuando quieras/)).toBeInTheDocument();
+  });
+
+  it('keeps the revocation result mounted while it reloads and focuses its heading', async () => {
+    const user = userEvent.setup();
+    revokeConsent.mockResolvedValue(REVOCATION);
+    renderPage();
+
+    await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
+    fetchConsentState.mockResolvedValue(REVOKED);
+    await user.click(screen.getByRole('button', { name: 'Confirmar revocación' }));
+
+    const heading = await screen.findByRole('heading', { name: 'Qué pasa ahora' });
+    await waitFor(() => expect(heading).toHaveFocus());
+    // The state and history are read again in the background…
+    await waitFor(() => expect(fetchConsentState).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText('No tenés un consentimiento vigente')).toBeInTheDocument();
+    // …without unmounting the consequences the person is reading.
+    expect(screen.getByRole('heading', { name: 'Qué pasa ahora' })).toBe(heading);
+    expect(screen.getByText('Consecuencia sintética de la revocación.')).toBeInTheDocument();
+    expect(screen.queryByText('Cargando tu consentimiento…')).not.toBeInTheDocument();
+  });
+
+  it('moves the focus to the consent state after accepting', async () => {
+    const user = userEvent.setup();
+    fetchConsentState.mockResolvedValue(REVOKED);
+    grantConsent.mockResolvedValue(GRANTED);
+    renderPage();
+
+    const accept = await screen.findByRole('button', { name: 'Aceptar las condiciones (versión 1.1)' });
+    fetchConsentState.mockResolvedValue(GRANTED);
+    await user.click(accept);
+
+    expect(grantConsent).toHaveBeenCalledExactlyOnceWith({ granted: true, policy_version: '1.1' });
+    expect(await screen.findByText('Tu consentimiento está vigente')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Tu consentimiento' })).toHaveFocus());
+  });
+});

@@ -60,8 +60,8 @@ export function LoginPage() {
 
   return (
     <AuthLayout>
-      <p className="mb-5 text-xs font-semibold tracking-wide text-focus">
-        BIENVENIDA A TU ESPACIO
+      <p className="mb-5 text-xs font-semibold tracking-wide text-focus uppercase">
+        Bienvenida a tu espacio
       </p>
       <h1 id="login-titulo" className="text-3xl font-semibold tracking-tight text-ink">
         Iniciá sesión

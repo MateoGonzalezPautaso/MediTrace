@@ -7,6 +7,7 @@ import { TextField } from '../../components/ui/TextField';
 import { useTreatmentForm } from '../../hooks/useTreatmentForm';
 import type { Medication } from '../../types/medication';
 import type { TreatmentPayload } from '../../types/treatment';
+import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
 interface TreatmentFormProps {
   medications: Medication[];
@@ -14,7 +15,7 @@ interface TreatmentFormProps {
 }
 
 export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
-  const { values, errors, formError, isSubmitting, submitAttempt, successCount,
+  const { values, errors, formError, requiresConsent, isSubmitting, submitAttempt, successCount,
     firstInvalidField, handleChange, handleSubmit } = useTreatmentForm(onSubmit);
   const formRef = useRef<HTMLFormElement>(null);
   const id = useId();
@@ -88,7 +89,13 @@ export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
           min={values.start_date || undefined} value={values.end_date}
           onChange={(value) => handleChange('end_date', value)} error={errors.end_date} isSubmitting={isSubmitting} />
       ) : null}
-      <div aria-live="assertive">{formError ? <Alert tone="error" title={formError} /> : null}</div>
+      <div aria-live="assertive">
+        {formError ? (
+          <Alert tone="error" title={formError}>
+            {requiresConsent ? <ConsentRequiredLink /> : null}
+          </Alert>
+        ) : null}
+      </div>
       <Button type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Crear tratamiento'}</Button>
     </form>
   );

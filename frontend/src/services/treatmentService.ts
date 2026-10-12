@@ -1,27 +1,20 @@
 import { api } from './api';
-import type { Treatment, TreatmentPayload, TreatmentDetail } from '../types/treatment';
+import type { TreatmentDetail, TreatmentPayload } from '../types/treatment';
 
-export async function createTreatment(
-  token: string,
-  payload: TreatmentPayload,
-): Promise<Treatment> {
-  const response = await api.post<Treatment>('/treatments', payload, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+/** The API answers the creation with the same shape as the detail (medication and status included). */
+export async function createTreatment(payload: TreatmentPayload): Promise<TreatmentDetail> {
+  const response = await api.post<TreatmentDetail>('/treatments', payload);
   return response.data;
 }
 
-export async function listTreatments(token: string): Promise<TreatmentDetail[]> {
+export async function listTreatments(): Promise<TreatmentDetail[]> {
   const response = await api.get<TreatmentDetail[]>('/treatments', {
     params: { status: 'all' },
-    headers: { Authorization: `Bearer ${token}` },
   });
   return response.data;
 }
 
-export async function getTreatment(token: string, id: number): Promise<TreatmentDetail> {
-  const response = await api.get<TreatmentDetail>(`/treatments/${id}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+export async function getTreatment(id: number): Promise<TreatmentDetail> {
+  const response = await api.get<TreatmentDetail>(`/treatments/${id}`);
   return response.data;
 }

@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { extractErrorMessage } from '../../services/authService';
+import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
 import type { Medication, MedicationPayload } from '../../types/medication';
+import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
 
 type ItemMode = 'view' | 'edit' | 'confirm-delete';
@@ -18,6 +19,7 @@ export interface MedicationItemProps {
 export function MedicationItem({ medication, onUpdate, onDelete }: MedicationItemProps) {
   const [mode, setMode] = useState<ItemMode>('view');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [requiresConsent, setRequiresConsent] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const itemRef = useRef<HTMLLIElement>(null);
@@ -48,10 +50,12 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
   async function handleDelete(): Promise<void> {
     setIsDeleting(true);
     setActionError(null);
+    setRequiresConsent(false);
     try {
       await onDelete(medication);
     } catch (error) {
       setActionError(extractErrorMessage(error));
+      setRequiresConsent(isConsentRequiredError(error));
       setMode('view');
     } finally {
       setIsDeleting(false);
@@ -91,7 +95,11 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
       </div>
 
       <div aria-live="assertive">
-        {actionError !== null ? <Alert tone="error" title={actionError} /> : null}
+        {actionError !== null ? (
+          <Alert tone="error" title={actionError}>
+            {requiresConsent ? <ConsentRequiredLink /> : null}
+          </Alert>
+        ) : null}
       </div>
 
       {mode === 'confirm-delete' ? (
@@ -102,6 +110,9 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
         >
           <p className="font-semibold text-red-900">
             ¿Querés eliminar «{medication.name}»? Esta acción no se puede deshacer.
+          </p>
+          <p className="text-sm text-red-900">
+            Si lo usaste en tratamientos finalizados, ese historial se conserva.
           </p>
           <div className="flex flex-wrap gap-3">
             <Button

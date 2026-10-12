@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { useAuth } from '../../context/AuthContext';
-import { extractErrorMessage } from '../../services/authService';
+import { extractErrorMessage } from '../../services/errors';
 import {
   fetchConsentHistory,
   fetchConsentState,
@@ -31,8 +29,10 @@ function eventLabel(event: string): string {
   return EVENT_LABELS[event] ?? event;
 }
 
+type FocusTarget = 'state' | 'consequences';
+
+// ProtectedRoute only mounts this page with an authenticated session.
 export function PrivacyPage() {
-  const { status } = useAuth();
   const { notice, isLoading: isNoticeLoading } = usePrivacyNotice();
 
   const [state, setState] = useState<ConsentState | null>(null);
@@ -46,12 +46,13 @@ export function PrivacyPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [revocation, setRevocation] = useState<ConsentRevocation | null>(null);
+  // After accepting or revoking, the button that had the focus disappears: the
+  // focus moves to the heading that describes the result.
+  const [focusTarget, setFocusTarget] = useState<{ target: FocusTarget } | null>(null);
+  const stateHeadingRef = useRef<HTMLHeadingElement>(null);
+  const consequencesHeadingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (status !== 'authenticated') {
-      return;
-    }
-
     let cancelled = false;
 
     Promise.all([fetchConsentState(), fetchConsentHistory()])
@@ -61,6 +62,7 @@ export function PrivacyPage() {
         }
         setState(consentState);
         setRecords(history.records);
+        setLoadError(null);
       })
       .catch((error: unknown) => {
         if (cancelled) {
@@ -77,13 +79,28 @@ export function PrivacyPage() {
     return () => {
       cancelled = true;
     };
-  }, [status, attempt]);
+  }, [attempt]);
+
+  useEffect(() => {
+    if (focusTarget === null) {
+      return;
+    }
+    const heading =
+      focusTarget.target === 'consequences' ? consequencesHeadingRef.current : stateHeadingRef.current;
+    heading?.focus();
+  }, [focusTarget]);
 
   // El reintento se dispara desde la UI, así que la resincronización de estado se
   // hace acá y no en el effect (que solo debe leer el resultado del fetch).
   const reload = useCallback(() => {
     setIsLoading(true);
     setLoadError(null);
+    setAttempt((current) => current + 1);
+  }, []);
+
+  // After a decision the state and history are read again without hiding the
+  // page, so the result the person is reading stays mounted.
+  const reloadInBackground = useCallback(() => {
     setAttempt((current) => current + 1);
   }, []);
 
@@ -102,13 +119,14 @@ export function PrivacyPage() {
       setState(nextState);
       setIsRevoking(false);
       setReason('');
-      reload();
+      setFocusTarget({ target: 'state' });
+      reloadInBackground();
     } catch (error) {
       setActionError(extractErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
-  }, [notice, reload]);
+  }, [notice, reloadInBackground]);
 
   const handleRevoke = useCallback(async () => {
     setActionError(null);
@@ -120,38 +138,27 @@ export function PrivacyPage() {
       setRevocation(result);
       setIsRevoking(false);
       setReason('');
-      reload();
+      setFocusTarget({ target: 'consequences' });
+      reloadInBackground();
     } catch (error) {
       setActionError(extractErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
-  }, [reason, reload]);
-
-  if (status === 'restoring') {
-    return (
-      <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-10">
-        <p aria-live="polite" className="text-slate-700">
-          Verificando tu sesión…
-        </p>
-      </main>
-    );
-  }
-
-  if (status !== 'authenticated') {
-    return <Navigate to="/login" replace />;
-  }
+  }, [reason, reloadInBackground]);
 
   return (
     <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-10">
       <h1 className="text-2xl font-bold text-slate-900">Privacidad y consentimiento</h1>
       <p className="mt-2 text-slate-700">
-        Mirá qué datos tratamos, cuándo aceptaste estas condiciones y cambia tu
+        Mirá qué datos tratamos, cuándo aceptaste estas condiciones y cambiá tu
         decisión cuando quieras.
       </p>
 
       <div aria-live="polite" className="mt-6 flex flex-col gap-6">
-        {isLoading ? <p className="text-slate-700">Cargando tu consentimiento…</p> : null}
+        {isLoading && state === null ? (
+          <p className="text-slate-700">Cargando tu consentimiento…</p>
+        ) : null}
 
         {loadError !== null ? (
           <Alert tone="error" title="No pudimos leer tu consentimiento">
@@ -163,10 +170,15 @@ export function PrivacyPage() {
         ) : null}
       </div>
 
-      {!isLoading && loadError === null && state !== null ? (
+      {state !== null ? (
         <div className="mt-6 flex flex-col gap-6">
           <section aria-labelledby="estado-titulo">
-            <h2 id="estado-titulo" className="text-lg font-bold text-slate-900">
+            <h2
+              id="estado-titulo"
+              ref={stateHeadingRef}
+              tabIndex={-1}
+              className="text-lg font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
+            >
               Tu consentimiento
             </h2>
 
@@ -276,7 +288,7 @@ export function PrivacyPage() {
                     value={reason}
                     onChange={(event) => setReason(event.target.value)}
                     disabled={isSubmitting}
-                    className="w-full rounded-lg border-2 border-slate-400 bg-white px-3 py-2 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 disabled:bg-slate-100"
+                    className="w-full rounded-lg border-2 border-control-border bg-white px-3 py-2 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800 disabled:bg-slate-100"
                   />
                   <p className="text-sm text-slate-700">
                     Se guarda junto con la fecha de la revocación.
@@ -313,7 +325,12 @@ export function PrivacyPage() {
               aria-labelledby="consecuencias-titulo"
               className="rounded-xl bg-white p-6 ring-1 ring-slate-300"
             >
-              <h2 id="consecuencias-titulo" className="text-lg font-bold text-slate-900">
+              <h2
+                id="consecuencias-titulo"
+                ref={consequencesHeadingRef}
+                tabIndex={-1}
+                className="text-lg font-bold text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-800"
+              >
                 Qué pasa ahora
               </h2>
 

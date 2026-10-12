@@ -35,11 +35,16 @@ beforeEach(() => {
 });
 
 describe('TreatmentPage', () => {
-  it('loads owned medications and saves with the session token', async () => {
+  it('loads owned medications and shows the treatment returned by the API', async () => {
     const user = userEvent.setup();
     const payload = { medication_id: 7, quantity: '0.5', frequency_hours: 8,
       start_date: '2026-10-07', end_date: '2026-10-21', is_continuous: false };
-    createTreatment.mockResolvedValue({ ...payload, id: 1, user_id: 'synthetic-user', created_at: '2026-10-07T00:00:00Z' });
+    // POST /treatments answers with the detail shape (TreatmentDetailRead).
+    createTreatment.mockResolvedValue({
+      id: 1, medication: MEDICATIONS[0], quantity: '0.500', frequency_hours: 8,
+      start_date: '2026-10-07', end_date: '2026-10-21', is_continuous: false,
+      is_active: true, status: 'active', status_label: 'Activo', created_at: '2026-10-07T00:00:00Z',
+    });
     const { container } = renderPage();
     await user.selectOptions(await screen.findByLabelText(/^medicamento/i), '7');
     await user.type(screen.getByLabelText(/^cantidad por toma/i), '0.5');
@@ -48,9 +53,10 @@ describe('TreatmentPage', () => {
     fireEvent.change(screen.getByLabelText(/^fecha de finalización/i), { target: { value: '2026-10-21' } });
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
     expect(await screen.findByText('Tratamiento creado correctamente')).toBeInTheDocument();
-    expect(listMedications).toHaveBeenCalledWith('synthetic-token');
-    expect(createTreatment).toHaveBeenCalledExactlyOnceWith('synthetic-token', payload);
+    expect(listMedications).toHaveBeenCalledOnce();
+    expect(createTreatment).toHaveBeenCalledExactlyOnceWith(payload);
     expect(screen.getByText(/7 de octubre de 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Medicamento de prueba: 0,5 por toma, cada 8 horas.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Configurar los horarios de las tomas' }))
       .toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(document.title).toBe('Crear tratamiento | MediTrace');

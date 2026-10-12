@@ -96,7 +96,8 @@ describe('Authentication navigation', () => {
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/medicamentos\?vista=lista#contenido-principal$/));
     expect(await screen.findByRole('heading', { name: 'Mis medicamentos' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveFocus();
-    expect(listMedicationsMock).toHaveBeenCalledWith(SESSION.token.access_token);
+    expect(listMedicationsMock).toHaveBeenCalledOnce();
+    expect(getAccessToken()).toBe(SESSION.token.access_token);
   });
 
   it('preserves the private destination across a rejected login and retry', async () => {

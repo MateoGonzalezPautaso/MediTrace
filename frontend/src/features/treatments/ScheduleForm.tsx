@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { MAX_TIMES_PER_DAY, useScheduleForm } from '../../hooks/useScheduleForm';
 import type { SchedulePayload } from '../../types/schedule';
+import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
 interface ScheduleFormProps {
   savedTimes: string[];
@@ -79,7 +80,11 @@ export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubm
         </Button>
       </div>
       <div aria-live="assertive">
-        {errors.form ? <Alert tone="error" title={errors.form} /> : null}
+        {errors.form ? (
+          <Alert tone="error" title={errors.form}>
+            {errors.requiresConsent ? <ConsentRequiredLink /> : null}
+          </Alert>
+        ) : null}
       </div>
       <Button type="submit" disabled={isSubmitting}>
         {isSubmitting ? 'Guardando…' : 'Guardar horarios'}

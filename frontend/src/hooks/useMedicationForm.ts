@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { extractErrorMessage } from '../services/authService';
+import { extractErrorMessage, isConsentRequiredError } from '../services/errors';
 import type { MedicationPayload } from '../types/medication';
 
 export const NAME_MAX_LENGTH = 150;
@@ -45,6 +45,8 @@ export interface UseMedicationFormResult {
   values: MedicationPayload;
   errors: MedicationFormErrors;
   formError: string | null;
+  /** The API rejected the write because the consent is revoked or outdated. */
+  requiresConsent: boolean;
   isSubmitting: boolean;
   submitAttempt: number;
   successCount: number;
@@ -61,6 +63,7 @@ export function useMedicationForm({
   const [values, setValues] = useState<MedicationPayload>(initialValues);
   const [errors, setErrors] = useState<MedicationFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [requiresConsent, setRequiresConsent] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
   const [successCount, setSuccessCount] = useState(0);
@@ -77,6 +80,7 @@ export function useMedicationForm({
       return next;
     });
     setFormError(null);
+    setRequiresConsent(false);
   }, []);
 
   const handleSubmit = useCallback(
@@ -84,6 +88,7 @@ export function useMedicationForm({
       event.preventDefault();
       setSubmitAttempt((current) => current + 1);
       setFormError(null);
+      setRequiresConsent(false);
 
       const validationErrors = validateMedicationForm(values);
       const firstInvalid = (Object.keys(validationErrors) as MedicationFormField[])[0] ?? null;
@@ -110,6 +115,7 @@ export function useMedicationForm({
         setSuccessCount((current) => current + 1);
       } catch (error) {
         setFormError(extractErrorMessage(error));
+        setRequiresConsent(isConsentRequiredError(error));
       } finally {
         setIsSubmitting(false);
       }
@@ -121,6 +127,7 @@ export function useMedicationForm({
     values,
     errors,
     formError,
+    requiresConsent,
     isSubmitting,
     submitAttempt,
     successCount,

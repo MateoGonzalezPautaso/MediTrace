@@ -1,9 +1,21 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
+import axios from 'axios';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ScheduleForm } from '../src/features/treatments/ScheduleForm';
+
+const CONSENT_REQUIRED_DETAIL =
+  'Para cargar o modificar datos de salud necesitás aceptar las condiciones de privacidad vigentes.';
+
+function consentRequiredError(): Error {
+  return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: { detail: CONSENT_REQUIRED_DETAIL, code: 'consent_required' },
+    status: 403, statusText: '', headers: {}, config: { headers: {} },
+  } as never);
+}
 
 function setTime(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), { target: { value } });
@@ -109,5 +121,29 @@ describe('ScheduleForm', () => {
       <ScheduleForm savedTimes={['08:00', '20:00']} requiredTimes={2} frequencyHours={12} onSubmit={vi.fn()} />,
     );
     expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('shows the consent message with a link to accept it when the API asks for consent', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockRejectedValue(consentRequiredError());
+    render(<MemoryRouter><ScheduleForm savedTimes={['08:00']} requiredTimes={1} frequencyHours={24} onSubmit={submit} /></MemoryRouter>);
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+
+    expect(await screen.findByText(CONSENT_REQUIRED_DETAIL)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /privacidad y consentimiento/i })).toHaveAttribute('href', '/privacidad');
+  });
+
+  it('blocks times that are not evenly spread for the frequency', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn();
+    render(<ScheduleForm savedTimes={[]} requiredTimes={2} frequencyHours={12} onSubmit={submit} />);
+    setTime('Horario 1', '08:00');
+    setTime('Horario 2', '10:00');
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+
+    expect(await screen.findByText(
+      'Los horarios tienen que estar separados cada 12 horas (con hasta 60 minutos de diferencia).',
+    )).toBeInTheDocument();
+    expect(submit).not.toHaveBeenCalled();
   });
 });

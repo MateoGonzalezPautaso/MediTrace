@@ -454,4 +454,59 @@ describe('RegisterPage', () => {
     expect(consentCheckbox()).not.toBeChecked();
     expect(registerUserMock).not.toHaveBeenCalled();
   });
+
+  it('marks the consent checkbox when the backend rejects consent.policy_version', async () => {
+    const user = userEvent.setup();
+    registerUserMock.mockRejectedValue(buildAxiosError(422, {
+      detail: [{ loc: ['body', 'consent', 'policy_version'], msg: 'Debe tener como máximo 32 caracteres.', type: 'string_too_long' }],
+    }));
+    await renderRegisterPage();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+
+    await waitFor(() => expect(consentCheckbox()).toHaveFocus());
+    expect(consentCheckbox()).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Debe tener como máximo 32 caracteres.')).toBeInTheDocument();
+    expect(screen.getByText('Condiciones de privacidad: debe tener como máximo 32 caracteres.')).toBeInTheDocument();
+  });
+
+  it('shows the Spanish message the backend wrote for each field', async () => {
+    const user = userEvent.setup();
+    registerUserMock.mockRejectedValue(buildAxiosError(422, {
+      detail: [{ loc: ['body', 'password'], msg: 'Debe tener como máximo 72 caracteres.', type: 'string_too_long' }],
+    }));
+    await renderRegisterPage();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+
+    await waitFor(() => expect(screen.getByLabelText(/^contraseña/i)).toHaveFocus());
+    expect(screen.getByText('Debe tener como máximo 72 caracteres.')).toBeInTheDocument();
+    expect(screen.getByText('Contraseña: debe tener como máximo 72 caracteres.')).toBeInTheDocument();
+  });
+
+  it('shows the rate limit message and keeps what was typed', async () => {
+    const user = userEvent.setup();
+    registerUserMock.mockRejectedValue(buildAxiosError(429, {
+      detail: 'Demasiados intentos. Esperá unos minutos y volvé a intentar.',
+    }));
+    await renderRegisterPage();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+
+    expect(await screen.findByText('Demasiados intentos. Esperá unos minutos y volvé a intentar.')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^correo electrónico/i)).toHaveValue(VALID_EMAIL);
+    expect(consentCheckbox()).toBeChecked();
+  });
+
+  it('validates the full name and password limits before calling the API', async () => {
+    const user = userEvent.setup();
+    await renderRegisterPage();
+    await fillValidForm(user);
+    await user.type(screen.getByLabelText(/^apellido/i), 'x'.repeat(120));
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+
+    expect(await screen.findByText(/pueden tener hasta 120 caracteres/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^apellido/i)).toHaveFocus();
+    expect(registerUserMock).not.toHaveBeenCalled();
+  });
 });

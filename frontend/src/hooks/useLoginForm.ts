@@ -2,7 +2,8 @@ import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { useAuth } from '../context/AuthContext';
-import { extractErrorMessage } from '../services/authService';
+import { extractErrorMessage } from '../services/errors';
+import { MAX_PASSWORD_BYTES, PASSWORD_TOO_LONG_MESSAGE, utf8ByteLength } from '../utils/credentials';
 
 export interface LoginFormValues {
   email: string;
@@ -35,6 +36,8 @@ export function validateLoginForm(values: LoginFormValues): LoginFormErrors {
 
   if (!values.password) {
     errors.password = 'Ingresá tu contraseña.';
+  } else if (utf8ByteLength(values.password) > MAX_PASSWORD_BYTES) {
+    errors.password = PASSWORD_TOO_LONG_MESSAGE;
   }
 
   return errors;

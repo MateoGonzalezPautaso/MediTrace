@@ -1,0 +1,10 @@
+{
+  "name": "MediTrace",
+  "short_name": "MediTrace",
+  "description": "Organizá los medicamentos y tratamientos que te indicó tu profesional de salud.",
+  "lang": "es",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#1b3e50",
+  "background_color": "#f8f9f7"
+}
