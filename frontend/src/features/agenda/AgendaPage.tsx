@@ -14,7 +14,7 @@ export function AgendaPage() {
   const today = localDateValue(new Date());
   const [selectedDate, setSelectedDate] = useState(today);
   const { view, changeView } = useAgendaView();
-  const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses } = useDayDoses(selectedDate);
+  const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses, replaceDose } = useDayDoses(selectedDate);
   const doseCount = day?.doses.length ?? null;
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusDayOnOpen = useRef(false);
@@ -85,7 +85,7 @@ export function AgendaPage() {
         <Construction size={22} aria-hidden="true" className="shrink-0" />
         <div>
           <h2 id="agenda-progress-title" className="font-semibold">Trabajo en progreso</h2>
-          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos. El registro de cada toma, los recordatorios y el stock todavía no están disponibles.</p>
+          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos y registrar las que tomaste. Posponer, registrar una omisión, los recordatorios y el stock todavía no están disponibles.</p>
         </div>
       </section>
 
@@ -107,11 +107,10 @@ export function AgendaPage() {
             {day !== null && !isSameTimeZone(day.timezone, browserTimeZone() ?? day.timezone) && (
               <p className="mt-2 text-sm text-muted">Los horarios se muestran en la zona horaria de tu cuenta ({day.timezone}).</p>
             )}
-            <AgendaDoseList day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} />
+            <AgendaDoseList day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} />
             <div className="agenda-registration-preview">
-              <p id="agenda-register-help" className="text-sm text-muted">El registro de tomas está en progreso. Estas acciones todavía no están disponibles.</p>
-              <div className="mt-3 flex flex-wrap gap-3" role="group" aria-label="Registro de tomas, en progreso" aria-describedby="agenda-register-help">
-                <Button appearance="brand" disabled>Registrar realizada</Button>
+              <p id="agenda-register-help" className="text-sm text-muted">Posponer una toma y registrar una omisión todavía no están disponibles.</p>
+              <div className="mt-3 flex flex-wrap gap-3" role="group" aria-label="Otros registros, en progreso" aria-describedby="agenda-register-help">
                 <Button appearance="brand" variant="secondary" disabled>Posponer</Button>
                 <Button appearance="brand" variant="secondary" disabled>Omitida</Button>
               </div>

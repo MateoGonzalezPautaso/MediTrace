@@ -49,6 +49,12 @@ class Dose(Base):
         ),
         # The agenda of one account for one day.
         Index("ix_doses_user_scheduled_at", "user_id", "scheduled_at"),
+        # A dose has a registration time exactly when someone registered it.
+        CheckConstraint(
+            "(status = 'not_registered' AND registered_at IS NULL) OR "
+            "(status <> 'not_registered' AND registered_at IS NOT NULL)",
+            name="ck_dose_registered_at",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -62,3 +68,7 @@ class Dose(Base):
         server_default=DoseStatus.NOT_REGISTERED.value,
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # When the person registered what happened (HU12), set by the server.
+    registered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )

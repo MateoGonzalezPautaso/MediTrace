@@ -18,6 +18,7 @@ ACTION_LABELS: dict[AuditAction, str] = {
     AuditAction.MEDICATION_DELETED: "Eliminación de un medicamento",
     AuditAction.TREATMENT_CREATED: "Alta de un tratamiento",
     AuditAction.SCHEDULE_UPDATED: "Cambio de horarios de un tratamiento",
+    AuditAction.DOSE_TAKEN: "Registro de una toma realizada",
 }
 
 

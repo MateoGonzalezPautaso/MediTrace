@@ -39,7 +39,7 @@ Rutas relativas a `backend/` (B) y `frontend/` (F).
 | HU09 | Modificar tratamiento | Acceso y gestión de tratamientos | 2 (arrastrada del 1) | Por hacer | No existe `PATCH /treatments/{id}`. |
 | HU10 | Consultar agenda diaria | Agenda y seguimiento de tomas | 2 | En progreso (UI) | F: `/agenda`, `src/features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, `AgendaShell.tsx`: vistas Día/Semana, selección de fecha, navegación entre semanas, apertura/foco del día, preferencia visual y responsive. Conserva aviso de trabajo en progreso. B: desde HU08, `GET /doses` devuelve las tomas del día y la vista Día las muestra con su estado y el recuento. Falta mostrar las tomas en la vista Semana. |
 | HU11 | Recibir recordatorio | Agenda y seguimiento de tomas | 2 | Por hacer | Placeholders: `app/services/notifications.py`, `app/tasks/scheduler.py`. |
-| HU12 | Registrar toma realizada | Agenda y seguimiento de tomas | 2 | Por hacer | — |
+| HU12 | Registrar toma realizada | Agenda y seguimiento de tomas | 2 | En revisión | B: `POST /doses/{id}/taken` en `app/api/v1/endpoints/doses.py`, `register_taken` en `app/services/dose_service.py`, `doses.registered_at` (migración `0004_dose_registration.py`), auditoría `dose_taken`. Tests: `tests/integration/test_dose_registration_api.py`. F: botón «Registrar realizada» en cada toma de hoy o de días anteriores de la vista Día (`features/agenda/AgendaDoseList.tsx`). Tests: `tests/AgendaPage.test.tsx`. El historial (HU15) va a mostrar estos registros. |
 | HU13 | Posponer toma | Agenda y seguimiento de tomas | 2 | Por hacer | — |
 | HU14 | Registrar toma omitida | Agenda y seguimiento de tomas | 2 | Por hacer | — |
 | HU15 | Consultar historial de tomas | Agenda y seguimiento de tomas | 2 | Por hacer | — |

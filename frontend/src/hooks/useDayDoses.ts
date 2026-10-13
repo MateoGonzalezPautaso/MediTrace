@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { getDayDoses } from '../services/doseService';
 import { extractErrorMessage } from '../services/errors';
-import type { DayDoses } from '../types/dose';
+import type { DayDoses, Dose } from '../types/dose';
 
 interface DayDosesResult {
   /** Fecha y número de recarga que respondió: si no coinciden con los actuales, está cargando. */
@@ -33,11 +33,20 @@ export function useDayDoses(date: string) {
 
   const reload = useCallback(() => setReloadKey((current) => current + 1), []);
 
+  /** Muestra una toma recién registrada sin volver a pedir el día. */
+  const replaceDose = useCallback((updated: Dose) => {
+    setResult((current) => current?.day == null ? current : {
+      ...current,
+      day: { ...current.day, doses: current.day.doses.map((item) => (item.id === updated.id ? updated : item)) },
+    });
+  }, []);
+
   const settled = result !== null && result.key === key ? result : null;
   return {
     day: settled?.day ?? null,
     isLoading: settled === null,
     loadError: settled?.error ?? null,
     reload,
+    replaceDose,
   };
 }

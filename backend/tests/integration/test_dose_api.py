@@ -141,6 +141,7 @@ async def test_day_agenda_lists_the_doses_in_chronological_order(client: AsyncCl
     body = await agenda(client, headers, TODAY)
 
     assert body["date"] == TODAY.isoformat()
+    assert body["today"] == TODAY.isoformat()
     assert body["timezone"] == "America/Argentina/Buenos_Aires"
     assert body["available_until"] == (TODAY + timedelta(days=90)).isoformat()
     assert local_times(body) == ["00:00", "08:00", "09:00", "16:00", "21:00"]
@@ -250,11 +251,11 @@ async def test_changing_the_times_replaces_only_future_unregistered_doses(
     headers = await register(client)
     treatment_id = await add_treatment(client, headers, times=EVERY_8_HOURS)
     tomorrow = TODAY + timedelta(days=1)
-    # Registered by hand until HU12 exists: the 08:00 dose of tomorrow was taken.
+    # Registered by hand: the API refuses doses of a later day. The 08:00 of tomorrow was taken.
     await db_session.execute(
         update(Dose)
         .where(Dose.scheduled_at == datetime(2026, 10, 13, 11, tzinfo=timezone.utc))
-        .values(status="taken")
+        .values(status="taken", registered_at=FROZEN_NOW)
     )
     await db_session.commit()
 
@@ -281,7 +282,7 @@ async def test_doses_use_the_time_zone_of_the_account(client: AsyncClient) -> No
     # At 00:30 UTC it is already 13/10 in Madrid (UTC+2).
     body = (await client.get(URL, headers=headers)).json()
 
-    assert body["date"] == "2026-10-13"
+    assert body["date"] == body["today"] == "2026-10-13"
     assert body["timezone"] == "Europe/Madrid"
     assert body["doses"][0]["local_time"] == "08:00"
     assert body["doses"][0]["scheduled_at"] == "2026-10-13T06:00:00Z"
