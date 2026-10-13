@@ -71,13 +71,13 @@ describe('Public landing page', () => {
     expect(listTreatmentsMock).not.toHaveBeenCalled();
   });
 
-  it('opens treatments without marketing content after a session is restored', async () => {
+  it('opens agenda without marketing content after a session is restored', async () => {
     refreshSessionMock.mockResolvedValue({
       user: { id: '00000000-0000-4000-8000-000000000001', email: 'persona@example.invalid', full_name: 'Persona Sintética', is_active: true, created_at: '2026-10-11T00:00:00Z' },
       token: { access_token: 'synthetic-test-token', token_type: 'bearer', expires_in: 900 },
     });
     renderHome();
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1, name: /Más claridad/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Crear cuenta' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');

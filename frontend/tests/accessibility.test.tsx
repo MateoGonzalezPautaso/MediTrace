@@ -258,7 +258,7 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     refreshSessionMock.mockReset().mockResolvedValue(AUTHENTICATED_SESSION);
     const { container } = renderApp('/login');
 
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
     await audit(container);
   });
 

@@ -80,7 +80,7 @@ function renderLoginPage() {
         <Routes>
           <Route element={<MainLayout />}>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/tratamientos" element={<main id="contenido-principal"><h1>Mis tratamientos</h1></main>} />
+            <Route path="/agenda" element={<main id="contenido-principal"><h1>Agenda</h1></main>} />
             <Route path="/" element={<HomeRoute />} />
           </Route>
         </Routes>
@@ -215,7 +215,7 @@ describe('LoginPage', () => {
     expect(window.sessionStorage.getItem('access_token')).toBeNull();
   });
 
-  it('opens treatments directly after a successful login', async () => {
+  it('opens agenda directly after a successful login', async () => {
     const user = userEvent.setup();
     loginUserMock.mockResolvedValue(SESSION);
     renderLoginPage();
@@ -223,11 +223,11 @@ describe('LoginPage', () => {
     await fillValidForm(user);
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
 
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agenda' })).toBeInTheDocument();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    expect(document.title).toBe('Mis tratamientos | MediTrace');
-    expect(screen.getByRole('link', { name: 'Mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
-    expect(screen.getByRole('link', { name: 'Crear tratamiento' })).toHaveAttribute('href', '/tratamientos/nuevo');
+    expect(document.title).toBe('Agenda | MediTrace');
+    expect(screen.getByRole('link', { name: 'Agenda' })).toHaveAttribute('href', '/agenda');
+    expect(screen.getByRole('link', { name: 'Tratamientos' })).toHaveAttribute('href', '/tratamientos');
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');
   });
 
@@ -280,7 +280,7 @@ describe('LoginPage', () => {
 
     expect(await screen.findByText(/credenciales inválidas/i)).toBeInTheDocument();
     expect(storeAccessTokenMock).not.toHaveBeenCalled();
-    expect(screen.queryByRole('heading', { name: 'Mis tratamientos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Agenda' })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^correo electrónico/i)).toHaveValue(VALID_EMAIL);
     expect(screen.getByLabelText(/^contraseña/i)).toHaveValue(VALID_PASSWORD);
   });
@@ -415,7 +415,7 @@ describe('LoginPage', () => {
 
     await fillValidForm(user);
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
-    await screen.findByRole('heading', { name: 'Mis tratamientos' });
+    await screen.findByRole('heading', { name: 'Agenda' });
 
     await user.click(screen.getByRole('button', { name: /cerrar sesión/i }));
 
@@ -433,7 +433,7 @@ describe('LoginPage', () => {
 
     await fillValidForm(user);
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
-    await screen.findByRole('heading', { name: 'Mis tratamientos' });
+    await screen.findByRole('heading', { name: 'Agenda' });
 
     await user.click(screen.getByRole('button', { name: /cerrar sesión/i }));
 
@@ -447,7 +447,7 @@ describe('LoginPage', () => {
 
     renderLoginPage();
 
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agenda' })).toBeInTheDocument();
     expect(loginUserMock).not.toHaveBeenCalled();
     expect(screen.queryByLabelText(/^contraseña/i)).not.toBeInTheDocument();
   });
@@ -510,7 +510,7 @@ describe('LoginPage', () => {
     expect(loginUserMock).toHaveBeenCalledTimes(1);
 
     finishLogin?.(SESSION);
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agenda' })).toBeInTheDocument();
   });
 
   it('shows the rate limit message from the API and keeps the email', async () => {
@@ -532,7 +532,7 @@ describe('LoginPage', () => {
       .mockResolvedValueOnce(SESSION);
     renderLoginPage();
 
-    expect(await screen.findByRole('heading', { name: 'Mis tratamientos' }, { timeout: 3000 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Agenda' }, { timeout: 3000 })).toBeInTheDocument();
     expect(refreshSessionMock).toHaveBeenCalledTimes(2);
   });
 });
