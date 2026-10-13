@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from fastapi import HTTPException, status
 from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,11 +35,13 @@ from app.core.timezone import (
     start_of_day,
     utc_now,
 )
+from app.models.audit import AuditAction
 from app.models.dose import Dose, DoseStatus
 from app.models.medication import Medication
 from app.models.treatment import Treatment
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
+from app.services.audit_service import record_audit
 from app.services.consent_service import get_consent_status
 from app.tasks.dose_calculator import dose_instants
 
@@ -47,6 +50,10 @@ DOSE_GENERATION_DAYS = 14
 # How far ahead the agenda may ask for doses. Further days come back empty, so
 # browsing to a far year does not store thousands of rows.
 DOSE_LOOKAHEAD_DAYS = 90
+
+DOSE_NOT_FOUND_DETAIL = "Toma no encontrada."
+FUTURE_DOSE_DETAIL = "Solo podés registrar tomas de hoy o de días anteriores."
+ALREADY_TAKEN_DETAIL = "Esta toma ya está registrada como realizada."
 
 
 @dataclass(frozen=True)
@@ -220,3 +227,59 @@ async def list_day_doses(db: AsyncSession, user: User, day: date) -> list[Agenda
         .order_by(Dose.scheduled_at, Medication.name, Dose.id)
     )
     return [AgendaDose(dose, treatment, medication) for dose, treatment, medication in rows]
+
+
+async def get_owned_dose(db: AsyncSession, user: User, dose_id: int) -> AgendaDose:
+    """A dose of the account with its treatment and medication.
+
+    Raises:
+        HTTPException: 404 when it does not exist or belongs to another account,
+            the same answer for both so nothing is revealed.
+    """
+    row = (
+        await db.execute(
+            select(Dose, Treatment, Medication)
+            .join(Treatment, Dose.treatment_id == Treatment.id)
+            .join(Medication, Treatment.medication_id == Medication.id)
+            .where(Dose.id == dose_id, Dose.user_id == user.id)
+            .execution_options(populate_existing=True)
+        )
+    ).first()
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=DOSE_NOT_FOUND_DETAIL)
+    dose, treatment, medication = row
+    return AgendaDose(dose, treatment, medication)
+
+
+def _ensure_not_a_later_day(user: User, dose: Dose) -> None:
+    """Only doses of today or earlier days (account's calendar) can be registered.
+
+    Registering what happened with a dose of tomorrow would be a guess, not a
+    record. A dose later today can be registered: taking it a bit early is common.
+    """
+    zone = account_zone(user.timezone)
+    if as_utc(dose.scheduled_at) >= end_of_day(local_today(zone), zone):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=FUTURE_DOSE_DETAIL)
+
+
+async def register_taken(db: AsyncSession, user: User, dose_id: int) -> AgendaDose:
+    """Record that the person took the dose (HU12), with the time of the record.
+
+    The time is the server's, not one sent by the client, so a record cannot be
+    backdated. It is a self-report: nothing here checks the intake.
+
+    Raises:
+        HTTPException: 404 for a missing or foreign dose; 409 when it is already
+            registered as taken or belongs to a later day.
+    """
+    item = await get_owned_dose(db, user, dose_id)
+    if item.dose.status == DoseStatus.TAKEN:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALREADY_TAKEN_DETAIL)
+    _ensure_not_a_later_day(user, item.dose)
+    item.dose.status = DoseStatus.TAKEN.value
+    item.dose.registered_at = utc_now()
+    record_audit(
+        db, AuditAction.DOSE_TAKEN, user_id=user.id, resource_type="dose", resource_id=item.dose.id
+    )
+    await db.commit()
+    return item

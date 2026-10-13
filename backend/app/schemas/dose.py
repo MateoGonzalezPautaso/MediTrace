@@ -26,6 +26,9 @@ class DoseRead(BaseModel):
         examples=["08:00"],
     )
     status: DoseStatus
+    registered_at: datetime | None = Field(
+        default=None, description="Cuándo la persona registró lo que pasó, en UTC."
+    )
     medication: MedicationRead
     quantity: Decimal
 
@@ -39,6 +42,12 @@ class DayDosesRead(BaseModel):
     """The doses of one day of the account's calendar, in chronological order."""
 
     date: date
+    today: date = Field(
+        description=(
+            "Hoy en la zona de la cuenta. Las tomas de un día posterior todavía no se "
+            "pueden registrar."
+        )
+    )
     timezone: str = Field(
         description="Zona horaria de la cuenta con la que se leen el día y los horarios.",
         examples=["America/Argentina/Buenos_Aires"],

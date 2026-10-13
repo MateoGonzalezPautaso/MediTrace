@@ -78,12 +78,14 @@ Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08).
 
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
-| GET | `/doses?date=AAAA-MM-DD` | Sí | No | `200` `{date, timezone, available_until, doses}` | `422` fecha inválida o fuera de 1900–2100 |
+| GET | `/doses?date=AAAA-MM-DD` | Sí | No | `200` `{date, today, timezone, available_until, doses}` | `422` fecha inválida o fuera de 1900–2100 |
+| POST | `/doses/{id}/taken` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada o es de un día posterior |
 
-Devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta. Cada toma trae `id`, `treatment_id`, `scheduled_at` (instante en UTC), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
+Devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma trae `id`, `treatment_id`, `scheduled_at` (instante en UTC), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
 
 - La consulta genera las tomas que faltan hasta ese día, a lo sumo 90 días después de hoy (`available_until`). Un día posterior llega con la lista vacía. Si el consentimiento no está vigente, no genera nada nuevo y muestra lo que ya existía.
 - Toda toma empieza como `not_registered` y el sistema nunca la pasa sola a `skipped` (HU14).
+- `POST /doses/{id}/taken` (HU12) la registra como realizada, sin cuerpo. `registered_at` lo pone el servidor, así que no se puede cargar un registro con otra hora. Acepta tomas de hoy, incluso de más tarde, y de días anteriores; las de un día posterior responden `409`. Es un autorreporte: no verifica la ingesta. Queda en la auditoría como `dose_taken`, sin el nombre del medicamento.
 
 ## Formatos de error
 
