@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py` y `0002_audit_events.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py` y `0003_doses.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -24,6 +24,8 @@ erDiagram
     users ||--o{ treatments : "sigue"
     medications ||--o{ treatments : "se indica en"
     treatments ||--o{ treatment_schedules : "tiene"
+    treatments ||--o{ doses : "genera"
+    users ||--o{ doses : "tiene"
     consent_records |o--o| consent_records : "revoca"
     users |o--o{ audit_events : "genera"
 
@@ -35,6 +37,7 @@ erDiagram
         bool is_active
         timestamptz created_at
         timestamptz updated_at
+        string timezone "64, zona IANA"
     }
     consent_records {
         uuid id PK
@@ -73,11 +76,20 @@ erDiagram
         date end_date "opcional"
         bool is_continuous
         timestamptz created_at
+        timestamptz doses_generated_until "opcional"
     }
     treatment_schedules {
         int id PK
         int treatment_id FK
         time time_of_day "sin zona horaria"
+    }
+    doses {
+        int id PK
+        uuid user_id FK
+        int treatment_id FK
+        timestamptz scheduled_at "UTC"
+        string status "not_registered | taken | postponed | skipped"
+        timestamptz created_at
     }
     audit_events {
         uuid id PK
@@ -95,7 +107,7 @@ erDiagram
 
 ### `users`
 
-Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos y tratamientos, y deja sin vínculo (`SET NULL`) sus eventos de auditoría.
+Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. `timezone` es la zona IANA en la que la persona lee sus horarios, tomada del navegador al registrarse (`America/Argentina/Buenos_Aires` por defecto y para las cuentas anteriores a la migración `0003`). Con ella se calculan las tomas y la fecha de «hoy» de la cuenta (`app/core/timezone.py`): el servidor corre en UTC. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos, tratamientos y tomas, y deja sin vínculo (`SET NULL`) sus eventos de auditoría.
 
 ### `consent_records` (solo agregado)
 
@@ -121,11 +133,24 @@ Tratamiento indicado por un profesional para un medicamento.
 - `ck_treatment_quantity_positive`: `quantity > 0`.
 - `ck_treatment_frequency_range`: `0 < frequency_hours <= 720`.
 - `ck_treatment_duration`: continuo sin `end_date`, o no continuo con `end_date >= start_date`.
-- Un tratamiento está **activo** si es continuo o si `end_date >= hoy` (`Treatment.is_active`, misma regla en SQL en los servicios).
+- Un tratamiento está **activo** si es continuo o si `end_date >= hoy`, con «hoy» en la zona de la cuenta (`Treatment.is_active_on` y `active_treatment_clause` en SQL).
+- `doses_generated_until`: hasta qué instante (exclusivo) están guardadas sus tomas. Vacío hasta que se cargan los horarios.
 
 ### `treatment_schedules`
 
 Horarios del día de un tratamiento, en hora local de la persona y sin zona horaria. `UNIQUE (treatment_id, time_of_day)`; FK a `treatments` con `ON DELETE CASCADE`. Se reemplazan completos con `PUT /treatments/{id}/schedule`.
+
+### `doses`
+
+Tomas generadas a partir de la frecuencia, los horarios y el período de un tratamiento (HU08, `app/services/dose_service.py` y `app/tasks/dose_calculator.py`).
+
+- `scheduled_at` es un instante exacto en UTC, calculado con la zona de la cuenta. Así los recordatorios (HU11) pueden salir con la página cerrada.
+- **Cómo se lee la frecuencia:** si divide 24 h, una toma por horario todos los días. Si es un número entero de días (24, 48, 72 h), una toma cada esa cantidad de días desde la fecha de inicio, a la misma hora local aunque cambie el horario de verano. Si no (cada 5 o 36 h), la primera es el día de inicio al horario cargado y las siguientes suman la frecuencia.
+- **Ventana:** al guardar los horarios se generan hoy y 14 días más; al consultar la agenda se extiende hasta ese día (máximo 90 días adelante), desde donde había quedado. No se generan tomas de días anteriores a la carga de los horarios.
+- **Cambio de horarios:** se borran y regeneran solo las tomas futuras en `not_registered`.
+- `ck_dose_status`: los cuatro estados. Toda toma empieza en `not_registered` y solo la persona la cambia (HU12–HU14); el sistema nunca la marca como omitida.
+- `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día.
+- FK a `users` y a `treatments` con `ON DELETE CASCADE`. Si el medicamento se elimina del catálogo, sus tomas siguen en el historial (borrado lógico).
 
 ### `audit_events` (solo agregado)
 
@@ -152,7 +177,6 @@ Estos modelos existen como archivos vacíos (con un comentario `# Planned`) y **
 
 | Archivo | Para qué | Historias |
 |---|---|---|
-| `app/models/dose.py` | Tomas generadas a partir de los horarios y su registro (realizada, pospuesta, omitida) | HU08, HU10–HU15, HU17 |
 | `app/models/caregiver.py` | Vínculos con cuidadores y sus permisos | HU21–HU24 |
 | `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
 

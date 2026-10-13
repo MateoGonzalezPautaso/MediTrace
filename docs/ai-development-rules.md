@@ -54,7 +54,7 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Cifrado en tránsito | Parcial | Fuera de `development` el backend exige cookie `Secure`; el TLS depende del despliegue, que todavía no existe. |
 | Cifrado de datos sensibles en reposo | Pendiente | Sin tarea asignada. |
 | Control de acceso granular y revocable para cuidadores | Pendiente | HU21–HU24 (Sprint 3). |
-| Generación automática de tomas a partir de los horarios | Pendiente | HU08 (Sprint 2). |
+| Generación automática de tomas a partir de los horarios | Implementado | HU08 (Sprint 2). `app/services/dose_service.py`, en la zona horaria de cada cuenta. |
 | Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Pendiente | HU11, HU13, HU20, HU24. APScheduler no está instalado; `app/tasks/scheduler.py` es un placeholder. |
 | Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Pendiente | HU12–HU14 (Sprint 2). |
 | Resúmenes compartibles sin PDF en el servidor | Pendiente | HU25–HU26 (Sprint 4). Hoy no se genera ningún PDF. |
