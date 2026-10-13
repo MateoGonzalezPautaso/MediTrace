@@ -6,18 +6,18 @@ La selección de fecha se conserva al cambiar entre vistas. La semana va de lune
 
 Semana muestra siete columnas cuando el contenido tiene al menos 864 px (54 rem); con menos espacio, incluido el texto ampliado, usa una lista de días. La estructura de lectura sigue siendo fecha por fecha, con nombres completos para tecnologías de asistencia. Los paneles auxiliares aparecen debajo de la semana. No se implementa arrastrar tomas ni modificar horarios desde el calendario.
 
-No se consulta ni se persiste una agenda mientras falte la integración. La sesión, el retorno después del login, los enlaces a pantallas existentes y el cierre de sesión usan los mecanismos reales del frontend. Cada día semanal muestra «Tomas no disponibles», sin inventar medicamentos, recuentos ni registros. Al conectar las APIs pendientes se deberán mostrar las tomas reales ordenadas por hora y habilitar su detalle/registro conforme a los contratos aprobados.
+Desde HU08, la vista Día consulta `GET /doses?date=` (`services/doseService.ts`, `hooks/useDayDoses.ts`) y muestra las tomas generadas en orden cronológico (`AgendaDoseList.tsx`): horario en la zona de la cuenta, medicamento, presentación, cantidad y estado con ícono y texto. «El día en registros» cuenta las tomas por estado. Distingue un día sin tomas, una fecha posterior a la ventana generada (`available_until`) y un error con «Reintentar». Si la zona de la cuenta no es la del dispositivo, lo aclara. Cada día de la vista Semana invita a abrirlo para ver sus tomas. El registro de cada toma sigue deshabilitado hasta HU12–HU14. La sesión, el retorno después del login, los enlaces a pantallas existentes y el cierre de sesión usan los mecanismos reales del frontend.
 
 ## Integraciones pendientes
 
 | Función | Evidencia actual | Comportamiento visible |
 | --- | --- | --- |
-| Consultar las tomas del día y su recuento | `backend/app/api/v1/endpoints/doses.py`, `backend/app/services/dose_service.py` y `backend/app/models/dose.py` son placeholders; `backend/app/api/v1/api.py` no monta rutas de tomas. | Aviso «Trabajo en progreso», explicación de datos no disponibles y recuentos «— / No disponible», sin confundirlo con una agenda vacía. |
+| Tomas de cada día en la vista Semana | `GET /doses` responde un día por pedido. | «Abrí el día para ver sus tomas.» |
 | Registrar realizada, posponer, omitir e historial | HU12–HU15 sin endpoints ni servicio de registro. | Acciones deshabilitadas y explicación visible; historial sin enlace ficticio. |
 | Próximo recordatorio | `backend/app/services/notifications.py` y `backend/app/tasks/scheduler.py` son placeholders. | Panel informativo sin horario ni medicamento inventados. |
 | Según necesidad | El modelo actual de tratamiento requiere `frequency_hours`; ver `docs/decisiones/0001-hu17-segun-necesidad.md`. | Registro deshabilitado y aviso de función en progreso. |
 | Stock y reposición | `backend/app/services/stock_service.py` es un placeholder. | Sin cantidades ni alertas de faltantes ficticias; gestión deshabilitada. |
 
-Para conectar la agenda hacen falta los contratos y endpoints reales de estas historias. No se generan tomas a partir de horarios en el cliente ni se infieren omisiones. Los ejemplos de persona, medicamentos y estados del wireframe no se incluyen en producción.
+Para conectar el resto hacen falta los contratos y endpoints reales de estas historias. El cliente no genera tomas a partir de horarios ni infiere omisiones: eso lo resuelve el backend. Los ejemplos de persona, medicamentos y estados del wireframe no se incluyen en producción.
 
 Los tests de `frontend/tests/AgendaPage.test.tsx` y `AuthNavigation.test.tsx` verifican selección de fechas, semanas entre meses/años y año bisiesto, límites del calendario, elección inicial y guardada de vista, almacenamiento bloqueado, apertura/foco del día, indisponibilidad, semántica accesible y protección/retorno/cierre de sesión. Las respuestas sintéticas de autenticación se usan exclusivamente en tests y QA de navegador.

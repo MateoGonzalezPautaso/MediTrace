@@ -65,7 +65,7 @@ def test_accepts_single_day_treatment() -> None:
     assert data.start_date == data.end_date
 
 
-TODAY = date.today()
+TODAY = date(2026, 10, 13)
 
 
 @pytest.mark.parametrize(
@@ -81,7 +81,7 @@ def test_treatment_is_active_rule(
     is_continuous: bool, end_date: date | None, expected: bool
 ) -> None:
     treatment = Treatment(is_continuous=is_continuous, end_date=end_date)
-    assert treatment.is_active is expected
+    assert treatment.is_active_on(TODAY) is expected
 
 
 def _detail(is_active: bool) -> TreatmentDetailRead:

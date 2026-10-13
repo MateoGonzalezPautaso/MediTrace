@@ -619,6 +619,13 @@ body {
   .agenda-card { padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
   .agenda-dose-placeholder { display: flex; flex-direction: column; align-items: center; padding-block: 2rem; text-align: center; }
   .agenda-empty-icon { display: inline-flex; padding: 1rem; border-radius: 50%; background: var(--color-landing-soft); color: var(--color-focus); }
+  .agenda-dose-items { display: flex; flex-direction: column; margin-block: .5rem 1rem; }
+  .agenda-dose-item { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .25rem 1.25rem; padding-block: 1rem; border-top: 1px solid var(--color-agenda-border); }
+  .agenda-dose-item:first-child { border-top: 0; }
+  .agenda-dose-time { flex: 0 0 auto; min-width: 4.5rem; font-size: 1.375rem; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+  .agenda-dose-body { flex: 1 1 14rem; min-width: 0; }
+  .agenda-dose-name { font-size: 1.125rem; font-weight: 600; overflow-wrap: anywhere; }
+  .agenda-dose-item > .agenda-status { margin-left: auto; }
   .agenda-registration-preview { padding: 1rem; border-radius: .625rem; background: var(--color-agenda-soft); }
   .agenda-summary { display: flex; flex-direction: column; gap: 1.5rem; }
   .agenda-status { display: inline-flex; align-items: center; gap: .4rem; border-radius: .375rem; padding: .2rem .5rem; font-size: .8125rem; font-weight: 500; }

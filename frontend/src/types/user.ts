@@ -5,6 +5,8 @@ export interface RegisterPayload {
   full_name: string;
   password: string;
   consent: ConsentGrantPayload;
+  /** Zona IANA del navegador. Con ella el backend calcula los horarios de las tomas. */
+  timezone?: string;
 }
 
 export interface LoginPayload {
@@ -17,6 +19,7 @@ export interface User {
   email: string;
   full_name: string;
   is_active: boolean;
+  timezone: string;
   created_at: string;
 }
 

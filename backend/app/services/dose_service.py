@@ -1,1 +1,222 @@
-# Planned: HU08 (generate doses), HU10–HU15, HU17 (agenda and registration) — not implemented yet.
+"""Doses generated from the treatments (HU08) and the agenda of a day.
+
+A continuous treatment has no end, so its doses cannot all be stored. They are
+materialized by windows instead, and ``Treatment.doses_generated_until`` records
+how far each treatment got:
+
+* Setting the times (``schedule_service``) generates the next
+  ``DOSE_GENERATION_DAYS`` days. The first time it starts at the beginning of
+  today, so the doses of earlier today can still be registered; nothing is
+  generated for the days before the schedule existed.
+* Changing the times replaces only the future doses nobody registered yet. Past
+  doses and the ones with a record are left as they are.
+* Reading the agenda of a day extends the window up to that day (at most
+  ``DOSE_LOOKAHEAD_DAYS`` ahead), from where it stopped. A person who did not open
+  the app for a while still finds those days with their doses "no registrada".
+
+The system never decides a dose was skipped: every dose starts and stays
+``not_registered`` until the person registers what happened (HU12–HU14).
+"""
+
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy import and_, delete, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.timezone import (
+    account_zone,
+    as_utc,
+    end_of_day,
+    local_today,
+    start_of_day,
+    utc_now,
+)
+from app.models.dose import Dose, DoseStatus
+from app.models.medication import Medication
+from app.models.treatment import Treatment
+from app.models.treatment_schedule import TreatmentSchedule
+from app.models.user import User
+from app.services.consent_service import get_consent_status
+from app.tasks.dose_calculator import dose_instants
+
+# Days ahead generated when the times of a treatment are set.
+DOSE_GENERATION_DAYS = 14
+# How far ahead the agenda may ask for doses. Further days come back empty, so
+# browsing to a far year does not store thousands of rows.
+DOSE_LOOKAHEAD_DAYS = 90
+
+
+@dataclass(frozen=True)
+class AgendaDose:
+    dose: Dose
+    treatment: Treatment
+    medication: Medication
+
+
+def _horizon(zone: ZoneInfo, days: int, now: datetime) -> datetime:
+    """End of the day that is ``days`` after today, in the account's zone."""
+    return end_of_day(local_today(zone, now) + timedelta(days=days), zone)
+
+
+def lookahead_limit(user: User, now: datetime | None = None) -> date:
+    """Last day of the account's calendar for which doses are generated on demand."""
+    zone = account_zone(user.timezone)
+    return local_today(zone, now) + timedelta(days=DOSE_LOOKAHEAD_DAYS)
+
+
+async def _list_times(db: AsyncSession, treatment_id: int) -> list[time]:
+    result = await db.scalars(
+        select(TreatmentSchedule.time_of_day).where(TreatmentSchedule.treatment_id == treatment_id)
+    )
+    return list(result)
+
+
+async def _materialize(
+    db: AsyncSession,
+    treatment: Treatment,
+    times: list[time],
+    zone: ZoneInfo,
+    since: datetime,
+    until: datetime,
+) -> None:
+    """Add the doses of ``[since, until)`` that are not stored yet."""
+    instants = dose_instants(
+        start_date=treatment.start_date,
+        end_date=treatment.end_date,
+        frequency_hours=treatment.frequency_hours,
+        times=times,
+        zone=zone,
+        since=since,
+        until=until,
+    )
+    if not instants:
+        return
+    existing = await db.scalars(
+        select(Dose.scheduled_at).where(
+            Dose.treatment_id == treatment.id,
+            Dose.scheduled_at >= instants[0],
+            Dose.scheduled_at <= instants[-1],
+        )
+    )
+    stored = {as_utc(value) for value in existing}
+    db.add_all(
+        Dose(user_id=treatment.user_id, treatment_id=treatment.id, scheduled_at=instant)
+        for instant in instants
+        if instant not in stored
+    )
+
+
+async def regenerate_doses(
+    db: AsyncSession,
+    user: User,
+    treatment: Treatment,
+    *,
+    previous_times: list[time],
+    times: list[time],
+) -> None:
+    """Bring the doses in line with new times. Does not commit.
+
+    Called in the same transaction that replaces the times, so a failure leaves
+    both as they were.
+    """
+    zone = account_zone(user.timezone)
+    now = utc_now()
+    generated_until = (
+        as_utc(treatment.doses_generated_until) if treatment.doses_generated_until else None
+    )
+    until = _horizon(zone, DOSE_GENERATION_DAYS, now)
+
+    if generated_until is None:
+        since = start_of_day(local_today(zone, now), zone)
+    else:
+        # Days nobody looked at since the last window still had the old times.
+        if generated_until < now:
+            await _materialize(db, treatment, previous_times, zone, generated_until, now)
+        await db.execute(
+            delete(Dose).where(
+                Dose.treatment_id == treatment.id,
+                Dose.status == DoseStatus.NOT_REGISTERED,
+                Dose.scheduled_at >= now,
+            )
+        )
+        since = now
+        until = max(until, generated_until)
+
+    await _materialize(db, treatment, times, zone, since, until)
+    treatment.doses_generated_until = until
+
+
+async def extend_doses(db: AsyncSession, user: User, through: date) -> None:
+    """Generate the doses of every treatment of the account up to ``through``.
+
+    Runs on reads, so it skips the writing when the consent is not standing: the
+    agenda then shows what was already generated. Two requests extending at the
+    same time are serialized by the row lock on PostgreSQL; the unique constraint
+    of ``doses`` backs it, and the loser just reads what the other one stored.
+    """
+    consent = await get_consent_status(db, user.id)
+    if not (consent.granted and consent.is_current_version):
+        return
+
+    zone = account_zone(user.timezone)
+    now = utc_now()
+    target = min(end_of_day(through, zone), _horizon(zone, DOSE_LOOKAHEAD_DAYS, now))
+    has_times = (
+        select(TreatmentSchedule.id)
+        .where(TreatmentSchedule.treatment_id == Treatment.id)
+        .exists()
+    )
+    treatments = list(
+        await db.scalars(
+            select(Treatment)
+            .where(
+                Treatment.user_id == user.id,
+                or_(
+                    Treatment.doses_generated_until < target,
+                    # Times saved before doses existed (migration 0003).
+                    and_(Treatment.doses_generated_until.is_(None), has_times),
+                ),
+            )
+            .with_for_update()
+        )
+    )
+    if not treatments:
+        return
+    for treatment in treatments:
+        since = (
+            as_utc(treatment.doses_generated_until)
+            if treatment.doses_generated_until is not None
+            else start_of_day(local_today(zone, now), zone)
+        )
+        times = await _list_times(db, treatment.id)
+        await _materialize(db, treatment, times, zone, since, target)
+        treatment.doses_generated_until = max(since, target)
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+
+
+async def list_day_doses(db: AsyncSession, user: User, day: date) -> list[AgendaDose]:
+    """The doses of ``day`` (account's calendar), oldest first.
+
+    Includes the doses of treatments whose medication was deleted from the
+    catalog afterwards: the history keeps them.
+    """
+    await extend_doses(db, user, day)
+    zone = account_zone(user.timezone)
+    rows = await db.execute(
+        select(Dose, Treatment, Medication)
+        .join(Treatment, Dose.treatment_id == Treatment.id)
+        .join(Medication, Treatment.medication_id == Medication.id)
+        .where(
+            Dose.user_id == user.id,
+            Dose.scheduled_at >= start_of_day(day, zone),
+            Dose.scheduled_at < end_of_day(day, zone),
+        )
+        .order_by(Dose.scheduled_at, Medication.name, Dose.id)
+    )
+    return [AgendaDose(dose, treatment, medication) for dose, treatment, medication in rows]

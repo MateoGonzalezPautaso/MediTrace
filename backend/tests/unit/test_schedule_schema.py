@@ -47,9 +47,10 @@ def test_accepts_one_time_per_hour() -> None:
 
 @pytest.mark.parametrize(
     ("frequency_hours", "expected"),
-    [(1, 24), (6, 4), (8, 3), (12, 2), (24, 1), (48, 1), (72, 1), (5, None), (18, None)],
+    # Every 5 or 18 hours does not repeat daily: only the time of the first dose.
+    [(1, 24), (6, 4), (8, 3), (12, 2), (24, 1), (48, 1), (72, 1), (5, 1), (18, 1)],
 )
-def test_required_times_per_day(frequency_hours: int, expected: int | None) -> None:
+def test_required_times_per_day(frequency_hours: int, expected: int) -> None:
     assert required_times_per_day(frequency_hours) == expected
 
 
@@ -84,7 +85,7 @@ def test_spacing_tolerance(frequency_hours: int, expected: int) -> None:
         (12, _times("08:00", "20:00")),
         (12, _times("23:30", "11:00")),  # wraps around midnight
         (1, [time(hour) for hour in range(24)]),
-        (5, _times("07:00", "08:00")),  # does not repeat daily: not checked
+        (5, _times("07:00")),  # does not repeat daily: not checked
         (24, _times("03:00")),
         (8, _times("08:00", "09:00")),  # wrong amount: reported by the count check instead
     ],

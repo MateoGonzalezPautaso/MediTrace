@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { registerUser } from '../services/authService';
+import { browserTimeZone } from '../utils/timeZone';
 import {
   extractErrorMessage,
   extractValidationIssues,
@@ -194,6 +195,7 @@ export function useRegisterForm(policyVersion: string | null): UseRegisterFormRe
           full_name: buildFullName(values),
           password: values.password,
           consent: { granted: true, policy_version: policyVersion },
+          timezone: browserTimeZone(),
         });
         setRegisteredUser(response.user);
       } catch (error) {

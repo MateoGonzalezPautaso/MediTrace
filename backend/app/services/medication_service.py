@@ -1,13 +1,14 @@
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.timezone import account_today
 from app.models.audit import AuditAction
 from app.models.medication import Medication
-from app.models.treatment import Treatment
+from app.models.treatment import Treatment, active_treatment_clause
 from app.models.user import User
 from app.schemas.medication import MedicationCreate, MedicationUpdate
 from app.services.audit_service import record_audit
@@ -46,13 +47,16 @@ async def get_owned_medication(db: AsyncSession, user: User, medication_id: int)
     return medication
 
 
-async def _has_active_treatment(db: AsyncSession, medication_id: int) -> bool:
-    """A treatment is active if it is continuous or has not reached its end date yet."""
+async def _has_active_treatment(db: AsyncSession, user: User, medication_id: int) -> bool:
+    """A treatment is active if it is continuous or has not reached its end date yet.
+
+    "Yet" is read on the account's calendar, not the server's.
+    """
     active_id = await db.scalar(
         select(Treatment.id)
         .where(
             Treatment.medication_id == medication_id,
-            or_(Treatment.is_continuous.is_(True), Treatment.end_date >= date.today()),
+            active_treatment_clause(account_today(user.timezone)),
         )
         .limit(1)
     )
@@ -156,7 +160,7 @@ async def update_medication(
     db: AsyncSession, user: User, medication_id: int, data: MedicationUpdate
 ) -> Medication:
     medication = await get_owned_medication(db, user, medication_id)
-    if await _has_active_treatment(db, medication.id):
+    if await _has_active_treatment(db, user, medication.id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="No se puede editar un medicamento utilizado en un tratamiento activo.",
@@ -190,7 +194,7 @@ async def delete_medication(db: AsyncSession, user: User, medication_id: int) ->
     from the catalog, from GET/PATCH/DELETE by id and from new treatments.
     """
     medication = await get_owned_medication(db, user, medication_id)
-    await _ensure_no_active_treatment(db, medication.id)
+    await _ensure_no_active_treatment(db, user, medication.id)
     if not await _has_any_treatment(db, medication.id):
         try:
             await db.delete(medication)
@@ -202,15 +206,15 @@ async def delete_medication(db: AsyncSession, user: User, medication_id: int) ->
             # RESTRICT): fall back to the soft delete that keeps the history.
             await db.rollback()
             medication = await get_owned_medication(db, user, medication_id)
-            await _ensure_no_active_treatment(db, medication.id)
+            await _ensure_no_active_treatment(db, user, medication.id)
 
     medication.deleted_at = datetime.now(timezone.utc)
     _record(db, AuditAction.MEDICATION_DELETED, user, medication.id)
     await db.commit()
 
 
-async def _ensure_no_active_treatment(db: AsyncSession, medication_id: int) -> None:
-    if await _has_active_treatment(db, medication_id):
+async def _ensure_no_active_treatment(db: AsyncSession, user: User, medication_id: int) -> None:
+    if await _has_active_treatment(db, user, medication_id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="No se puede eliminar un medicamento utilizado en un tratamiento activo.",

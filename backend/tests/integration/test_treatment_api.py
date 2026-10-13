@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
+from app.core.timezone import DEFAULT_TIMEZONE, account_today
 from app.models.treatment import Treatment
 
 VALID_TREATMENT = {
@@ -168,7 +169,7 @@ async def test_finished_treatment_preserves_medication_history(
 
 def day(offset: int) -> str:
     """Fecha relativa a hoy, para que los tests no dependan del día en que se corren."""
-    return (date.today() + timedelta(days=offset)).isoformat()
+    return (account_today(DEFAULT_TIMEZONE) + timedelta(days=offset)).isoformat()
 
 
 async def add_named_medication(client: AsyncClient, headers: dict[str, str], name: str) -> int:

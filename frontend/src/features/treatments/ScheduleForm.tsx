@@ -5,13 +5,13 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
-import { MAX_TIMES_PER_DAY, useScheduleForm } from '../../hooks/useScheduleForm';
+import { MAX_TIMES_PER_DAY, timesCountMessage, useScheduleForm } from '../../hooks/useScheduleForm';
 import type { SchedulePayload } from '../../types/schedule';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
 interface ScheduleFormProps {
   savedTimes: string[];
-  requiredTimes: number | null;
+  requiredTimes: number;
   frequencyHours: number;
   onSubmit: (payload: SchedulePayload) => Promise<void>;
 }
@@ -48,11 +48,7 @@ export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubm
     window.requestAnimationFrame(() => focusTime(Math.max(index - 1, 0)));
   }
 
-  const hint = requiredTimes === null
-    ? `El tratamiento es cada ${frequencyHours} horas. Indicá a qué hora corresponde cada toma.`
-    : `El tratamiento es cada ${frequencyHours} horas: indicá ${requiredTimes} ${
-      requiredTimes === 1 ? 'horario' : 'horarios'
-    } por día.`;
+  const hint = timesCountMessage(frequencyHours, requiredTimes);
 
   return (
     <form ref={formRef} noValidate aria-label="Configurar horarios"

@@ -11,6 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
+from app.core.timezone import DEFAULT_TIMEZONE, account_today
 from app.models.medication import Medication
 from app.models.treatment import Treatment
 
@@ -41,7 +42,7 @@ async def create(client: AsyncClient, headers: dict[str, str], **payload: str) -
 async def add_treatment(
     client: AsyncClient, headers: dict[str, str], medication_id: int, *, finished: bool
 ) -> dict:
-    today = date.today()
+    today = account_today(DEFAULT_TIMEZONE)
     end = today - timedelta(days=1) if finished else today + timedelta(days=10)
     response = await client.post(
         "/api/v1/treatments", headers=headers,
@@ -204,7 +205,7 @@ async def test_a_deleted_medication_cannot_start_a_new_treatment(client: AsyncCl
             "medication_id": created["id"],
             "quantity": "1",
             "frequency_hours": 8,
-            "start_date": date.today().isoformat(),
+            "start_date": account_today(DEFAULT_TIMEZONE).isoformat(),
             "is_continuous": True,
         },
     )
