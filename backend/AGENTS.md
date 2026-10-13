@@ -25,6 +25,12 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 - `enforce_rate_limit(scope, key, rule)`: límite en memoria por proceso; responde 429 con `Retry-After`.
 - Un recurso de otra cuenta responde 404, igual que uno inexistente, para no revelar que existe.
 
+## Auditoría
+
+- Toda acción que cree, modifique o borre datos de la cuenta registra un evento con `record_audit(db, AuditAction.X, user_id=..., resource_type=..., resource_id=...)` de `app/services/audit_service.py`, **antes** del `commit` y dentro de la misma transacción. Las historias nuevas (tomas, cuidadores, resúmenes, exportación) agregan su acción a `AuditAction` y su texto a `ACTION_LABELS` (`app/schemas/audit.py`); un test falla si falta el texto.
+- Solo códigos e ids: nunca nombres de medicamentos, correos, texto libre, contraseñas, tokens ni IP.
+- Los eventos no se editan ni se borran desde la app; solo los purga `purge_expired_audit_events` por antigüedad.
+
 ## Errores
 
 - `HTTPException` con códigos HTTP semánticos y `detail` siempre en español rioplatense, sin datos sensibles ni trazas.
@@ -37,7 +43,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 
 ## Base de datos
 
-- El esquema lo manejan las migraciones de Alembic (`alembic/versions/`, base `0001_baseline.py`). El contenedor corre `scripts/start.sh`: `alembic upgrade head` y después uvicorn. La app no crea tablas al arrancar; `create_all` solo se usa en los tests.
+- El esquema lo manejan las migraciones de Alembic (`alembic/versions/`: base `0001_baseline.py`, después `0002_audit_events.py`). El contenedor corre `scripts/start.sh`: `alembic upgrade head` y después uvicorn. La app no crea tablas al arrancar; `create_all` solo se usa en los tests.
 - `app/db/all_models.py` importa todos los modelos para que `Base.metadata` describa el esquema completo. Un modelo nuevo tiene que importarse ahí, o autogenerate no ve su tabla.
 - Si cambiás un modelo, en el mismo PR:
   1. Generá la migración con `alembic revision --autogenerate -m "descripción"`.

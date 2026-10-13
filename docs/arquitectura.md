@@ -48,8 +48,9 @@ flowchart TB
 
 - **Endpoints** validan con schemas, resuelven dependencias y delegan en servicios. No hay repositorios: los servicios usan la sesión async directamente.
 - **Propiedad de los datos:** cada consulta filtra por `user_id` de la cuenta autenticada. Un recurso ajeno responde 404, igual que uno inexistente.
-- **Placeholders:** los módulos de dosis, cuidadores, stock, resúmenes, notificaciones, auditoría, exportación y tareas programadas están vacíos con un comentario `# Planned: HUxx`. Ver [`estado-historias.md`](estado-historias.md).
-- **Tareas:** `app/tasks/expiration_cleaner.py` purga refresh tokens vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS`. Se ejecuta de forma oportunista en cada login de esa cuenta; no hay scheduler todavía.
+- **Placeholders:** los módulos de dosis, cuidadores, stock, resúmenes, notificaciones, exportación y tareas programadas están vacíos con un comentario `# Planned: HUxx`. Ver [`estado-historias.md`](estado-historias.md).
+- **Auditoría:** los servicios llaman a `record_audit` (`app/services/audit_service.py`) en cada inicio de sesión y en cada cambio de datos de la cuenta. El evento entra en la misma transacción que el cambio. Ver la tabla `audit_events` en [`modelo-de-datos.md`](modelo-de-datos.md).
+- **Tareas:** `app/tasks/expiration_cleaner.py` purga los refresh tokens vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` y los eventos de auditoría de más de `AUDIT_RETENTION_DAYS`. Se ejecuta de forma oportunista en cada login; no hay scheduler todavía.
 
 ## Frontend
 

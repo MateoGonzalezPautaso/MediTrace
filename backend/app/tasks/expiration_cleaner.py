@@ -11,6 +11,9 @@ table only grows. A token is deleted once it has been *expired* for longer than
 
 The purge is called opportunistically on every login for that account, and can be
 wired to a scheduler for a global sweep later without changes.
+
+Audit events follow the retention of the privacy notice: they are deleted once
+they are older than ``AUDIT_RETENTION_DAYS``, for every account at once.
 """
 
 import uuid
@@ -20,6 +23,7 @@ from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.models.audit import AuditEvent
 from app.models.refresh_token import RefreshToken
 
 
@@ -50,4 +54,28 @@ async def purge_stale_refresh_tokens(
         statement = statement.where(RefreshToken.user_id == user_id)
 
     result = await db.execute(statement)
+    return result.rowcount or 0
+
+
+async def purge_expired_audit_events(
+    db: AsyncSession,
+    *,
+    retention_days: int | None = None,
+    now: datetime | None = None,
+) -> int:
+    """Delete audit events older than ``retention_days``, across every account.
+
+    Does not commit, so it joins the caller's transaction. Deleting by age is the
+    only way events leave the table: the app never edits or removes them otherwise.
+
+    Args:
+        retention_days: defaults to ``AUDIT_RETENTION_DAYS``.
+        now: reference time, injectable for tests.
+
+    Returns:
+        The number of rows deleted.
+    """
+    days = get_settings().audit_retention_days if retention_days is None else retention_days
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=days)
+    result = await db.execute(delete(AuditEvent).where(AuditEvent.created_at < cutoff))
     return result.rowcount or 0
