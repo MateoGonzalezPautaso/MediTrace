@@ -17,6 +17,7 @@ from app.core.security import (
     hash_refresh_token,
     verify_password,
 )
+from app.core.timezone import DEFAULT_TIMEZONE, is_valid_timezone
 from app.models.audit import AuditAction, AuditOutcome
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
@@ -147,6 +148,13 @@ async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> Sessi
         full_name=payload.full_name,
         hashed_password=hash_password(payload.password),
         is_active=True,
+        # The zone only decides how times are read, so an odd value from the
+        # browser falls back to the default instead of blocking the registration.
+        timezone=(
+            payload.timezone
+            if payload.timezone and is_valid_timezone(payload.timezone)
+            else DEFAULT_TIMEZONE
+        ),
     )
     db.add(user)
 

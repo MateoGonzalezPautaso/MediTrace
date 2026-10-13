@@ -5,6 +5,7 @@ from decimal import Decimal
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    ColumnElement,
     Date,
     DateTime,
     ForeignKey,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Numeric,
     Uuid,
     func,
+    or_,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -53,9 +55,21 @@ class Treatment(Base):
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     is_continuous: Mapped[bool] = mapped_column(Boolean)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Doses are stored up to this instant (exclusive); later ones are generated
+    # when they are needed (see dose_service). Null until the schedule is set.
+    doses_generated_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
     medication: Mapped[Medication] = relationship(lazy="raise")
 
-    @property
-    def is_active(self) -> bool:
-        """Misma regla que medication_service._has_active_treatment."""
-        return self.is_continuous or (self.end_date is not None and self.end_date >= date.today())
+    def is_active_on(self, today: date) -> bool:
+        """Whether the treatment is still running on ``today``, the account's date.
+
+        Same rule as ``active_treatment_clause``.
+        """
+        return self.is_continuous or (self.end_date is not None and self.end_date >= today)
+
+
+def active_treatment_clause(today: date) -> ColumnElement[bool]:
+    """``Treatment.is_active_on`` in SQL, with ``today`` read in the account's zone."""
+    return or_(Treatment.is_continuous.is_(True), Treatment.end_date >= today)

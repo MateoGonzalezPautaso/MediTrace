@@ -10,3 +10,6 @@ pydantic-settings==2.15.0
 alembic==1.20.0
 pyjwt==2.15.1
 bcrypt==5.0.0
+# IANA time zone database for zoneinfo (doses are worked out in each account's
+# zone). Slim images and Windows do not always ship one.
+tzdata==2026.5

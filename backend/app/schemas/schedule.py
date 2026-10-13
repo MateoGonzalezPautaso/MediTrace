@@ -5,17 +5,16 @@ from pydantic import BaseModel, ConfigDict, computed_field, field_serializer, fi
 MAX_TIMES_PER_DAY = 24
 
 
-def required_times_per_day(frequency_hours: int) -> int | None:
+def required_times_per_day(frequency_hours: int) -> int:
     """How many times of day a treatment taken every ``frequency_hours`` needs.
 
-    Returns None when the interval does not repeat at the same times every day
-    (e.g. every 5 hours), in which case the amount is not checked.
+    When the interval divides 24 the doses repeat at the same times every day, one
+    per time. Otherwise (every 24, 48 or 5 hours) a single time is asked: the one
+    of the first dose, from which the next ones are counted (HU08).
     """
-    if frequency_hours >= 24:
-        return 1
-    if 24 % frequency_hours == 0:
+    if frequency_hours < 24 and 24 % frequency_hours == 0:
         return 24 // frequency_hours
-    return None
+    return 1
 
 
 def spacing_tolerance_minutes(frequency_hours: int) -> int:
@@ -36,7 +35,7 @@ def spacing_error(frequency_hours: int, times: list[time]) -> str | None:
     and the first one of the next day count as one more gap.
     """
     required = required_times_per_day(frequency_hours)
-    if frequency_hours >= 24 or required is None or len(times) != required:
+    if frequency_hours >= 24 or 24 % frequency_hours or len(times) != required:
         return None
 
     minutes = sorted(value.hour * 60 + value.minute for value in times)
@@ -84,7 +83,7 @@ class ScheduleRead(BaseModel):
 
     @computed_field  # type: ignore[prop-decorator]
     @property
-    def required_times(self) -> int | None:
+    def required_times(self) -> int:
         return required_times_per_day(self.frequency_hours)
 
     @field_serializer("times")

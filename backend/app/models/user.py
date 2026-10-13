@@ -4,6 +4,7 @@ from datetime import datetime
 from sqlalchemy import Boolean, DateTime, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.timezone import DEFAULT_TIMEZONE, MAX_TIMEZONE_LENGTH
 from app.db.base import Base
 
 
@@ -27,4 +28,12 @@ class User(Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+    # IANA zone in which the person reads their times and dates, captured from the
+    # browser at registration (see app/core/timezone.py). Last, like in migration 0003.
+    timezone: Mapped[str] = mapped_column(
+        String(MAX_TIMEZONE_LENGTH),
+        nullable=False,
+        default=DEFAULT_TIMEZONE,
+        server_default=DEFAULT_TIMEZONE,
     )

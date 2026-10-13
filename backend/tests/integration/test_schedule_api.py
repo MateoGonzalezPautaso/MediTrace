@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -6,6 +6,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
+from app.core.timezone import DEFAULT_TIMEZONE, account_today
 from app.models.treatment_schedule import TreatmentSchedule
 
 # Relative dates: a fixed end date would turn the treatment into a finished one,
@@ -13,8 +14,8 @@ from app.models.treatment_schedule import TreatmentSchedule
 VALID_TREATMENT = {
     "quantity": "1",
     "frequency_hours": 8,
-    "start_date": (date.today() - timedelta(days=5)).isoformat(),
-    "end_date": (date.today() + timedelta(days=14)).isoformat(),
+    "start_date": (account_today(DEFAULT_TIMEZONE) - timedelta(days=5)).isoformat(),
+    "end_date": (account_today(DEFAULT_TIMEZONE) + timedelta(days=14)).isoformat(),
     "is_continuous": False,
 }
 
@@ -116,16 +117,34 @@ async def test_rejects_amount_of_times_that_does_not_match_frequency(
     assert await db_session.scalar(select(TreatmentSchedule.id)) is None
 
 
-async def test_does_not_check_amount_when_interval_does_not_repeat_daily(
-    client: AsyncClient,
+@pytest.mark.parametrize("frequency_hours", [5, 36, 48])
+async def test_interval_that_does_not_repeat_daily_takes_only_the_first_time(
+    client: AsyncClient, frequency_hours: int
 ) -> None:
     headers = await register(client, "synthetic.owner@example.com")
-    treatment_id = await add_treatment(client, headers, frequency_hours=5)
+    treatment_id = await add_treatment(client, headers, frequency_hours=frequency_hours)
+
     response = await client.put(
         schedule_url(treatment_id), headers=headers, json={"times": ["07:00", "12:00"]}
     )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == [
+        {
+            "type": "value_error",
+            "loc": ["body", "times"],
+            "msg": (
+                f"El tratamiento es cada {frequency_hours} horas: indicá un solo horario, "
+                "el de la primera toma. Las siguientes se calculan desde la fecha de inicio."
+            ),
+        }
+    ]
+
+    response = await client.put(
+        schedule_url(treatment_id), headers=headers, json={"times": ["07:00"]}
+    )
     assert response.status_code == 200
-    assert response.json()["required_times"] is None
+    assert response.json()["required_times"] == 1
 
 
 @pytest.mark.parametrize(
@@ -261,7 +280,7 @@ async def test_rejects_times_not_spread_every_frequency(
 
 @pytest.mark.parametrize(
     ("frequency_hours", "times"),
-    [(5, ["07:00", "08:00"]), (24, ["03:00"]), (48, ["23:59"])],
+    [(5, ["07:00"]), (24, ["03:00"]), (48, ["23:59"])],
 )
 async def test_spacing_is_not_checked_when_the_interval_does_not_repeat_daily(
     client: AsyncClient, frequency_hours: int, times: list[str]

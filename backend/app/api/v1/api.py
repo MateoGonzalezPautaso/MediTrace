@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, consent, medications, schedules, treatments
+from app.api.v1.endpoints import auth, consent, doses, medications, schedules, treatments
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
@@ -8,3 +8,4 @@ api_router.include_router(consent.router)
 api_router.include_router(medications.router)
 api_router.include_router(treatments.router)
 api_router.include_router(schedules.router)
+api_router.include_router(doses.router)

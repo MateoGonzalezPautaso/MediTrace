@@ -86,7 +86,7 @@ describe('ScheduleForm', () => {
 
   it('adds and removes times with the keyboard', async () => {
     const user = userEvent.setup();
-    render(<ScheduleForm savedTimes={['08:00']} requiredTimes={null} frequencyHours={5} onSubmit={vi.fn()} />);
+    render(<ScheduleForm savedTimes={['08:00']} requiredTimes={1} frequencyHours={5} onSubmit={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Quitar horario 1' })).toBeDisabled();
     screen.getByRole('button', { name: 'Agregar horario' }).focus();
     await user.keyboard('{Enter}');

@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import TYPE_CHECKING, Annotated, Self
 
 from pydantic import (
     BaseModel,
@@ -14,6 +14,9 @@ from pydantic import (
 
 from app.schemas.medication import MedicationRead
 from app.schemas.validation import field_error
+
+if TYPE_CHECKING:
+    from app.models.treatment import Treatment
 
 # A month between doses is already unusual; beyond that it is almost surely a typo.
 MAX_FREQUENCY_HOURS = 720
@@ -90,6 +93,21 @@ class TreatmentDetailRead(BaseModel):
     is_continuous: bool
     is_active: bool
     created_at: datetime
+
+    @classmethod
+    def from_treatment(cls, treatment: "Treatment", today: date) -> Self:
+        """Build it from the model. ``today`` is the date in the account's zone."""
+        return cls(
+            id=treatment.id,
+            medication=MedicationRead.model_validate(treatment.medication),
+            quantity=treatment.quantity,
+            frequency_hours=treatment.frequency_hours,
+            start_date=treatment.start_date,
+            end_date=treatment.end_date,
+            is_continuous=treatment.is_continuous,
+            is_active=treatment.is_active_on(today),
+            created_at=treatment.created_at,
+        )
 
     @computed_field  # type: ignore[prop-decorator]
     @property
