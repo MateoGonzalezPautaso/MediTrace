@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py` y `0004_dose_registration.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py` y `0005_dose_skip_reason.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -91,6 +91,8 @@ erDiagram
         string status "not_registered | taken | postponed | skipped"
         timestamptz created_at
         timestamptz registered_at "opcional"
+        string skip_reason "opcional, solo si status = skipped"
+        string skip_note "opcional, solo con skip_reason = other"
     }
     audit_events {
         uuid id PK
@@ -151,6 +153,7 @@ Tomas generadas a partir de la frecuencia, los horarios y el período de un trat
 - **Cambio de horarios:** se borran y regeneran solo las tomas futuras en `not_registered`.
 - `ck_dose_status`: los cuatro estados. Toda toma empieza en `not_registered` y solo la persona la cambia (HU12–HU14); el sistema nunca la marca como omitida.
 - `registered_at`: cuándo la persona registró lo que pasó, con la hora del servidor (HU12, migración `0004_dose_registration.py`). `ck_dose_registered_at` exige que esté vacío mientras la toma es `not_registered` y cargado en cualquier otro estado.
+- `skip_reason` y `skip_note`: el motivo opcional de una omisión que elige la persona (HU14, migración `0005_dose_skip_reason.py`). `ck_dose_skip_reason` admite los cinco motivos y solo en una toma `skipped`; `ck_dose_skip_note` admite el texto libre (hasta 200 caracteres) solo con el motivo `other`. El sistema no infiere ni interpreta el motivo.
 - `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día.
 - FK a `users` y a `treatments` con `ON DELETE CASCADE`. Si el medicamento se elimina del catálogo, sus tomas siguen en el historial (borrado lógico).
 

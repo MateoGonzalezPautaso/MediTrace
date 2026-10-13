@@ -4,11 +4,12 @@ import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { registerDoseTaken } from '../../services/doseService';
-import { extractErrorMessage } from '../../services/errors';
-import type { DayDoses, Dose } from '../../types/dose';
+import { registerDoseSkipped, registerDoseTaken } from '../../services/doseService';
+import { extractErrorMessage, extractValidationIssues, issueRootField } from '../../services/errors';
+import type { DayDoses, Dose, DoseSkip } from '../../types/dose';
 import { formatQuantity } from '../../utils/treatment';
 import { formatFullDate } from './agendaCalendar';
+import { DoseSkipForm } from './DoseSkipForm';
 import { DOSE_STATUS_STYLES } from './doseStatus';
 
 interface AgendaDoseListProps {
@@ -49,32 +50,61 @@ function registeredText(registeredAt: string, day: DayDoses) {
   return local.date === day.date ? `Registrada a las ${local.time}.` : `Registrada el ${local.shortDate} a las ${local.time}.`;
 }
 
+/** Lo que la persona contó de la omisión: el texto de «Otro» o la opción elegida. */
+function skipReasonText(dose: Dose) {
+  const reason = dose.skip_note ?? dose.skip_reason_label;
+  return reason === null ? '' : ` · Motivo: ${reason}${/[.!?]$/.test(reason) ? '' : '.'}`;
+}
+
+type Registration = { doseId: number; kind: 'taken' | 'skipped' };
+
 /**
- * Tomas generadas del día (HU08) y su registro como realizada (HU12).
+ * Tomas generadas del día (HU08) y su registro como realizada (HU12) u omitida (HU14).
  * Solo se registran tomas de hoy o de días anteriores: el resto todavía no ocurrió.
+ * Registrar el otro estado corrige el registro anterior.
  */
 export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegistered }: AgendaDoseListProps) {
-  const [registeringId, setRegisteringId] = useState<number | null>(null);
-  const [failure, setFailure] = useState<{ doseId: number; message: string } | null>(null);
+  const [registering, setRegistering] = useState<Registration | null>(null);
+  const [skipFormId, setSkipFormId] = useState<number | null>(null);
+  const [failure, setFailure] = useState<{ doseId: number; message: string; field?: 'note' } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const headings = useRef(new Map<number, HTMLHeadingElement>());
 
-  async function registerTaken(dose: Dose) {
-    if (registeringId !== null) return;
-    setRegisteringId(dose.id);
+  async function register(dose: Dose, kind: Registration['kind'], skip?: DoseSkip) {
+    if (registering !== null) return;
+    const trigger = document.activeElement;
+    setRegistering({ doseId: dose.id, kind });
     setFailure(null);
     setAnnouncement('');
     try {
-      const updated = await registerDoseTaken(dose.id);
+      const updated = kind === 'taken' ? await registerDoseTaken(dose.id) : await registerDoseSkipped(dose.id, skip ?? { reason: null, note: null });
       onDoseRegistered(updated);
-      setAnnouncement(`Registraste como realizada la toma de las ${dose.local_time} de ${dose.medication.name}.`);
-      // The button goes away with the registration: keep the place in the list.
-      headings.current.get(dose.id)?.focus();
+      setSkipFormId(null);
+      setAnnouncement(`Registraste como ${kind === 'taken' ? 'realizada' : 'omitida'} la toma de las ${dose.local_time} de ${dose.medication.name}.`);
+      // The button goes away with the registration: keep the place in the list,
+      // unless the person already moved on while it was being saved.
+      const focused = document.activeElement;
+      if (focused === trigger || focused === null || focused === document.body || !focused.isConnected) {
+        headings.current.get(dose.id)?.focus();
+      }
     } catch (error: unknown) {
-      setFailure({ doseId: dose.id, message: extractErrorMessage(error) });
+      const onNote = kind === 'skipped' && extractValidationIssues(error).some((issue) => issueRootField(issue) === 'note');
+      setFailure({ doseId: dose.id, message: extractErrorMessage(error), field: onNote ? 'note' : undefined });
     } finally {
-      setRegisteringId(null);
+      setRegistering(null);
     }
+  }
+
+  function openSkipForm(dose: Dose) {
+    setFailure(null);
+    setSkipFormId(dose.id);
+  }
+
+  function closeSkipForm(dose: Dose) {
+    setFailure(null);
+    setSkipFormId(null);
+    // Back to the button that opened the form, once it is rendered again.
+    requestAnimationFrame(() => document.getElementById(`agenda-skip-open-${dose.id}`)?.focus());
   }
 
   if (loadError !== null) {
@@ -111,9 +141,12 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
         {day.doses.map((dose) => {
           const { Icon, className } = DOSE_STATUS_STYLES[dose.status];
           const deleted = dose.medication.deleted_at != null;
-          const registering = registeringId === dose.id;
+          const registeringThis = registering?.doseId === dose.id ? registering.kind : null;
           const errorId = `agenda-dose-error-${dose.id}`;
-          const hasError = failure?.doseId === dose.id;
+          const doseFailure = failure?.doseId === dose.id ? failure : null;
+          const hasError = doseFailure !== null && doseFailure.field === undefined;
+          const skipFormOpen = skipFormId === dose.id;
+          const label = `la toma de las ${dose.local_time} de ${dose.medication.name}`;
           return (
             <li key={dose.id} className="agenda-dose-item">
               <p className="agenda-dose-time"><time dateTime={dose.scheduled_at}>{dose.local_time}</time></p>
@@ -125,17 +158,32 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                 <p className="mt-1 text-sm text-muted">
                   Cantidad: {formatQuantity(dose.quantity)}
                   {dose.status === 'not_registered' ? ' · Todavía no registraste qué ocurrió.' : ''}
+                  {dose.status === 'skipped' ? skipReasonText(dose) : ''}
                   {dose.registered_at != null ? ` · ${registeredText(dose.registered_at, day)}` : ''}
                   {deleted ? ' · Medicamento eliminado de tu lista.' : ''}
                 </p>
-                {canRegister && dose.status !== 'taken' && (
-                  <Button appearance="brand" className="mt-3" aria-disabled={registering || undefined}
-                    aria-label={`${registering ? 'Registrando' : 'Registrar realizada'} la toma de las ${dose.local_time} de ${dose.medication.name}`}
-                    aria-describedby={hasError ? errorId : undefined} onClick={() => void registerTaken(dose)}>
-                    {registering ? 'Registrando…' : 'Registrar realizada'}
-                  </Button>
+                {canRegister && !skipFormOpen && (
+                  <div className="mt-3 flex flex-wrap gap-3">
+                    {dose.status !== 'taken' && (
+                      <Button appearance="brand" aria-disabled={registeringThis === 'taken' || undefined}
+                        aria-label={`${registeringThis === 'taken' ? 'Registrando' : 'Registrar realizada'} ${label}`}
+                        aria-describedby={hasError ? errorId : undefined} onClick={() => void register(dose, 'taken')}>
+                        {registeringThis === 'taken' ? 'Registrando…' : 'Registrar realizada'}
+                      </Button>
+                    )}
+                    {dose.status !== 'skipped' && (
+                      <Button id={`agenda-skip-open-${dose.id}`} appearance="brand" variant="secondary" aria-label={`Registrar omitida ${label}`}
+                        onClick={() => openSkipForm(dose)}>
+                        Registrar omitida
+                      </Button>
+                    )}
+                  </div>
                 )}
-                {hasError && <p id={errorId} role="alert" className="mt-2 text-sm font-medium text-danger">{failure.message}</p>}
+                {skipFormOpen && (
+                  <DoseSkipForm dose={dose} isSubmitting={registeringThis === 'skipped'} noteError={doseFailure?.field === 'note' ? doseFailure.message : null}
+                    onSubmit={(skip) => void register(dose, 'skipped', skip)} onCancel={() => closeSkipForm(dose)} />
+                )}
+                {hasError && <p id={errorId} role="alert" className="mt-2 text-sm font-medium text-danger">{doseFailure.message}</p>}
               </div>
               <span className={`agenda-status ${className}`}><Icon size={17} aria-hidden="true" /> {dose.status_label}</span>
             </li>

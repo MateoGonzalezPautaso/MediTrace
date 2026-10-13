@@ -56,7 +56,7 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Control de acceso granular y revocable para cuidadores | Pendiente | HU21–HU24 (Sprint 3). |
 | Generación automática de tomas a partir de los horarios | Implementado | HU08 (Sprint 2). `app/services/dose_service.py`, en la zona horaria de cada cuenta. |
 | Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Pendiente | HU11, HU13, HU20, HU24. APScheduler no está instalado; `app/tasks/scheduler.py` es un placeholder. |
-| Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Parcial | Realizada: HU12, `POST /doses/{id}/taken`. Pospuesta y omitida: HU13–HU14 (Sprint 2). |
+| Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Parcial | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13 (Sprint 2). |
 | Resúmenes compartibles sin PDF en el servidor | Pendiente | HU25–HU26 (Sprint 4). Hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |
 | Revocación explícita del enlace compartido | Pendiente | HU28 (Sprint 4). |

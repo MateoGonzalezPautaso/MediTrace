@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import ConsentedUser, CurrentUser, DbSession
 from app.core.timezone import account_today, account_zone, as_utc
-from app.schemas.dose import DayDosesRead, DoseRead
+from app.schemas.dose import DayDosesRead, DoseRead, DoseSkip
 from app.schemas.medication import MedicationRead
 from app.services import dose_service
 
@@ -26,6 +26,8 @@ def _to_read(item: dose_service.AgendaDose, zone: ZoneInfo) -> DoseRead:
         local_time=scheduled_at.astimezone(zone).strftime("%H:%M"),
         status=item.dose.status,
         registered_at=as_utc(item.dose.registered_at) if item.dose.registered_at else None,
+        skip_reason=item.dose.skip_reason,
+        skip_note=item.dose.skip_note,
         medication=MedicationRead.model_validate(item.medication),
         quantity=item.treatment.quantity,
     )
@@ -79,4 +81,30 @@ async def register_taken(dose_id: int, db: DbSession, current_user: ConsentedUse
     Es un autorreporte: la app no verifica la ingesta.
     """
     item = await dose_service.register_taken(db, current_user, dose_id)
+    return _to_read(item, account_zone(current_user.timezone))
+
+
+@router.post(
+    "/{dose_id}/skipped",
+    response_model=DoseRead,
+    responses={
+        401: {"description": "Falta el token de acceso."},
+        403: {"description": "Falta el consentimiento vigente (code: consent_required)."},
+        404: {"description": "La toma no existe o es de otra cuenta."},
+        409: {"description": "La toma ya está registrada como omitida o es de un día posterior."},
+        422: {"description": "Motivo inválido o texto libre sin el motivo «Otro»."},
+    },
+)
+async def register_skipped(
+    dose_id: int, db: DbSession, current_user: ConsentedUser, payload: DoseSkip | None = None
+) -> DoseRead:
+    """Registra la toma como omitida (HU14), con un motivo opcional.
+
+    Solo la persona registra una omisión: el sistema nunca marca sola una toma
+    sin registro. Una toma omitida no cuenta como realizada.
+    """
+    skip = payload or DoseSkip()
+    item = await dose_service.register_skipped(
+        db, current_user, dose_id, reason=skip.reason, note=skip.note
+    )
     return _to_read(item, account_zone(current_user.timezone))

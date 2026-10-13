@@ -31,6 +31,24 @@ class DoseStatus(StrEnum):
     SKIPPED = "skipped"
 
 
+class SkipReason(StrEnum):
+    """Why the person skipped a dose (HU14), as they chose it.
+
+    Optional and never inferred: a dose without a record is not skipped, and a
+    skipped dose without a reason has none.
+    """
+
+    FORGOT = "forgot"
+    NOT_AVAILABLE = "not_available"
+    UNWANTED_EFFECT = "unwanted_effect"
+    PROFESSIONAL_ADVICE = "professional_advice"
+    OTHER = "other"
+
+
+# Free text the person writes when the reason is ``other``.
+MAX_SKIP_NOTE_LENGTH = 200
+
+
 class Dose(Base):
     """One dose of a treatment, due at ``scheduled_at`` (HU08).
 
@@ -55,6 +73,16 @@ class Dose(Base):
             "(status <> 'not_registered' AND registered_at IS NOT NULL)",
             name="ck_dose_registered_at",
         ),
+        # Only a skipped dose has a reason, and only the reason «other» has free text.
+        CheckConstraint(
+            "skip_reason IS NULL OR (status = 'skipped' AND skip_reason IN "
+            "('forgot', 'not_available', 'unwanted_effect', 'professional_advice', 'other'))",
+            name="ck_dose_skip_reason",
+        ),
+        CheckConstraint(
+            "skip_note IS NULL OR skip_reason = 'other'",
+            name="ck_dose_skip_note",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -71,4 +99,9 @@ class Dose(Base):
     # When the person registered what happened (HU12), set by the server.
     registered_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
+    )
+    # Why the person skipped it (HU14), optional; free text only for «other».
+    skip_reason: Mapped[str | None] = mapped_column(String(32), nullable=True, default=None)
+    skip_note: Mapped[str | None] = mapped_column(
+        String(MAX_SKIP_NOTE_LENGTH), nullable=True, default=None
     )
