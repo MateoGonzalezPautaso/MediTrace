@@ -1,7 +1,7 @@
-export const DEFAULT_AUTHENTICATED_PATH = '/tratamientos';
+export const DEFAULT_AUTHENTICATED_PATH = '/agenda';
 
 const INTERNAL_ORIGIN = 'https://meditrace.invalid';
-const PRIVATE_PATH_PATTERN = /^\/(?:medicamentos|privacidad|tratamientos(?:\/(?:nuevo|\d+(?:\/horarios)?))?)\/?$/i;
+const PRIVATE_PATH_PATTERN = /^\/(?:agenda|medicamentos|privacidad|tratamientos(?:\/(?:nuevo|\d+(?:\/horarios)?))?)\/?$/i;
 
 export function getLoginDestination(state: unknown): string {
   if (

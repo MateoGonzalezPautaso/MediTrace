@@ -1,0 +1,80 @@
+import { Clock, Info } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+
+import { Alert } from '../../components/ui/Alert';
+import { Button } from '../../components/ui/Button';
+import { useTreatmentSchedule } from '../../hooks/useTreatmentSchedule';
+import type { TreatmentDetail } from '../../types/treatment';
+import { formatEffectiveDate } from '../../utils/date';
+import { formatFrequency, formatQuantity } from '../../utils/treatment';
+
+interface TreatmentDetailPanelProps {
+  treatment: TreatmentDetail;
+  rowCount: number;
+  focusOnOpen: boolean;
+}
+
+export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: TreatmentDetailPanelProps) {
+  const { schedule, isLoading, loadError, reload } = useTreatmentSchedule(treatment.id);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (focusOnOpen) headingRef.current?.focus();
+  }, [focusOnOpen]);
+
+  return (
+    <section id="treatment-detail" aria-labelledby="treatment-detail-title" className="treatment-detail-region" style={{ gridRow: `1 / span ${rowCount}` }}>
+      <div className="treatment-detail-card">
+        <h2 id="treatment-detail-title" ref={headingRef} tabIndex={-1} className="rounded text-2xl font-semibold focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
+          {treatment.medication.name}
+        </h2>
+        <p className="mt-3 text-sm font-semibold text-focus">
+          {treatment.status_label} · {treatment.is_continuous ? 'Continuo' : 'Temporal'}
+        </p>
+        <p className="mt-5 text-muted">Presentación cargada: {treatment.medication.presentation}</p>
+        <dl className="treatment-facts">
+          <div>
+            <dt className="text-sm font-medium text-muted">Cantidad por toma</dt>
+            <dd className="mt-1 text-2xl font-semibold">{formatQuantity(treatment.quantity)}</dd>
+          </div>
+          <div>
+            <dt className="text-sm font-medium text-muted">Frecuencia</dt>
+            <dd className="mt-1 text-2xl font-semibold">{formatFrequency(treatment.frequency_hours)}</dd>
+          </div>
+        </dl>
+        <div className="mt-5" aria-live="polite" aria-busy={isLoading}>
+          {isLoading ? <p className="text-muted">Cargando los horarios…</p> : loadError !== null ? (
+            <div className="flex flex-col items-start gap-3">
+              <Alert tone="error" title="No pudimos cargar los horarios"><p>{loadError}</p></Alert>
+              <Button appearance="brand" variant="secondary" onClick={reload}>Reintentar horarios</Button>
+            </div>
+          ) : schedule ? (
+            <p className="font-semibold">
+              {schedule.times.length > 0 ? `Horarios: ${schedule.times.map((time) => time.slice(0, 5)).join(' · ')}` : 'Sin horarios configurados'}
+            </p>
+          ) : null}
+        </div>
+        <dl className="mt-5 space-y-2 text-muted">
+          <div><dt className="inline">Inicio: </dt><dd className="inline">{formatEffectiveDate(treatment.start_date)}</dd></div>
+          <div><dt className="inline">Finalización: </dt><dd className="inline">{treatment.end_date === null ? 'Sin fecha de finalización (tratamiento continuo)' : formatEffectiveDate(treatment.end_date)}</dd></div>
+        </dl>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          {treatment.status === 'active' ? (
+            <Button appearance="brand" asChild>
+              <Link to={`/tratamientos/${treatment.id}/horarios`}><Clock size={19} aria-hidden="true" />Configurar horarios</Link>
+            </Button>
+          ) : <p className="text-sm text-muted">Este tratamiento finalizó. Podés consultar sus datos y horarios.</p>}
+          <Link className="treatment-text-link" to={`/tratamientos/${treatment.id}`}>Abrir detalle completo</Link>
+        </div>
+      </div>
+      <div className="treatment-availability-note">
+        <Info size={21} className="mt-0.5 shrink-0" aria-hidden="true" />
+        <div>
+          <h3 className="font-semibold">Funciones en progreso</h3>
+          <p className="mt-1 text-sm">La edición del tratamiento, la indicación transcripta y el registro de tomas según necesidad todavía no están disponibles.</p>
+        </div>
+      </div>
+    </section>
+  );
+}

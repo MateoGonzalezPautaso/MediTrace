@@ -28,7 +28,7 @@ function renderRoute(status: AuthStatus) {
         <Routes>
           <Route path="/previous" element={<h1>Previous page</h1>} />
           <Route element={<MainLayout />}>
-            <Route path="/tratamientos" element={<main id="contenido-principal"><h1>Mis tratamientos</h1></main>} />
+            <Route path="/agenda" element={<main id="contenido-principal"><h1>Agenda</h1></main>} />
             <Route element={<RegistrationRoute />}>
               <Route path="/registro" element={<form aria-label="Registration form" />} />
             </Route>
@@ -52,11 +52,11 @@ describe('RegistrationRoute', () => {
     expect(screen.getByRole('form')).toBeInTheDocument();
   });
 
-  it('replaces registration with treatments for an active session', async () => {
+  it('replaces registration with agenda for an active session', async () => {
     const user = userEvent.setup();
     renderRoute('authenticated');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Mis tratamientos' })).toBeInTheDocument();
-    expect(document.title).toBe('Mis tratamientos | MediTrace');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Agenda' })).toBeInTheDocument();
+    expect(document.title).toBe('Agenda | MediTrace');
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Secciones' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Back' }));

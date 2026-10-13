@@ -14,11 +14,12 @@ React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 
 | Ruta | Implementación | Acceso |
 | --- | --- | --- |
-| `/` | `features/home/HomeRoute.tsx` → `HomePage.tsx` (landing) | Pública. Con sesión redirige a `/tratamientos`; mientras restaura muestra «Verificando tu sesión…» |
-| `/login` | `features/auth/LoginPage.tsx` | Pública. Con sesión vuelve al destino guardado (`utils/authNavigation.ts`) o a `/tratamientos` |
-| `/registro` | `features/auth/RegisterPage.tsx` bajo `RegistrationRoute.tsx` | Pública. Con sesión redirige a `/tratamientos` |
+| `/` | `features/home/HomeRoute.tsx` → `HomePage.tsx` (landing) | Pública. Con sesión redirige a `/agenda`; mientras restaura muestra «Verificando tu sesión…» |
+| `/login` | `features/auth/LoginPage.tsx` | Pública. Con sesión vuelve al destino guardado (`utils/authNavigation.ts`) o a `/agenda` |
+| `/registro` | `features/auth/RegisterPage.tsx` bajo `RegistrationRoute.tsx` | Pública. Con sesión redirige a `/agenda` |
+| `/agenda` | `features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; vistas Día/Semana, UI en progreso sin API de agenda |
 | `/medicamentos` | `features/medications/MedicationPage.tsx` | Protegida |
-| `/tratamientos` | `features/treatments/TreatmentListPage.tsx` | Protegida |
+| `/tratamientos` | `features/treatments/TreatmentListPage.tsx`, `TreatmentCard.tsx`, `TreatmentDetailPanel.tsx`; encuadre `AgendaShell` | Protegida; filtros Activos/Finalizados y detalle integrado |
 | `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx` | Protegida |
 | `/tratamientos/:id` | `features/treatments/TreatmentDetailPage.tsx` | Protegida |
 | `/tratamientos/:treatmentId/horarios` | `features/treatments/SchedulePage.tsx` | Protegida |
@@ -27,7 +28,7 @@ React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 
 Las rutas protegidas están bajo `ProtectedRoute`. Sin sesión, llevan a `/login` guardando el destino.
 
-Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `features/agenda`, `doses`, `stock`, `caregivers`, `summary` y `components/accessibility`. No inventes rutas ni pantallas para ellas sin la historia correspondiente.
+Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `doses`, `stock`, `caregivers`, `summary` y `components/accessibility`. No inventes rutas ni pantallas para ellas sin la historia correspondiente.
 
 ## Sesión y HTTP
 
@@ -60,6 +61,8 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
   - el foco en `contenido-principal` después de navegar;
   - la navegación autenticada con «Cerrar sesión» y el pie con los límites del producto.
 
+  `/agenda` y `/tratamientos` usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado y cierre de sesión existente. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto). El guard sigue protegiendo el contenido. Las otras pantallas privadas agregan el enlace «Agenda», sin adoptar ese encuadre.
+
   `/`, `/login` y `/registro` no usan el encabezado ni el pie: tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing).
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
 - Hooks de formularios: `useLoginForm`, `useRegisterForm`, `useMedicationForm`, `useTreatmentForm` y `useScheduleForm`. Cada uno valida en el cliente, marca los campos que señala un 422 y expone `firstInvalidField` (o `firstInvalidIndex`) y `failedSubmitCount` para manejar el foco. Leé los consumidores y los tests antes de cambiar sus firmas.
@@ -67,10 +70,10 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 
 ## Marca y assets
 
-- `frontend/src/assets/meditrace-logo-transparent.png`: logo horizontal transparente, usado en la landing y en `HomeRoute`.
+- `frontend/src/assets/meditrace-logo-transparent.png`: logo horizontal transparente, usado en la landing, en `HomeRoute` y en `AgendaShell` (agenda/lista de tratamientos).
 - `frontend/src/assets/meditrace-brand.png`: lámina completa de logos (≈1 MB). Login y registro recortan de ahí la variante sobre fondo oscuro; falta un asset independiente de esa variante.
 - `docs/wireframes/Meditrace-logos.png`: lámina original de referencia. No extraigas ni redibujes logos sin pedirlo.
-- Wireframes disponibles: `docs/wireframes/login-desktop.jpeg` y `register-desktop.png`.
+- Wireframes disponibles: `docs/wireframes/login-desktop.jpeg`, `register-desktop.png`, `Agenda diaria · escritorio.png` y `Tratamientos y detalle.png`.
 
 ## Arranque
 
@@ -82,9 +85,11 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 
 ## Pantallas ya implementadas a partir de wireframes
 
+`/tratamientos` filtra la lista real por estado y muestra un único detalle junto a la lista (debajo de su tarjeta en celular). `TreatmentDetailPanel`, montado con clave por tratamiento, usa `useTreatmentSchedule` para consultar sólo los horarios seleccionados y descartar respuestas tardías. Se preservan carga, error/reintento, vacío, rutas existentes y estado del servidor; no se simula edición, indicación transcripta ni según necesidad. Contratos faltantes y diferencias respecto a la imagen en `frontend/src/features/treatments/README.md`.
+
 Login y registro siguen sus wireframes; sus decisiones están en `docs/ui-decisions.md`. Para revisarlas o extenderlas, tené en cuenta:
 
 - No muestres ejemplos de error ni anotaciones del prototipo como contenido inicial. Los errores de credenciales no dicen cuál de los datos falló.
 - No hay ruta ni endpoint de recuperación de contraseña. No crees un enlace falso; señalá la falta.
 - `/privacidad` es privada: el aviso público se lee en la landing, en el login (desplegable) y en el registro, antes de la casilla.
-- No hay agenda implementada. El texto tiene que ser fiel a las funciones que existen.
+- `/agenda` conserva la vista diaria del wireframe y ofrece la vista semanal acordada: siete columnas cuando el contenido dispone de 54 rem, lista por días con menos espacio. La selección local de fecha se conserva al cambiar de vista; las flechas recorren días o semanas, «Hoy» siempre está visible y «Ver día» abre/enfoca el detalle diario. Semana es el valor inicial desde 64 rem de viewport; Día en tamaños menores. `features/agenda/useAgendaView.ts` recuerda exclusivamente `day`/`week` en `meditrace.agenda.view`, sin fechas, datos de salud ni sesión, con fallback en memoria si el almacenamiento falla. El título de documento es «Agenda | MediTrace». Conserva aviso visible «Trabajo en progreso». Consulta de tomas, registros, recordatorios, historial, según necesidad y stock siguen sin integración; no muestra ejemplos sintéticos como datos reales ni simula persistencia. Evidencia en `features/agenda/README.md`. El destino inicial autenticado es `/agenda`.
