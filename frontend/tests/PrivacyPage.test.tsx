@@ -63,9 +63,33 @@ beforeEach(() => {
   fetchConsentHistory.mockReset().mockResolvedValue(HISTORY);
   grantConsent.mockReset();
   revokeConsent.mockReset();
+  window.localStorage.clear();
+  document.documentElement.style.fontSize = '';
+  delete document.documentElement.dataset.highContrast;
 });
 
 describe('PrivacyPage', () => {
+  it('shows the current conditions without fabricating historical versions or actions', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('button', { name: 'Revocar el consentimiento' });
+    expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('aria-current', 'page');
+    await user.click(screen.getByText('Leer las condiciones vigentes'));
+    expect(screen.getByText('Aviso sintético.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Solicitar exportación|Eliminar cuenta|Guardar recordatorios|Solicitar permiso/ })).not.toBeInTheDocument();
+  });
+
+  it('loads and retries consent independently from the current notice', async () => {
+    const user = userEvent.setup();
+    fetchConsentState.mockRejectedValueOnce(new Error('offline'));
+    renderPage();
+    await screen.findByText('No pudimos leer tu consentimiento');
+    expect(screen.getByText('Aviso sintético.')).toBeVisible();
+    fetchConsentState.mockResolvedValue(GRANTED);
+    await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
+    expect(await screen.findByText('Tu consentimiento está vigente')).toBeInTheDocument();
+  });
+
   it('uses voseo in the introduction', async () => {
     renderPage();
     expect(await screen.findByText(/cambiá tu decisión cuando quieras/)).toBeInTheDocument();
@@ -196,10 +220,12 @@ describe('PrivacyPage', () => {
     const region = await screen.findByRole('region', { name: 'Historial de decisiones (desplazable)' });
     expect(region).toHaveAttribute('tabindex', '0');
     expect(within(region).getByRole('table')).toBeInTheDocument();
-    // Tab reaches the region after the revoke button.
+    // Tab reaches the history through the conditions and reading controls.
     await user.click(screen.getByRole('button', { name: 'Revocar el consentimiento' }));
     await user.keyboard('{Escape}');
-    await user.tab();
+    for (let step = 0; step < 8 && document.activeElement !== region; step += 1) {
+      await user.tab();
+    }
     expect(region).toHaveFocus();
     const results = await axe(container, { rules: { 'scrollable-region-focusable': { enabled: true } } });
     expect(results.violations).toEqual([]);

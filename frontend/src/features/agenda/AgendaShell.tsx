@@ -9,7 +9,7 @@ interface AgendaShellProps {
   children: ReactNode;
   isLoggingOut: boolean;
   onLogout: () => void;
-  activeSection?: 'agenda' | 'treatments';
+  activeSection?: 'agenda' | 'treatments' | 'privacy';
 }
 
 export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 'agenda' }: AgendaShellProps) {
@@ -37,7 +37,10 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
               {label}<small>En progreso</small>
             </span>
           ))}
-          <Link to="/privacidad">Privacidad y consentimiento</Link>
+          <Link to="/privacidad" aria-current={activeSection === 'privacy' ? 'page' : undefined} className={activeSection === 'privacy' ? 'agenda-navigation-active' : undefined}>
+            {activeSection === 'privacy' ? <LockKeyhole size={20} aria-hidden="true" /> : null}
+            Privacidad y consentimiento
+          </Link>
         </nav>
         <div className="agenda-sidebar-footer">
           <p className="text-sm text-muted">MediTrace organiza lo que vos cargás. No toma decisiones clínicas.</p>

@@ -532,6 +532,7 @@ html {
 
 body {
   margin: 0;
+  overflow-wrap: anywhere;
   background-color: #f8fafc;
   color: #0f172a;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -706,4 +707,49 @@ body {
     .treatment-empty { padding: min(1.25rem, 5vw); }
     .treatment-facts { grid-template-columns: minmax(0, 1fr); }
   }
+}
+
+@layer components {
+  .landing-treatment-row > div { min-width: 0; }
+  .privacy-page { max-width: 88rem; }
+  .privacy-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+  .privacy-card { min-width: 0; padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
+  .privacy-card-title { font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
+  .privacy-section-label { display: flex; align-items: center; gap: .625rem; margin-bottom: 1rem; color: var(--color-focus); font-size: .875rem; font-weight: 600; }
+  .privacy-info { display: flex; align-items: flex-start; gap: .75rem; padding: 1rem; border-radius: .5rem; background: var(--color-agenda-soft); }
+  .privacy-info:has(> h3) { display: block; }
+  .privacy-pending { display: inline-flex; align-items: center; gap: .5rem; color: var(--color-muted); font-size: .875rem; font-weight: 600; }
+  .privacy-select { width: 100%; min-width: 0; min-height: 2.75rem; padding: .625rem; border: 1px solid var(--color-control-border); border-radius: .375rem; background: var(--color-surface); color: var(--color-ink); font: inherit; }
+  .privacy-conditions summary { min-height: 2.75rem; padding-block: .5rem; cursor: pointer; border-radius: .25rem; font-weight: 600; color: var(--color-focus); }
+  .privacy-page :is(summary, select, input, textarea, button, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .privacy-danger { border-color: var(--color-danger); background: var(--color-danger-surface); }
+  .privacy-danger .privacy-card-title { color: var(--color-danger); }
+  .privacy-page button { white-space: normal; overflow-wrap: anywhere; }
+  .privacy-page table { min-width: 34rem; }
+  @container agenda-content (min-width: 48rem) {
+    .privacy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 47.99rem) {
+    .privacy-card { padding: min(1.25rem, 5vw); }
+    .privacy-page button { width: 100%; }
+  }
+}
+
+/* Increase contrast through the existing palette, including legacy utility consumers. */
+html[data-high-contrast="true"] {
+  --color-ink: #102f40;
+  --color-muted: #263c47;
+  --color-focus: #134d49;
+  --color-control-border: #435b66;
+  --color-agenda-border: #435b66;
+  --color-danger: #7b241e;
+  --color-slate-400: #52636b;
+  --color-slate-500: #435b66;
+  --color-slate-600: #263c47;
+  --color-slate-700: #263c47;
+  --color-slate-800: #102f40;
+  --color-slate-900: #102f40;
+  --color-blue-700: #153f66;
+  --color-blue-800: #123453;
+  --color-blue-900: #102f40;
 }

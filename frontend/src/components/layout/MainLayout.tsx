@@ -10,7 +10,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/agenda': 'Agenda',
   '/registro': 'Crear tu cuenta',
   '/login': 'Iniciar sesión',
-  '/privacidad': 'Privacidad y consentimiento',
+  '/privacidad': 'Configuración y privacidad',
   '/medicamentos': 'Mis medicamentos',
   '/tratamientos/nuevo': 'Crear tratamiento',
   '/tratamientos': 'Mis tratamientos',
@@ -39,7 +39,8 @@ export function MainLayout() {
   const isStandalonePage = ['/', '/login', '/registro'].includes(location.pathname);
   const isAgendaPage = /^\/agenda\/?$/i.test(location.pathname);
   const isTreatmentListPage = /^\/tratamientos\/?$/i.test(location.pathname);
-  const usesWorkspaceShell = isAgendaPage || isTreatmentListPage;
+  const isPrivacyPage = /^\/privacidad\/?$/i.test(location.pathname);
+  const usesWorkspaceShell = isAgendaPage || isTreatmentListPage || isPrivacyPage;
 
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
@@ -136,7 +137,7 @@ export function MainLayout() {
 
       <div className={isStandalonePage || usesWorkspaceShell ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
         {usesWorkspaceShell && (status === 'authenticated' || isLoggingOut) ? (
-          <AgendaShell activeSection={isTreatmentListPage ? 'treatments' : 'agenda'} isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
+          <AgendaShell activeSection={isPrivacyPage ? 'privacy' : isTreatmentListPage ? 'treatments' : 'agenda'} isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
             <Outlet context={{ isLoggingOut }} />
           </AgendaShell>
         ) : <Outlet context={{ isLoggingOut }} />}
