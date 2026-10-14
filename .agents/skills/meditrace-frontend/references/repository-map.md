@@ -20,7 +20,7 @@ React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 | `/agenda` | `features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; vistas Día/Semana. La vista Día muestra las tomas de `GET /doses` (`services/doseService.ts`, `hooks/useDayDoses.ts`) y registra las realizadas con `POST /doses/{id}/taken` (`AgendaDoseList.tsx`) |
 | `/medicamentos` | `features/medications/MedicationPage.tsx`, `MedicationForm.tsx`, `MedicationItem.tsx`; encuadre `AgendaShell` | Protegida; catálogo real y formulario de alta visible, edición y confirmación de borrado |
 | `/tratamientos` | `features/treatments/TreatmentListPage.tsx`, `TreatmentCard.tsx`, `TreatmentDetailPanel.tsx`; encuadre `AgendaShell` | Protegida; filtros Activos/Finalizados y detalle integrado |
-| `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx` | Protegida |
+| `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx`, `TreatmentForm.tsx`; encuadre `AgendaShell` | Protegida; alta real, grupos Medicamento y toma / Duración y confirmación con acceso a horarios |
 | `/tratamientos/:id` | `features/treatments/TreatmentDetailPage.tsx` | Protegida |
 | `/tratamientos/:treatmentId/horarios` | `features/treatments/SchedulePage.tsx` | Protegida |
 | `/privacidad` | `features/privacy/PrivacyPage.tsx`, `ReadingPreferences.tsx`; encuadre `AgendaShell` | Protegida; consentimiento real y preferencias locales de lectura |
@@ -61,7 +61,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
   - el foco en `contenido-principal` después de navegar;
   - la navegación autenticada con «Cerrar sesión» y el pie con los límites del producto.
 
-  `/agenda`, `/tratamientos`, `/medicamentos` y `/privacidad` usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado y cierre de sesión existente. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido. Las otras pantallas privadas agregan el enlace «Agenda», sin adoptar ese encuadre.
+  `/agenda`, `/tratamientos`, `/tratamientos/nuevo`, `/medicamentos` y `/privacidad` usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado y cierre de sesión existente. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido. Las otras pantallas privadas agregan el enlace «Agenda», sin adoptar ese encuadre.
 
   `/`, `/login` y `/registro` no usan el encabezado ni el pie: tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing).
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
@@ -107,3 +107,9 @@ Recordatorios, exportación y eliminación se muestran En progreso, sin botones 
 `/medicamentos` presenta la lista alfabética y el formulario de alta siempre visible, en dos columnas desde 52 rem de contenido y apilados por debajo. El único botón «Agregar medicamento» envía el formulario; el enlace «Ir al formulario», visible solo al apilarse, enfoca Nombre del medicamento. Se mantienen carga, vacío, error/reintento, edición en la tarjeta, confirmación de eliminación, consentimiento y retorno de foco con Cancelar/Escape. El reintento enfoca el título de la lista antes de retirar su botón.
 
 `useMedications` combina una respuesta pendiente de carga con las escrituras ya confirmadas para preservar una creación concurrente sin duplicarla. Los cambios pendientes se mantienen solo en memoria durante esa consulta. Se conservan `medicationService`, `useMedicationForm`, los contratos de sesión y los endpoints existentes. No se infieren stock, dosis ni asociaciones a tratamientos. Alcance y contratos en `features/medications/README.md`; decisiones visuales y verificación en `docs/ui-decisions.md`.
+
+## Nuevo tratamiento — 14/10/2026
+
+`/tratamientos/nuevo` reutiliza `AgendaShell` con `activeSection="treatments"`, también con barra final o mayúsculas. `MainLayout` mantiene título, anuncios, salto al contenido, restauración, guard y logout. El detalle por URL y la configuración de horarios conservan su encuadre anterior.
+
+`TreatmentForm` conserva `useTreatmentForm` y todos sus contratos: validación, foco del primer campo inválido, 422, consentimiento, valores tras rechazo, deshabilitado durante envío, limpieza y foco al medicamento después del éxito. Se agrupa en dos fieldsets nativos, usa `appearance="brand"` de TextField/Button y dispone pares de campos en dos columnas desde 38 rem de contenido. La confirmación real se muestra antes del formulario; su enlace sigue usando el id devuelto por `POST /treatments`. El reintento de `GET /medications` enfoca el título antes de retirar el botón. No hay nuevos endpoints ni dependencias.

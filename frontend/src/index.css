@@ -683,6 +683,24 @@ body {
 
 @layer components {
   .treatment-page { max-width: 88rem; }
+  .treatment-create-page { max-width: 68rem; }
+  .treatment-create-card { padding: 2rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
+  .treatment-create-form { display: flex; flex-direction: column; gap: 2rem; }
+  .treatment-create-section { min-width: 0; }
+  .treatment-create-section > legend { margin-bottom: 1.25rem; }
+  .treatment-create-section + .treatment-create-section { border-top: 1px solid var(--color-agenda-border); }
+  .treatment-create-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+  .treatment-create-section > div + .treatment-create-fields { margin-top: 1.5rem; }
+  .treatment-create-fields > div { min-width: 0; }
+  .treatment-create-actions { display: flex; flex-direction: column; align-items: start; gap: 1rem; padding-top: 1.5rem; border-top: 1px solid var(--color-agenda-border); }
+  .treatment-create-actions > [aria-live]:empty { display: none; }
+  @container agenda-content (min-width: 38rem) {
+    .treatment-create-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 47.99rem) {
+    .treatment-create-card { padding: min(1.25rem, 5vw); }
+    .treatment-create-actions > button { width: 100%; }
+  }
   .treatment-page a:focus-visible,
   .treatment-page button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
   .treatment-filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-block: 1.75rem 1.25rem; }

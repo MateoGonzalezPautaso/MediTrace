@@ -28,3 +28,11 @@ Hace falta definir y conectar los contratos correspondientes antes de habilitar 
 Los tests de `TreatmentListPage.test.tsx` comprueban filtros, acceso a rutas existentes, foco y teclado, respuestas tardías, carga de horarios, errores/reintento, vacío, sesión y axe. Los tests existentes de detalle, horarios y logout se preservan.
 
 QA de Chromium con respuestas sintéticas aisladas: 1440×1426 (tamaño del wireframe), 1440×900, 768×1024, 390×844, 320×740 y 844×390, texto y zoom CSS al 200%, movimiento reducido, navegación con teclado y salto al contenido. Se revisaron Agenda, alta/detalle/horarios, medicamentos, privacidad, login, registro y landing. Veinticuatro auditorías axe sin infracciones ni desbordamiento general; sin errores JavaScript. Capturas y reporte fuera de Git. No se probó con lector de pantalla, dispositivos físicos ni zoom nativo; axe no certifica cumplimiento WCAG completo.
+
+## Alta de tratamiento — 14/10/2026
+
+`/tratamientos/nuevo` usa el mismo `AgendaShell` que la lista, con Tratamientos seleccionado y el logo real. No hay wireframe específico para el alta: se conserva el formulario existente de una pantalla, con los grupos nativos «Medicamento y toma» y «Duración del tratamiento». Los controles reutilizan la apariencia de marca; los pares se apilan cuando el contenido dispone de menos de 38 rem. Los estilos nuevos están limitados al alta.
+
+Se mantienen `GET /medications`, `POST /treatments`, `useTreatmentForm`, campos y validaciones, tratamiento continuo, foco al primer error, mensajes 422, consentimiento, bloqueo durante envío, limpieza del formulario y foco al medicamento tras éxito. La confirmación aparece antes del formulario y el enlace de horarios utiliza el id devuelto por el servidor. El reintento de carga enfoca el título antes de retirar su botón. No se añadieron integraciones: los horarios se configuran en la ruta existente de HU06; el alta no inventa unidades, dosis ni indicaciones profesionales.
+
+Los tests de alta cubren encuadre, marca, sección activa, título, salto al único main y variantes de barra final/mayúsculas, además del foco tras reintento. Se preservan las pruebas de payload, errores, fechas, consentimiento y teclado.
