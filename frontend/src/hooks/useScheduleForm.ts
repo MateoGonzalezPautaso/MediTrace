@@ -152,7 +152,7 @@ export function useScheduleForm(
   const [errors, setErrors] = useState<ScheduleFormErrors>({ times: [] });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
-  // Grows each time the server rejects a submit without pointing at a time.
+  // Grows when a failed submit has no individual time to focus.
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [firstInvalidIndex, setFirstInvalidIndex] = useState<number | null>(null);
   // Índice del horario recién agregado, para llevarle el foco.
@@ -189,6 +189,7 @@ export function useScheduleForm(
     const invalidIndex = validation.times.findIndex((message) => message !== undefined);
     setFirstInvalidIndex(invalidIndex === -1 ? null : invalidIndex);
     if (hasScheduleErrors(validation)) {
+      if (invalidIndex === -1) setFailedSubmitCount((current) => current + 1);
       setErrors({
         ...validation,
         form: validation.form ?? 'Revisá los horarios marcados para poder continuar.',

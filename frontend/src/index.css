@@ -844,3 +844,26 @@ html[data-high-contrast="true"] {
   --color-blue-800: #123453;
   --color-blue-900: #102f40;
 }
+
+@layer components {
+  .treatment-schedule-page { max-width: 64rem; }
+  .treatment-schedule-page :is(a, button, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .treatment-schedule-context { margin-top: 1.75rem; padding-left: 1rem; border-left: 3px solid var(--color-focus); }
+  .treatment-schedule-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-top: .75rem; }
+  .treatment-schedule-success:not(:empty) { margin-top: 1.5rem; }
+  .treatment-schedule-card { margin-top: 1.75rem; padding: min(2rem, 5vw); border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
+  .treatment-schedule-form { display: flex; flex-direction: column; gap: 1.5rem; }
+  .treatment-schedule-times { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 1.5rem; }
+  .treatment-schedule-time { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; align-items: end; }
+  .treatment-schedule-time > button { justify-self: start; }
+  .treatment-schedule-actions { display: flex; flex-direction: column; align-items: start; gap: 1rem; padding-top: 1.5rem; border-top: 1px solid var(--color-agenda-border); }
+  .treatment-schedule-actions > [aria-live]:empty { display: none; }
+  .treatment-schedule-actions > button { width: 100%; }
+  /* Keep the native time control flexible when reading preferences enlarge text. */
+  .treatment-schedule-time input { min-width: 0; max-width: 100%; }
+  @container agenda-content (min-width: 28rem) {
+    .treatment-schedule-facts { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    .treatment-schedule-time { grid-template-columns: minmax(0, 1fr) auto; }
+    .treatment-schedule-actions > button { width: auto; }
+  }
+}

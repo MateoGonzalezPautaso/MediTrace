@@ -25,7 +25,7 @@ function resolveRouteTitle(pathname: string): string {
   if (/^\/medicamentos\/?$/i.test(pathname)) return 'Mis medicamentos';
   if (/^\/tratamientos\/nuevo\/?$/i.test(pathname)) return 'Crear tratamiento';
   if (/^\/tratamientos\/[^/]+\/?$/i.test(pathname)) return 'Detalle del tratamiento';
-  if (/^\/tratamientos\/\d+\/horarios$/.test(pathname)) return 'Configurar horarios';
+  if (/^\/tratamientos\/[^/]+\/horarios\/?$/i.test(pathname)) return 'Configurar horarios';
   return (
     ROUTE_TITLES[pathname] ??
     (pathname.startsWith('/tratamientos/') ? 'Detalle del tratamiento' : 'MediTrace')
@@ -43,10 +43,11 @@ export function MainLayout() {
   const isAgendaPage = /^\/agenda\/?$/i.test(location.pathname);
   const isTreatmentListPage = /^\/tratamientos\/?$/i.test(location.pathname);
   const isNewTreatmentPage = /^\/tratamientos\/nuevo\/?$/i.test(location.pathname);
+  const isSchedulePage = /^\/tratamientos\/[^/]+\/horarios\/?$/i.test(location.pathname);
   const isTreatmentDetailPage = !isNewTreatmentPage && /^\/tratamientos\/[^/]+\/?$/i.test(location.pathname);
   const isPrivacyPage = /^\/privacidad\/?$/i.test(location.pathname);
   const isMedicationsPage = /^\/medicamentos\/?$/i.test(location.pathname);
-  const usesWorkspaceShell = isAgendaPage || isTreatmentListPage || isNewTreatmentPage || isTreatmentDetailPage || isPrivacyPage || isMedicationsPage;
+  const usesWorkspaceShell = isAgendaPage || isTreatmentListPage || isNewTreatmentPage || isTreatmentDetailPage || isSchedulePage || isPrivacyPage || isMedicationsPage;
 
   useEffect(() => {
     document.title = `${routeTitle} | MediTrace`;
@@ -143,7 +144,7 @@ export function MainLayout() {
 
       <div className={isStandalonePage || usesWorkspaceShell ? 'flex-1' : 'mx-auto w-full max-w-5xl flex-1 px-4'}>
         {usesWorkspaceShell && (status === 'authenticated' || isLoggingOut) ? (
-          <AgendaShell activeSection={isPrivacyPage ? 'privacy' : isMedicationsPage ? 'medications' : isTreatmentListPage || isNewTreatmentPage || isTreatmentDetailPage ? 'treatments' : 'agenda'} isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
+          <AgendaShell activeSection={isPrivacyPage ? 'privacy' : isMedicationsPage ? 'medications' : isTreatmentListPage || isNewTreatmentPage || isTreatmentDetailPage || isSchedulePage ? 'treatments' : 'agenda'} isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
             <Outlet context={{ isLoggingOut }} />
           </AgendaShell>
         ) : <Outlet context={{ isLoggingOut }} />}
