@@ -1,13 +1,14 @@
 import { useRef } from 'react';
 import type { RefObject } from 'react';
+import { ArrowRight } from 'lucide-react';
 
 import { Button } from '../../components/ui/Button';
 import { useDayDoses } from '../../hooks/useDayDoses';
 import type { DayDoses, Dose } from '../../types/dose';
 import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
-import { formatQuantity } from '../../utils/treatment';
 import { formatFullDate, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate } from './agendaCalendar';
-import { DOSE_STATUS_STYLES } from './doseStatus';
+
+const DOSE_PREVIEW_LIMIT = 2;
 
 interface DayDoseState {
   day: DayDoses | null;
@@ -32,19 +33,12 @@ interface WeekDayDosesProps extends DayDoseState {
 function WeekDoseItems({ doses }: { doses: Dose[] }) {
   return (
     <ol className="agenda-week-dose-items">
-      {doses.map((dose) => {
-        const { Icon, className } = DOSE_STATUS_STYLES[dose.status];
-        return (
-          <li key={dose.id} className="agenda-week-dose">
-            <time dateTime={dose.scheduled_at} className="agenda-week-dose-time">{dose.local_time}</time>
-            <p className="agenda-week-dose-name">{dose.medication.name}</p>
-            <p className="mt-1 text-sm text-muted">{dose.medication.presentation}</p>
-            <p className="mt-1 text-sm text-muted">Cantidad: {formatQuantity(dose.quantity)}</p>
-            {dose.medication.deleted_at != null && <p className="mt-1 text-sm text-muted">Medicamento eliminado de tu lista.</p>}
-            <span className={`agenda-status mt-2 ${className}`}><Icon size={16} aria-hidden="true" /> {dose.status_label}</span>
-          </li>
-        );
-      })}
+      {doses.map((dose) => (
+        <li key={dose.id} className="agenda-week-dose">
+          <time dateTime={dose.scheduled_at} className="agenda-week-dose-time">{dose.local_time}</time>
+          <p className="agenda-week-dose-name" title={dose.medication.name}>{dose.medication.name}</p>
+        </li>
+      ))}
     </ol>
   );
 }
@@ -77,18 +71,14 @@ function WeekDayDoses({ date, day, isLoading, loadError, reload, headingRef }: W
   if (day.doses.length === 0) {
     return <p className="agenda-week-day-content text-sm text-muted">Sin tomas programadas.</p>;
   }
-  const treatments = new Set(day.doses.map((dose) => dose.treatment_id)).size;
-  const remaining = day.doses.slice(3);
+  const remainingCount = day.doses.length - DOSE_PREVIEW_LIMIT;
   return (
     <div className="agenda-week-day-content">
-      <p className="agenda-week-dose-count">{day.doses.length} {day.doses.length === 1 ? 'toma' : 'tomas'} · {treatments} {treatments === 1 ? 'tratamiento' : 'tratamientos'}</p>
+      <p className="agenda-week-dose-count">{day.doses.length} {day.doses.length === 1 ? 'toma' : 'tomas'}</p>
       {!isSameTimeZone(day.timezone, browserTimeZone() ?? day.timezone) && <p className="mt-2 text-sm text-muted">Horarios de tu cuenta: {day.timezone}.</p>}
-      <WeekDoseItems doses={day.doses.slice(0, 3)} />
-      {remaining.length > 0 && (
-        <details className="agenda-week-more">
-          <summary>Ver {remaining.length} {remaining.length === 1 ? 'toma más' : 'tomas más'}<span className="sr-only"> del {formatFullDate(day.date)}</span></summary>
-          <WeekDoseItems doses={remaining} />
-        </details>
+      <WeekDoseItems doses={day.doses.slice(0, DOSE_PREVIEW_LIMIT)} />
+      {remainingCount > 0 && (
+        <p className="agenda-week-more">Y {remainingCount} {remainingCount === 1 ? 'toma más' : 'tomas más'}</p>
       )}
     </div>
   );
@@ -127,10 +117,10 @@ function WeekDay({ value, selectedDate, today, selectedDay, onOpenDay }: Omit<Ag
           ? <WeekDayDoses {...selectedDay} date={value} headingRef={headingRef} />
           : <LoadedWeekDay date={value} headingRef={headingRef} />
         : <p className="agenda-week-day-content text-sm text-muted">Fuera del intervalo de fechas</p>}
-      <Button appearance="brand" variant="secondary" className="mt-auto w-full px-2 py-2 text-sm"
+      <button type="button" className="agenda-week-open-day"
         disabled={!inRange} aria-label={`Ver día: ${formatFullDate(value)}`} onClick={() => onOpenDay(value)}>
-        Ver día
-      </Button>
+        Ver día <ArrowRight size={16} aria-hidden="true" />
+      </button>
     </section>
   );
 }
@@ -138,16 +128,11 @@ function WeekDay({ value, selectedDate, today, selectedDay, onOpenDay }: Omit<Ag
 export function AgendaWeek({ dates, ...props }: AgendaWeekProps) {
   return (
     <section aria-labelledby="agenda-week-title" className="agenda-week">
-      <div className="agenda-week-heading">
-        <div>
-          <h2 id="agenda-week-title" className="text-xl font-semibold">Tu semana, día por día</h2>
-          <p className="mt-1 text-sm text-muted">Horarios, medicamentos y registros. Abrí un día para registrar sus tomas.</p>
-          <p className="mt-2 text-sm text-muted">Sin registro no significa omitida.</p>
-        </div>
-      </div>
+      <h2 id="agenda-week-title" className="agenda-week-heading text-base font-semibold text-muted">Primeras tomas de cada día</h2>
       <div className="agenda-week-grid">
         {dates.map((value) => <WeekDay key={value} value={value} {...props} />)}
       </div>
+      <p className="mt-4 text-sm text-muted">Abrí un día para ver todas sus tomas y registrar lo que pasó.</p>
     </section>
   );
 }

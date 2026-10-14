@@ -29,5 +29,5 @@ export function formatFullDate(value: string): string {
 
 export function formatWeekRange(dates: string[]): string {
   const formatter = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', year: 'numeric' });
-  return `${formatter.format(parseLocalDate(dates[0]))} – ${formatter.format(parseLocalDate(dates[6]))}`;
+  return formatter.formatRange(parseLocalDate(dates[0]), parseLocalDate(dates[6]));
 }

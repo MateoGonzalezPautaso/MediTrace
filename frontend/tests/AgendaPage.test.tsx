@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgendaPage } from '../src/features/agenda/AgendaPage';
 import { AgendaShell } from '../src/features/agenda/AgendaShell';
-import { localDateValue } from '../src/features/agenda/agendaCalendar';
+import { formatFullDate, localDateValue } from '../src/features/agenda/agendaCalendar';
 import { AGENDA_VIEW_STORAGE_KEY } from '../src/features/agenda/useAgendaView';
 import type { DayDoses, Dose } from '../src/types/dose';
 
@@ -109,6 +109,35 @@ describe('Daily agenda in progress', () => {
 });
 
 describe('Day and week views', () => {
+  it('keeps the weekly overview compact and opens the complete day with its quantities and statuses by keyboard', async () => {
+    const doses = Array.from({ length: 10 }, (_, index) => dose(index + 1, `${String(6 + index).padStart(2, '0')}:00`, `Medicamento de prueba ${index + 1}`,
+      index === 0 ? { status: 'taken', status_label: 'Realizada' } : {}));
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, doses)));
+    const user = userEvent.setup();
+    renderAgenda();
+    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-10-13' } });
+    await screen.findByRole('heading', { name: '10 tomas programadas' });
+    await user.click(screen.getByRole('button', { name: 'Semana' }));
+    const selected = within(screen.getByRole('region', { name: formatFullDate('2026-10-13') }));
+    expect(selected.getAllByRole('listitem')).toHaveLength(2);
+    expect(selected.getByText('Y 8 tomas más')).toBeVisible();
+    expect(screen.queryByRole('heading', { name: 'El día en registros' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Tus recordatorios, en un solo lugar' })).not.toBeInTheDocument();
+    expect(screen.getByText(/Posponer, registrar una omisión, recordatorios y stock: en desarrollo/)).toBeInTheDocument();
+    expect(screen.getByText('Sin registro no significa omitida.')).toBeInTheDocument();
+
+    selected.getByRole('button', { name: /^Ver día:/ }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: '10 tomas programadas' })).toHaveFocus();
+    const list = within(screen.getByRole('list'));
+    expect(list.getAllByRole('listitem')).toHaveLength(10);
+    expect(list.getByRole('heading', { name: /^Medicamento de prueba 10 ·/ })).toBeInTheDocument();
+    expect(list.getAllByText(/Cantidad: 1/)).toHaveLength(10);
+    expect(list.getByText('Realizada')).toBeInTheDocument();
+    expect(list.getAllByText('No registrada')).toHaveLength(9);
+    expect(screen.getByRole('heading', { name: 'El día en registros' })).toBeInTheDocument();
+  });
+
   it('starts in day view on mobile and week view on desktop', async () => {
     const mobile = renderAgenda();
     expect(screen.getByRole('button', { name: 'Día', pressed: true })).toBeInTheDocument();

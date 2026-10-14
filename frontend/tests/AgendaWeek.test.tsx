@@ -55,7 +55,7 @@ describe('Weekly dose overview', () => {
     expect(screen.queryByText('Abrí el día para ver sus tomas.')).not.toBeInTheDocument();
   });
 
-  it('shows actual times, quantities, status labels and distinct treatments, with remaining doses expandable', async () => {
+  it('previews the first two doses in order and explains that the day has more doses', async () => {
     getDayDoses.mockImplementation((date: string) => Promise.resolve(day(date, date === '2026-10-13' ? [
       dose(1, '08:00', 'Medicamento de prueba A', { status: 'taken', status_label: 'Realizada' }),
       dose(2, '10:00', 'Medicamento de prueba B', { treatment_id: 2 }),
@@ -65,20 +65,36 @@ describe('Weekly dose overview', () => {
     const user = userEvent.setup();
     const { container } = render(week());
     const tuesday = within(region('2026-10-13'));
-    expect(await tuesday.findByText('4 tomas · 2 tratamientos')).toBeInTheDocument();
+    expect(await tuesday.findByText('4 tomas')).toBeInTheDocument();
     expect(tuesday.getByText('08:00')).toHaveAttribute('datetime', '2026-10-13T08:00:00Z');
-    expect(tuesday.getAllByText('Presentación de prueba')).toHaveLength(4);
-    expect(tuesday.getAllByText('Cantidad: 0,5')).toHaveLength(4);
-    for (const label of ['Realizada', 'No registrada', 'Omitida']) expect(tuesday.getByText(label)).toBeVisible();
-    expect(tuesday.getByText('Medicamento de prueba C')).not.toBeVisible();
-    const disclosure = tuesday.getByText('Ver 1 toma más', { exact: false });
-    await user.click(disclosure);
-    expect(tuesday.getByText('Medicamento de prueba C')).toBeVisible();
-    expect(tuesday.getByText('Pospuesta')).toBeVisible();
+    expect(tuesday.getByText('10:00')).toBeInTheDocument();
+    expect(tuesday.getAllByRole('listitem')).toHaveLength(2);
+    expect(tuesday.getByText('Y 2 tomas más')).toBeVisible();
+    expect(tuesday.queryByText('12:00')).not.toBeInTheDocument();
+    expect(tuesday.queryByText('Medicamento de prueba C')).not.toBeInTheDocument();
+    expect(tuesday.queryByText('Presentación de prueba')).not.toBeInTheDocument();
+    expect(tuesday.queryByText(/Cantidad:/)).not.toBeInTheDocument();
+    expect(tuesday.queryByText('Realizada')).not.toBeInTheDocument();
+    expect(container.querySelector('details')).toBeNull();
     expect(tuesday.queryByRole('button', { name: /Registrar realizada/ })).not.toBeInTheDocument();
     expect((await axe(container)).violations).toEqual([]);
     await user.click(tuesday.getByRole('button', { name: /^Ver día:/ }));
     expect(onOpenDay).toHaveBeenCalledWith('2026-10-13');
+  });
+
+  it.each([1, 2, 3, 10, 30])('shows at most two previews and the exact remaining count for %i doses', (count) => {
+    const doses = Array.from({ length: count }, (_, index) => dose(index + 1, '08:00', `Toma sintética ${index + 1}`));
+    render(week(SELECTED_DATE, day(SELECTED_DATE, doses)));
+    const selected = within(region(SELECTED_DATE));
+    expect(selected.getByText(`${count} ${count === 1 ? 'toma' : 'tomas'}`)).toBeVisible();
+    expect(selected.getAllByRole('listitem')).toHaveLength(Math.min(count, 2));
+    if (count > 2) {
+      const remaining = count - 2;
+      expect(selected.getByText(`Y ${remaining} ${remaining === 1 ? 'toma más' : 'tomas más'}`)).toBeVisible();
+      expect(selected.queryByText('Toma sintética 3')).not.toBeInTheDocument();
+    } else {
+      expect(selected.queryByText(/^Y \d+ toma/)).not.toBeInTheDocument();
+    }
   });
 
   it('keeps successful days visible when another day fails, retries only that day and preserves focus', async () => {
@@ -138,14 +154,13 @@ describe('Weekly dose overview', () => {
     }
   });
 
-  it('explains the account timezone and preserves the deleted medication history', () => {
+  it('explains the account timezone and includes doses of deleted medications in the preview', () => {
     render(week(SELECTED_DATE, { ...day(SELECTED_DATE, [dose(1, '11:00', 'Medicamento de prueba', {
       medication: { id: 1, name: 'Medicamento de prueba', presentation: 'Presentación de prueba', created_at: '2026-10-01T00:00:00Z', deleted_at: '2026-10-12T00:00:00Z' },
     })]), timezone: 'Pacific/Synthetic' }));
     const selected = within(region(SELECTED_DATE));
     expect(selected.getByText('Horarios de tu cuenta: Pacific/Synthetic.')).toBeInTheDocument();
-    expect(selected.getByText('Medicamento eliminado de tu lista.')).toBeInTheDocument();
-    expect(selected.getByText('1 toma · 1 tratamiento')).toBeInTheDocument();
-    expect(selected.getByText('No registrada')).toBeInTheDocument();
+    expect(selected.getByText('Medicamento de prueba')).toBeInTheDocument();
+    expect(selected.getByText('1 toma')).toBeInTheDocument();
   });
 });
