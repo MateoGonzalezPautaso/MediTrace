@@ -18,12 +18,12 @@ React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 | `/login` | `features/auth/LoginPage.tsx` | Pública. Con sesión vuelve al destino guardado (`utils/authNavigation.ts`) o a `/agenda` |
 | `/registro` | `features/auth/RegisterPage.tsx` bajo `RegistrationRoute.tsx` | Pública. Con sesión redirige a `/agenda` |
 | `/agenda` | `features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; vistas Día/Semana. La vista Día muestra las tomas de `GET /doses` (`services/doseService.ts`, `hooks/useDayDoses.ts`) y registra las realizadas con `POST /doses/{id}/taken` (`AgendaDoseList.tsx`) |
-| `/medicamentos` | `features/medications/MedicationPage.tsx` | Protegida |
+| `/medicamentos` | `features/medications/MedicationPage.tsx`, `MedicationForm.tsx`, `MedicationItem.tsx`; encuadre `AgendaShell` | Protegida; catálogo real y formulario de alta visible, edición y confirmación de borrado |
 | `/tratamientos` | `features/treatments/TreatmentListPage.tsx`, `TreatmentCard.tsx`, `TreatmentDetailPanel.tsx`; encuadre `AgendaShell` | Protegida; filtros Activos/Finalizados y detalle integrado |
-| `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx` | Protegida |
+| `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx`, `TreatmentForm.tsx`; encuadre `AgendaShell` | Protegida; alta real, grupos Medicamento y toma / Duración y confirmación con acceso a horarios |
 | `/tratamientos/:id` | `features/treatments/TreatmentDetailPage.tsx` | Protegida |
 | `/tratamientos/:treatmentId/horarios` | `features/treatments/SchedulePage.tsx` | Protegida |
-| `/privacidad` | `features/privacy/PrivacyPage.tsx` | Protegida |
+| `/privacidad` | `features/privacy/PrivacyPage.tsx`, `ReadingPreferences.tsx`; encuadre `AgendaShell` | Protegida; consentimiento real y preferencias locales de lectura |
 | `*` | Redirige a `/` | — |
 
 Las rutas protegidas están bajo `ProtectedRoute`. Sin sesión, llevan a `/login` guardando el destino.
@@ -61,7 +61,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
   - el foco en `contenido-principal` después de navegar;
   - la navegación autenticada con «Cerrar sesión» y el pie con los límites del producto.
 
-  `/agenda` y `/tratamientos` usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado y cierre de sesión existente. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto). El guard sigue protegiendo el contenido. Las otras pantallas privadas agregan el enlace «Agenda», sin adoptar ese encuadre.
+  `/agenda`, `/tratamientos`, `/tratamientos/nuevo`, `/medicamentos` y `/privacidad` usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado y cierre de sesión existente. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido. Las otras pantallas privadas agregan el enlace «Agenda», sin adoptar ese encuadre.
 
   `/`, `/login` y `/registro` no usan el encabezado ni el pie: tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing).
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
@@ -70,10 +70,10 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 
 ## Marca y assets
 
-- `frontend/src/assets/meditrace-logo-transparent.png`: logo horizontal transparente, usado en la landing, en `HomeRoute` y en `AgendaShell` (agenda/lista de tratamientos).
+- `frontend/src/assets/meditrace-logo-transparent.png`: logo horizontal transparente, usado en la landing, en `HomeRoute` y en `AgendaShell` (agenda, medicamentos, lista de tratamientos y privacidad).
 - `frontend/src/assets/meditrace-brand.png`: lámina completa de logos (≈1 MB). Login y registro recortan de ahí la variante sobre fondo oscuro; falta un asset independiente de esa variante.
 - `docs/wireframes/Meditrace-logos.png`: lámina original de referencia. No extraigas ni redibujes logos sin pedirlo.
-- Wireframes disponibles: `docs/wireframes/login-desktop.jpeg`, `register-desktop.png`, `Agenda diaria · escritorio.png` y `Tratamientos y detalle.png`.
+- Wireframes disponibles: `docs/wireframes/login-desktop.jpeg`, `register-desktop.png`, `Agenda diaria · escritorio.png`, `Tratamientos y detalle.png` y `Configuración, recordatorios y privacidad.png`.
 
 ## Arranque
 
@@ -93,3 +93,23 @@ Login y registro siguen sus wireframes; sus decisiones están en `docs/ui-decisi
 - No hay ruta ni endpoint de recuperación de contraseña. No crees un enlace falso; señalá la falta.
 - `/privacidad` es privada: el aviso público se lee en la landing, en el login (desplegable) y en el registro, antes de la casilla.
 - `/agenda` conserva la vista diaria del wireframe y ofrece la vista semanal acordada: siete columnas cuando el contenido dispone de 54 rem, lista por días con menos espacio. La selección local de fecha se conserva al cambiar de vista; las flechas recorren días o semanas, «Hoy» siempre está visible y «Ver día» abre/enfoca el detalle diario. Semana es el valor inicial desde 64 rem de viewport; Día en tamaños menores. `features/agenda/useAgendaView.ts` recuerda exclusivamente `day`/`week` en `meditrace.agenda.view`, sin fechas, datos de salud ni sesión, con fallback en memoria si el almacenamiento falla. El título de documento es «Agenda | MediTrace». Conserva aviso visible «Trabajo en progreso». La vista Día muestra las tomas generadas (HU08) y permite registrarlas como realizadas (HU12); posponer, omitir, recordatorios, historial, según necesidad y stock siguen sin integración; no muestra ejemplos sintéticos como datos reales ni simula persistencia. Evidencia en `features/agenda/README.md`. El destino inicial autenticado es `/agenda`.
+
+## Configuración y privacidad — 13/10/2026
+
+`/privacidad` presenta primero el consentimiento real y permite consultar las condiciones vigentes de `/consent/notice` en un desplegable. Mantiene estado, historial, aceptación, revocación, motivo, consecuencias y foco; la región desplazable del historial es posicionada para contener también su caption oculto. `MainLayout` usa `AgendaShell` con `activeSection="privacy"`, sin duplicar encabezados ni cambiar el guard. Estado e historial se consultan por separado: una revocación confirmada actualiza el estado inmediatamente aunque fallen las recargas. El historial tiene error y reintento propios; al completar el reintento, el foco vuelve a su encabezado.
+
+`features/privacy/ReadingPreferences.tsx` permite guardar texto al 100%, 150% o 200% y contraste reforzado para este navegador. `utils/readingPreferences.ts` valida y aplica solo esos valores en `meditrace.reading.preferences`; `main.tsx` los restaura antes del montaje. Si el almacenamiento falla, se aplican durante la visita y se explica el límite. No hay persistencia en la cuenta ni sincronización entre pestañas ya abiertas. La escala y el contraste afectan todas las rutas. Button, Alert y ConsentCheckbox permiten reflow del texto; body corta palabras que exceden su contenedor.
+
+Recordatorios, exportación y eliminación se muestran En progreso, sin botones de acción ficticios ni datos de ejemplo. El backend ya registra actividad de la cuenta y ofrece `GET /auth/me/activity`; su consulta desde esta pantalla sigue pendiente. La ausencia de avisos históricos y de política de conservación separada está documentada en `features/privacy/README.md` junto a los contratos observados. No hay nuevas dependencias ni cambios de backend.
+
+## Medicamentos — 13/10/2026
+
+`/medicamentos` presenta la lista alfabética y el formulario de alta siempre visible, en dos columnas desde 52 rem de contenido y apilados por debajo. El único botón «Agregar medicamento» envía el formulario; el enlace «Ir al formulario», visible solo al apilarse, enfoca Nombre del medicamento. Se mantienen carga, vacío, error/reintento, edición en la tarjeta, confirmación de eliminación, consentimiento y retorno de foco con Cancelar/Escape. El reintento enfoca el título de la lista antes de retirar su botón.
+
+`useMedications` combina una respuesta pendiente de carga con las escrituras ya confirmadas para preservar una creación concurrente sin duplicarla. Los cambios pendientes se mantienen solo en memoria durante esa consulta. Se conservan `medicationService`, `useMedicationForm`, los contratos de sesión y los endpoints existentes. No se infieren stock, dosis ni asociaciones a tratamientos. Alcance y contratos en `features/medications/README.md`; decisiones visuales y verificación en `docs/ui-decisions.md`.
+
+## Nuevo tratamiento — 14/10/2026
+
+`/tratamientos/nuevo` reutiliza `AgendaShell` con `activeSection="treatments"`, también con barra final o mayúsculas. `MainLayout` mantiene título, anuncios, salto al contenido, restauración, guard y logout. El detalle por URL y la configuración de horarios conservan su encuadre anterior.
+
+`TreatmentForm` conserva `useTreatmentForm` y todos sus contratos: validación, foco del primer campo inválido, 422, consentimiento, valores tras rechazo, deshabilitado durante envío, limpieza y foco al medicamento después del éxito. Se agrupa en dos fieldsets nativos, usa `appearance="brand"` de TextField/Button y dispone pares de campos en dos columnas desde 38 rem de contenido. La confirmación real se muestra antes del formulario; su enlace sigue usando el id devuelto por `POST /treatments`. El reintento de `GET /medications` enfoca el título antes de retirar el botón. No hay nuevos endpoints ni dependencias.

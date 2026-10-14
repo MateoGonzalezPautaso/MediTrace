@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, LockKeyhole, LogOut } from 'lucide-react';
+import { CalendarDays, ClipboardList, LockKeyhole, LogOut, Pill } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -9,12 +9,12 @@ interface AgendaShellProps {
   children: ReactNode;
   isLoggingOut: boolean;
   onLogout: () => void;
-  activeSection?: 'agenda' | 'treatments';
+  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications';
 }
 
 export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 'agenda' }: AgendaShellProps) {
   return (
-    <div className="agenda-shell">
+    <div className="agenda-shell" data-section={activeSection}>
       <aside className="agenda-sidebar" aria-label="Tu espacio personal">
         <Link to="/" className="agenda-brand-link" aria-label="MediTrace, inicio">
           <img src={logo} alt="MediTrace" width="912" height="160" />
@@ -31,13 +31,19 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
             {activeSection === 'treatments' ? <ClipboardList size={20} aria-hidden="true" /> : null}
             Tratamientos
           </Link>
-          <Link to="/medicamentos">Medicamentos</Link>
+          <Link to="/medicamentos" aria-current={activeSection === 'medications' ? 'page' : undefined} className={activeSection === 'medications' ? 'agenda-navigation-active' : undefined}>
+            {activeSection === 'medications' ? <Pill size={20} aria-hidden="true" /> : null}
+            Medicamentos
+          </Link>
           {['Stock', 'Historial', 'Cuidadores', 'Compartir resumen'].map((label) => (
             <span key={label} className="agenda-navigation-pending">
               {label}<small>En progreso</small>
             </span>
           ))}
-          <Link to="/privacidad">Privacidad y consentimiento</Link>
+          <Link to="/privacidad" aria-current={activeSection === 'privacy' ? 'page' : undefined} className={activeSection === 'privacy' ? 'agenda-navigation-active' : undefined}>
+            {activeSection === 'privacy' ? <LockKeyhole size={20} aria-hidden="true" /> : null}
+            Privacidad y consentimiento
+          </Link>
         </nav>
         <div className="agenda-sidebar-footer">
           <p className="text-sm text-muted">MediTrace organiza lo que vos cargás. No toma decisiones clínicas.</p>

@@ -32,8 +32,8 @@ function consentRequiredError(): Error {
   } as never);
 }
 
-function renderPage() {
-  return render(<MemoryRouter initialEntries={['/tratamientos/nuevo']}><App /></MemoryRouter>);
+function renderPage(path = '/tratamientos/nuevo') {
+  return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
 }
 
 beforeEach(() => {
@@ -43,6 +43,18 @@ beforeEach(() => {
 });
 
 describe('TreatmentPage', () => {
+  it.each(['/tratamientos/nuevo', '/tratamientos/nuevo/', '/TRATAMIENTOS/NUEVO'])('uses the workspace shell at %s with the treatments section selected', async (path) => {
+    const { container } = renderPage(path);
+    await screen.findByLabelText(/^medicamento/i);
+    expect(screen.getByRole('link', { name: 'Tratamientos' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('img', { name: 'MediTrace' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
+    expect(container.querySelectorAll('main')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Saltar al contenido principal' })).toHaveAttribute('href', '#contenido-principal');
+    expect(document.title).toBe('Crear tratamiento | MediTrace');
+  });
+
   it('loads owned medications and shows the treatment returned by the API', async () => {
     const user = userEvent.setup();
     const payload = { medication_id: 7, quantity: '0.5', frequency_hours: 8,
@@ -103,6 +115,7 @@ describe('TreatmentPage', () => {
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByLabelText(/^medicamento/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Crear tratamiento' })).toHaveFocus();
     expect(listMedications).toHaveBeenCalledTimes(2);
   });
 

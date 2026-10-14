@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/App';
@@ -103,9 +103,39 @@ describe('TreatmentListPage', () => {
 
   it('distinguishes a treatment without schedules from a failed consultation', async () => {
     getSchedule.mockResolvedValue({ times: [] });
-    renderAt('/tratamientos');
-    expect(await screen.findByText('Sin horarios configurados')).toBeInTheDocument();
+    const { container } = renderAt('/tratamientos');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Sin horarios configurados' })).toBeInTheDocument();
+    expect(screen.getByText('Configurá los horarios de las tomas de este tratamiento.')).toBeInTheDocument();
+    const detail = screen.getByRole('region', { name: 'Medicamento activo' });
+    expect(within(detail).getAllByRole('link', { name: 'Configurar horarios' })).toHaveLength(1);
+    expect(within(detail).getByRole('link', { name: 'Configurar horarios' })).toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(screen.queryByText('No pudimos cargar los horarios')).not.toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('keeps a finished treatment without schedules read only', async () => {
+    getSchedule.mockResolvedValue({ times: [] });
+    const user = userEvent.setup();
+    renderAt('/tratamientos');
+    await user.click(await screen.findByRole('button', { name: 'Finalizados · 1' }));
+    expect(await screen.findByRole('heading', { level: 3, name: 'Sin horarios configurados' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Configurar horarios' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Configurá los horarios de las tomas de este tratamiento.')).not.toBeInTheDocument();
+    expect(screen.getByText('Este tratamiento finalizó. Podés consultar sus datos y horarios.')).toBeInTheDocument();
+  });
+
+  it('selects a card with Space and retains its native button semantics', async () => {
+    const user = userEvent.setup();
+    listTreatments.mockResolvedValue([treatment(1, 'Primero', true), treatment(3, 'Segundo', true)]);
+    renderAt('/tratamientos');
+    const cardControl = await screen.findByRole('button', { name: 'Ver detalle de Segundo' });
+    expect(cardControl.tagName).toBe('BUTTON');
+    cardControl.focus();
+    await user.keyboard(' ');
+    expect(screen.getByRole('heading', { level: 2, name: 'Segundo' })).toHaveFocus();
+    expect(cardControl).toHaveAttribute('aria-expanded', 'true');
+    expect(cardControl).toHaveAttribute('aria-controls', 'treatment-detail');
+    expect(getSchedule).toHaveBeenCalledWith(3);
   });
 
   it('keeps an empty filter actionable without treating it as a load error', async () => {
@@ -143,6 +173,59 @@ describe('TreatmentListPage', () => {
 });
 
 describe('TreatmentDetailPage', () => {
+  it.each(['/tratamientos/1', '/tratamientos/1/', '/TRATAMIENTOS/1'])('uses the workspace shell and retains the schedule action at %s', async (path) => {
+    renderAt(path);
+    await screen.findByRole('heading', { level: 1, name: 'Medicamento activo' });
+    expect(screen.getByRole('link', { name: 'Tratamientos' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('img', { name: 'MediTrace' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
+    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('link', { name: 'Saltar al contenido principal' })).toHaveAttribute('href', '#contenido-principal');
+    expect(screen.getByRole('link', { name: 'Configurar horarios' })).toHaveAttribute('href', '/tratamientos/1/horarios');
+    expect(document.title).toBe('Detalle del tratamiento | MediTrace');
+  });
+
+  it('retains focus through a keyboard retry and announces the loaded treatment', async () => {
+    let finishRetry!: (value: ReturnType<typeof treatment>) => void;
+    getTreatment.mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishRetry = resolve; }));
+    const user = userEvent.setup();
+    renderAt('/tratamientos/1');
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    retry.focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { level: 1, name: 'Detalle del tratamiento' })).toHaveFocus();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Cargando el tratamiento…');
+    await act(async () => finishRetry(treatment(1, 'Medicamento activo', true)));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Medicamento activo' })).toHaveFocus();
+    expect(status).toBeInTheDocument();
+    expect(status).toHaveTextContent('Tratamiento cargado: Medicamento activo.');
+    expect(getTreatment).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears the previous treatment when navigating to another id and ignores its late response', async () => {
+    let resolveFirst!: (value: ReturnType<typeof treatment>) => void;
+    let resolveSecond!: (value: ReturnType<typeof treatment>) => void;
+    getTreatment.mockImplementation((id: number) => new Promise((resolve) => {
+      if (id === 1) resolveFirst = resolve;
+      else resolveSecond = resolve;
+    }));
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={['/tratamientos/1']}><Link to="/tratamientos/2">Otro tratamiento</Link><App /></MemoryRouter>);
+    await screen.findByText('Cargando el tratamiento…');
+    await user.click(screen.getByRole('link', { name: 'Otro tratamiento' }));
+    await waitFor(() => expect(getTreatment).toHaveBeenCalledWith(2));
+    await act(async () => resolveFirst(treatment(1, 'Respuesta anterior', true)));
+    expect(screen.queryByText('Respuesta anterior')).not.toBeInTheDocument();
+    expect(screen.getByText('Cargando el tratamiento…')).toBeInTheDocument();
+    await act(async () => resolveSecond(treatment(2, 'Medicamento finalizado', false)));
+    expect(await screen.findByRole('heading', { name: 'Medicamento finalizado' })).toBeInTheDocument();
+    expect(screen.getByText('Finalizado')).toBeInTheDocument();
+    expect(screen.getByText('8 de octubre de 2026')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Configurar horarios' })).toHaveAttribute('href', '/tratamientos/2/horarios');
+  });
+
   it('shows the treatment with its medication, quantity, frequency and period', async () => {
     const { container } = renderAt('/tratamientos/1');
     expect(await screen.findByRole('heading', { level: 1, name: 'Medicamento activo' })).toBeInTheDocument();
