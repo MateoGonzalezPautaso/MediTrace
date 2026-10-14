@@ -683,6 +683,21 @@ body {
 
 @layer components {
   .treatment-page { max-width: 88rem; }
+  .treatment-full-page { max-width: 68rem; }
+  .treatment-full-page :is(a, button, h1):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .treatment-full-heading { display: flex; flex-direction: column; gap: 1.5rem; margin-top: 1.5rem; }
+  .treatment-full-action { width: 100%; align-self: start; }
+  .treatment-full-card { margin-top: 2rem; padding: min(1.5rem, 5vw); border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
+  .treatment-full-card > section + section { margin-top: 1.75rem; padding-top: 1.75rem; border-top: 1px solid var(--color-agenda-border); }
+  .treatment-full-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; margin-top: 1.25rem; }
+  @container agenda-content (min-width: 32rem) {
+    .treatment-full-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .treatment-full-action { width: auto; }
+  }
+  @container agenda-content (min-width: 48rem) {
+    .treatment-full-heading { flex-direction: row; align-items: start; justify-content: space-between; gap: 2rem; }
+    .treatment-full-action { flex-shrink: 0; }
+  }
   .treatment-create-page { max-width: 68rem; }
   .treatment-create-card { padding: 2rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
   .treatment-create-form { display: flex; flex-direction: column; gap: 2rem; }

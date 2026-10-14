@@ -40,3 +40,11 @@ QA de Chromium con respuestas sintéticas aisladas: 1440×1426 (tamaño del wire
 Se mantienen `GET /medications`, `POST /treatments`, `useTreatmentForm`, campos y validaciones, tratamiento continuo, foco al primer error, mensajes 422, consentimiento, bloqueo durante envío, limpieza del formulario y foco al medicamento tras éxito. La confirmación aparece antes del formulario y el enlace de horarios utiliza el id devuelto por el servidor. El reintento de carga enfoca el título antes de retirar su botón. No se añadieron integraciones: los horarios se configuran en la ruta existente de HU06; el alta no inventa unidades, dosis ni indicaciones profesionales.
 
 Los tests de alta cubren encuadre, marca, sección activa, título, salto al único main y variantes de barra final/mayúsculas, además del foco tras reintento. Se preservan las pruebas de payload, errores, fechas, consentimiento y teclado.
+
+## Detalle completo — 14/10/2026
+
+`/tratamientos/:id` comparte `AgendaShell` con Tratamientos seleccionado. Muestra nombre, presentación y estado, una única acción «Configurar horarios», cantidad/frecuencia y duración. Conserva todos los datos anteriores, los formateadores y el enlace a horarios también en finalizados; no deduce unidades desde la presentación. La configuración sigue ocurriendo en su pantalla existente.
+
+`TreatmentDetailContent` se monta con clave por ID y conserva `useTreatment`/`GET /treatments/{id}`. Así cada cambio de tratamiento comienza con carga y descarta la respuesta anterior. Carga y resultado se anuncian; errores de consulta ofrecen reintento con foco en el título, e IDs inválidos no lanzan consultas. No es un formulario: no tiene validaciones de escritura ni éxito de guardado. No añade consultas de horarios ni controles para contratos pendientes.
+
+Los estilos `treatment-full-*` son locales al detalle. Las columnas dependen del espacio disponible, se apilan en celular y con texto ampliado; la acción principal queda después de la identificación en el orden de teclado. `MainLayout` es el único componente compartido modificado para el encuadre, incluyendo barra final/mayúsculas e IDs inválidos. Decisiones y resultados de QA en `docs/ui-decisions.md`.
