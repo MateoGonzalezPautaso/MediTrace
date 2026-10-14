@@ -65,6 +65,15 @@ export function repeatsDaily(frequencyHours: number): boolean {
   return frequencyHours <= 24 && 24 % frequencyHours === 0;
 }
 
+/**
+ * Cuántos horarios pide una frecuencia, con la misma regla que el backend
+ * (`required_times_per_day`): uno por toma del día si se repite todos los días
+ * igual, o uno solo (el de la primera toma) si no.
+ */
+export function requiredTimesFor(frequencyHours: number): number {
+  return repeatsDaily(frequencyHours) ? 24 / frequencyHours : 1;
+}
+
 /** Misma regla y mismo texto que el backend (`schedule_service`). */
 export function timesCountMessage(frequencyHours: number, requiredTimes: number): string {
   if (!repeatsDaily(frequencyHours)) {

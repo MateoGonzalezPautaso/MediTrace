@@ -9,7 +9,7 @@ import {
   issueRootField,
 } from '../services/errors';
 import type { ApiValidationIssue } from '../services/errors';
-import type { TreatmentPayload } from '../types/treatment';
+import type { TreatmentDetail, TreatmentPayload } from '../types/treatment';
 
 export interface TreatmentFormValues {
   medication_id: string;
@@ -38,9 +38,9 @@ function isValidDate(value: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-// Fields that show their own error message. `is_continuous` has none: an issue
-// about it only appears in the form-level alert.
-const FIELDS_WITH_ERRORS: readonly TreatmentFormField[] = [
+// Fields that show their own error message, in the order the form presents them.
+// `is_continuous` has none: an issue about it only appears in the form-level alert.
+export const FIELDS_WITH_ERRORS: readonly TreatmentFormField[] = [
   'medication_id',
   'quantity',
   'frequency_hours',
@@ -48,9 +48,22 @@ const FIELDS_WITH_ERRORS: readonly TreatmentFormField[] = [
   'end_date',
 ];
 
-function treatmentFieldFor(issue: ApiValidationIssue): TreatmentFormField | undefined {
+/** Names the form field an issue belongs to, or undefined when none shows it. */
+export function treatmentFieldFor(issue: ApiValidationIssue): TreatmentFormField | undefined {
   const field = issueRootField(issue);
   return FIELDS_WITH_ERRORS.find((candidate) => candidate === field);
+}
+
+/** Seeds the form with the values of a treatment, to edit it (HU09). */
+export function treatmentFormValues(treatment: TreatmentDetail): TreatmentFormValues {
+  return {
+    medication_id: String(treatment.medication.id),
+    quantity: treatment.quantity,
+    frequency_hours: String(treatment.frequency_hours),
+    start_date: treatment.start_date,
+    end_date: treatment.end_date ?? '',
+    is_continuous: treatment.is_continuous,
+  };
 }
 
 export function validateTreatmentForm(values: TreatmentFormValues): TreatmentFormErrors {

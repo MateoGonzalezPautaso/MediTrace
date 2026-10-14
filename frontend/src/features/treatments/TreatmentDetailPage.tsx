@@ -1,4 +1,4 @@
-import { ArrowLeft, Clock } from 'lucide-react';
+import { ArrowLeft, Clock, Pencil } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
@@ -93,14 +93,24 @@ function LoadedTreatment({ treatment, headingRef }: {
             <div className="flex flex-wrap items-center gap-3"><dt className="text-sm font-medium text-muted">Estado</dt><dd><TreatmentStatusBadge treatment={treatment} /></dd></div>
           </dl>
         </div>
-        {canConfigure ? (
-          <Button appearance="brand" asChild className="treatment-full-action">
-            <Link to={`/tratamientos/${treatment.id}/horarios`}>
-              <Clock className="size-5 shrink-0" aria-hidden="true" />
-              Configurar horarios
-            </Link>
-          </Button>
-        ) : null}
+        <div className="treatment-full-actions">
+          {treatment.status === 'active' ? (
+            <Button appearance="brand" variant="secondary" asChild className="treatment-full-action">
+              <Link to={`/tratamientos/${treatment.id}/editar`}>
+                <Pencil className="size-5 shrink-0" aria-hidden="true" />
+                Editar tratamiento
+              </Link>
+            </Button>
+          ) : null}
+          {canConfigure ? (
+            <Button appearance="brand" asChild className="treatment-full-action">
+              <Link to={`/tratamientos/${treatment.id}/horarios`}>
+                <Clock className="size-5 shrink-0" aria-hidden="true" />
+                Configurar horarios
+              </Link>
+            </Button>
+          ) : null}
+        </div>
       </header>
 
       <div className="treatment-full-card">
