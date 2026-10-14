@@ -500,6 +500,19 @@
     padding-top: 2.5rem;
   }
 
+  .registration-countdown-ring {
+    animation: registration-countdown linear forwards;
+  }
+
+  @keyframes registration-countdown {
+    from { stroke-dashoffset: 0; }
+    to { stroke-dashoffset: 1; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .registration-countdown-ring { animation: none; }
+  }
+
   @media (min-width: 64rem) {
     .auth-shell {
       grid-template-areas: "brand form" "information form";

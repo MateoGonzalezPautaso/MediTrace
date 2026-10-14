@@ -12,6 +12,7 @@ import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { usePrivacyNotice } from '../../hooks/usePrivacyNotice';
 import { PrivacyNotice } from '../privacy/PrivacyNotice';
 import { AuthLayout } from './AuthLayout';
+import { RegistrationCountdown } from './RegistrationCountdown';
 
 export function RegisterPage() {
   const {
@@ -91,6 +92,7 @@ export function RegisterPage() {
               <span className="font-semibold">Privacidad y consentimiento</span>.
             </p>
           </Alert>
+          <RegistrationCountdown />
           <Button appearance="brand" asChild className="mt-6 w-full">
             <Link to="/login">Iniciar sesión</Link>
           </Button>
