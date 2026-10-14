@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { extractErrorMessage } from '../services/errors';
 import * as medicationService from '../services/medicationService';
@@ -24,17 +24,26 @@ export function useMedications(): UseMedicationsResult {
   const [medications, setMedications] = useState<Medication[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  // Sube cada vez que se pide recargar; el efecto de abajo depende de este valor.
+  // Successful writes that may not be reflected in an in-flight list response.
+  const pendingChanges = useRef<Map<number, Medication | null> | null>(null);
+  // Incrementing the key requests another list load.
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    const changes = new Map<number, Medication | null>();
+    pendingChanges.current = changes;
 
     medicationService
       .listMedications()
       .then((items) => {
         if (!cancelled) {
-          setMedications(sortByName(items));
+          const merged = new Map(items.map((item) => [item.id, item]));
+          for (const [id, change] of changes) {
+            if (change === null) merged.delete(id);
+            else merged.set(id, change);
+          }
+          setMedications(sortByName([...merged.values()]));
         }
       })
       .catch((error: unknown) => {
@@ -44,16 +53,18 @@ export function useMedications(): UseMedicationsResult {
       })
       .finally(() => {
         if (!cancelled) {
+          pendingChanges.current = null;
           setIsLoading(false);
         }
       });
 
     return () => {
       cancelled = true;
+      if (pendingChanges.current === changes) pendingChanges.current = null;
     };
   }, [reloadKey]);
 
-  // Para el botón "Reintentar".
+  // Retry after a list loading failure.
   const reload = useCallback(() => {
     setIsLoading(true);
     setLoadError(null);
@@ -62,12 +73,14 @@ export function useMedications(): UseMedicationsResult {
 
   const createMedication = useCallback(async (payload: MedicationPayload) => {
     const created = await medicationService.createMedication(payload);
-    setMedications((current) => sortByName([...current, created]));
+    pendingChanges.current?.set(created.id, created);
+    setMedications((current) => sortByName([...current.filter((item) => item.id !== created.id), created]));
     return created;
   }, []);
 
   const updateMedication = useCallback(async (id: number, payload: MedicationPayload) => {
     const updated = await medicationService.updateMedication(id, payload);
+    pendingChanges.current?.set(id, updated);
     setMedications((current) =>
       sortByName(current.map((item) => (item.id === id ? updated : item))),
     );
@@ -76,6 +89,7 @@ export function useMedications(): UseMedicationsResult {
 
   const removeMedication = useCallback(async (id: number) => {
     await medicationService.deleteMedication(id);
+    pendingChanges.current?.set(id, null);
     setMedications((current) => current.filter((item) => item.id !== id));
   }, []);
 

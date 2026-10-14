@@ -742,6 +742,50 @@ body {
   }
 }
 
+@layer components {
+  .medication-page { max-width: 88rem; }
+  .medication-page :is(button, input, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .medication-notice:not(:empty) { margin-top: 1.5rem; }
+  .medication-form-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; margin-top: .5rem; border-radius: .25rem; color: var(--color-focus); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+  .medication-columns { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.75rem; margin-top: 2rem; }
+  .medication-section-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-bottom: 1rem; }
+  .medication-count { display: inline-flex; align-items: center; justify-content: center; min-width: 2rem; min-height: 2rem; padding: .125rem .5rem; border-radius: .375rem; background: var(--color-agenda-soft); color: var(--color-ink); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .medication-create, .medication-state, .medication-item { min-width: 0; padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .75rem; background: var(--color-surface); }
+  .medication-create { border-top: 3px solid var(--color-focus); }
+  .medication-list { display: flex; flex-direction: column; gap: 1rem; }
+  .medication-item { padding: 1.25rem; }
+  .medication-item-icon { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; border-radius: .625rem; background: var(--color-agenda-soft); color: var(--color-ink); }
+  .medication-item-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.25rem; }
+  .medication-item-actions > button { padding: .625rem 1rem; }
+  .medication-item-feedback:not(:empty) { margin-top: 1rem; }
+  .medication-empty-icon { display: inline-flex; align-items: center; justify-content: center; padding: .75rem; border-radius: .625rem; background: var(--color-landing-soft); color: var(--color-focus); }
+  .medication-delete-confirmation { display: flex; flex-direction: column; gap: .75rem; margin-top: 1.25rem; padding: 1rem; border: 1px solid var(--color-danger); border-radius: .5rem; background: var(--color-danger-surface); color: var(--color-danger); }
+  .medication-form-feedback:empty { display: none; }
+  @container agenda-content (min-width: 52rem) {
+    .medication-columns { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 2rem; }
+    .medication-form-link { display: none; }
+  }
+  @media (max-width: 47.99rem) {
+    .agenda-shell[data-section="medications"] .agenda-sidebar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; container-type: inline-size; container-name: medication-navigation; }
+    .agenda-shell[data-section="medications"] .agenda-brand-link img { width: min(9rem, 32vw); }
+    .agenda-shell[data-section="medications"] .agenda-logout { grid-column: 2; grid-row: 1; margin-left: 0; }
+    .agenda-shell[data-section="medications"] .agenda-navigation { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .375rem; }
+    .agenda-shell[data-section="medications"] .agenda-navigation > a { gap: .5rem; }
+    .agenda-shell[data-section="medications"] .agenda-navigation > a > svg { flex-shrink: 0; }
+    .agenda-shell[data-section="medications"] .agenda-sidebar-footer > p { grid-column: 1 / -1; }
+    .medication-create, .medication-state, .medication-item { padding: min(1.25rem, 5vw); }
+    .medication-columns { gap: 1.5rem; margin-top: 1.5rem; }
+    .medication-item-actions > button { flex: 1 1 auto; }
+  }
+  @container medication-navigation (max-width: 18rem) {
+    .agenda-shell[data-section="medications"] .agenda-brand-link { grid-column: 1 / -1; grid-row: 1; }
+    .agenda-shell[data-section="medications"] .agenda-brand-link img { width: min(9rem, 100%); }
+    .agenda-shell[data-section="medications"] .agenda-logout { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
+    .agenda-shell[data-section="medications"] .agenda-navigation { grid-row: 3; grid-template-columns: minmax(0, 1fr); }
+    .agenda-shell[data-section="medications"] .agenda-sidebar-footer > p { grid-row: 4; }
+  }
+}
+
 /* Increase contrast through the existing palette, including legacy utility consumers. */
 html[data-high-contrast="true"] {
   --color-ink: #102f40;
