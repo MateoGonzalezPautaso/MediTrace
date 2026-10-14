@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, time
 from decimal import Decimal
 from enum import StrEnum
 from typing import TYPE_CHECKING, Annotated, Self
@@ -13,6 +13,7 @@ from pydantic import (
 )
 
 from app.schemas.medication import MedicationRead
+from app.schemas.schedule import normalize_times
 from app.schemas.validation import field_error
 
 if TYPE_CHECKING:
@@ -55,6 +56,64 @@ class TreatmentCreate(BaseModel):
             message = "La fecha de finalización no puede ser anterior a la de inicio."
         if message is not None:
             raise field_error(type(self).__name__, "end_date", message, self.end_date)
+        return self
+
+
+class TreatmentUpdate(BaseModel):
+    """Partial change of a treatment (HU09). Only the fields sent are touched.
+
+    The duration rules that depend on the stored treatment (continuo vs. con
+    fecha, orden de las fechas) are checked by the service against the resulting
+    state, so a partial payload is never rejected on its own.
+
+    ``times`` is optional: sending it edits the schedule together with the rest,
+    so the frequency and the times stay coherent in one step. It is validated
+    against the resulting frequency by the service, like the schedule endpoint.
+
+    ``end_date`` may come explicitly as ``null`` (a continuo treatment has none);
+    the other fields are required in the model and cannot be set to ``null``.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    medication_id: Annotated[int | None, Field(strict=True, gt=0)] = None
+    quantity: Annotated[Decimal | None, Field(gt=0, max_digits=12, decimal_places=3)] = None
+    frequency_hours: Annotated[int | None, Field(strict=True, ge=1, le=MAX_FREQUENCY_HOURS)] = None
+    start_date: date | None = None
+    end_date: date | None = None
+    is_continuous: Annotated[bool | None, Field(strict=True)] = None
+    times: list[time] | None = None
+
+    @field_validator("start_date", "end_date")
+    @classmethod
+    def validate_date_range(cls, value: date | None) -> date | None:
+        if value is not None and not MIN_TREATMENT_DATE <= value <= MAX_TREATMENT_DATE:
+            raise ValueError(DATE_OUT_OF_RANGE_DETAIL)
+        return value
+
+    @field_validator("times")
+    @classmethod
+    def validate_times(cls, times: list[time] | None) -> list[time] | None:
+        if times is None:
+            return None
+        return normalize_times(times)
+
+    @model_validator(mode="after")
+    def validate_has_changes(self) -> Self:
+        if not self.model_fields_set:
+            raise ValueError("Indicá al menos un campo para modificar.")
+        # A null for a column that does not accept it would only blow up as a 500.
+        required = (
+            "medication_id",
+            "quantity",
+            "frequency_hours",
+            "start_date",
+            "is_continuous",
+            "times",
+        )
+        for field in required:
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise field_error(type(self).__name__, field, "Este campo no puede ser nulo.")
         return self
 
 

@@ -89,6 +89,9 @@ async def writes(
                 "is_continuous": True,
             },
         ),
+        "PATCH /treatments/{id}": await client.patch(
+            f"/api/v1/treatments/{treatment_id}", headers=headers, json={"quantity": "2"}
+        ),
         "PUT /treatments/{id}/schedule": await client.put(
             f"/api/v1/treatments/{treatment_id}/schedule", headers=headers,
             json={"times": ["09:00"]},
@@ -206,6 +209,7 @@ async def test_a_consent_on_an_outdated_version_blocks_writes(
         ("patch", "/api/v1/medications/1"),
         ("delete", "/api/v1/medications/1"),
         ("post", "/api/v1/treatments"),
+        ("patch", "/api/v1/treatments/1"),
         ("put", "/api/v1/treatments/1/schedule"),
     ],
 )

@@ -1,4 +1,4 @@
-import { Clock, Info } from 'lucide-react';
+import { Clock, Info, Pencil } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -74,6 +74,11 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
           <div><dt className="inline">Finalización: </dt><dd className="inline">{treatment.end_date === null ? 'Sin fecha de finalización (tratamiento continuo)' : formatEffectiveDate(treatment.end_date)}</dd></div>
         </dl>
         <div className="mt-6 flex flex-wrap items-center gap-3">
+          {treatment.status === 'active' ? (
+            <Button appearance="brand" variant="secondary" asChild>
+              <Link to={`/tratamientos/${treatment.id}/editar`}><Pencil size={19} aria-hidden="true" />Editar tratamiento</Link>
+            </Button>
+          ) : null}
           {treatment.status === 'active' && !hasNoSchedule ? (
             <Button appearance="brand" asChild>
               <Link to={`/tratamientos/${treatment.id}/horarios`}><Clock size={19} aria-hidden="true" />Configurar horarios</Link>
@@ -86,7 +91,7 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
         <Info size={21} className="mt-0.5 shrink-0" aria-hidden="true" />
         <div>
           <h3 className="font-semibold">Funciones en progreso</h3>
-          <p className="mt-1 text-sm">La edición del tratamiento, la indicación transcripta y el registro de tomas según necesidad todavía no están disponibles.</p>
+          <p className="mt-1 text-sm">La indicación transcripta y el registro de tomas según necesidad todavía no están disponibles.</p>
         </div>
       </div>
     </section>
