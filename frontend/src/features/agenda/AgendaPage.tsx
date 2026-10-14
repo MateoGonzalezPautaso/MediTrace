@@ -15,7 +15,8 @@ export function AgendaPage() {
   const [selectedDate, setSelectedDate] = useState(today);
   const { view, changeView } = useAgendaView();
   const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses, replaceDose } = useDayDoses(selectedDate);
-  const doseCount = day?.doses.length ?? null;
+  const dayIsAvailable = day !== null && day.date <= day.available_until;
+  const doseCount = dayIsAvailable ? day.doses.length : null;
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusDayOnOpen = useRef(false);
   const date = parseLocalDate(selectedDate);
@@ -89,7 +90,8 @@ export function AgendaPage() {
         </div>
       </section>
 
-      {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today} onOpenDay={openDay} />}
+      {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today}
+        selectedDay={{ day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses }} onOpenDay={openDay} />}
 
       <div className={`agenda-columns${isWeekView ? ' agenda-columns-week' : ''}`}>
         <div className="min-w-0">
@@ -130,7 +132,9 @@ export function AgendaPage() {
           <section className="agenda-card" aria-labelledby="agenda-summary-title">
             <h2 id="agenda-summary-title" className="text-xl font-semibold">El día en registros</h2>
             <p className="mt-2 text-sm text-muted"><time dateTime={selectedDate}>{formatFullDate(selectedDate)}</time></p>
-            <p className="mt-3 text-sm text-muted">{doseCount === null ? 'Cargando el recuento…' : `${doseCount} ${doseCount === 1 ? 'programada' : 'programadas'}`}</p>
+            <p className="mt-3 text-sm text-muted">{doseCount === null
+              ? dosesError !== null ? 'No pudimos cargar el recuento.' : day !== null ? 'Tomas aún no generadas para esta fecha.' : 'Cargando el recuento…'
+              : `${doseCount} ${doseCount === 1 ? 'programada' : 'programadas'}`}</p>
             <dl className="mt-5 space-y-5">
               {DOSE_STATUS_ORDER.map((status) => {
                 const { label, Icon, className } = DOSE_STATUS_STYLES[status];
@@ -138,7 +142,7 @@ export function AgendaPage() {
                   <div key={status} className="flex items-center justify-between gap-3">
                     <dt className={`agenda-status ${className}`}><Icon size={17} aria-hidden="true" /> {label}</dt>
                     <dd className="text-xl font-semibold">
-                      {day === null
+                      {!dayIsAvailable
                         ? <><span aria-hidden="true">—</span><span className="sr-only">No disponible</span></>
                         : day.doses.filter((dose) => dose.status === status).length}
                     </dd>

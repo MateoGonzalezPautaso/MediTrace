@@ -109,7 +109,7 @@ describe('Daily agenda in progress', () => {
 });
 
 describe('Day and week views', () => {
-  it('starts in day view on mobile and week view on desktop', () => {
+  it('starts in day view on mobile and week view on desktop', async () => {
     const mobile = renderAgenda();
     expect(screen.getByRole('button', { name: 'Día', pressed: true })).toBeInTheDocument();
     mobile.unmount();
@@ -118,7 +118,7 @@ describe('Day and week views', () => {
     expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tu agenda semanal' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Ver día:/ })).toHaveLength(7);
-    expect(screen.getAllByText('Abrí el día para ver sus tomas.')).toHaveLength(7);
+    await waitFor(() => expect(screen.getAllByText('Sin tomas programadas.')).toHaveLength(7));
   });
 
   it('retains the date when changing views and remembers the chosen view across visits', async () => {
@@ -256,6 +256,9 @@ describe('Generated doses (HU08)', () => {
     renderAgenda();
     expect(await screen.findByRole('heading', { name: 'Todavía no hay tomas generadas para esta fecha' })).toBeInTheDocument();
     expect(screen.getByText(/Las tomas se generan hasta el sábado, 10 de enero de 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Tomas aún no generadas para esta fecha.')).toBeInTheDocument();
+    expect(screen.getAllByText('No disponible')).toHaveLength(4);
+    expect(screen.queryByText('0 programadas')).not.toBeInTheDocument();
   });
 
   it('says when the times are shown in the account zone instead of the device zone', async () => {

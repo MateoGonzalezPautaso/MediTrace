@@ -608,7 +608,6 @@ body {
   .agenda-day-button { flex-shrink: 0; min-width: 2.75rem; padding: .75rem .5rem; }
   .agenda-week { margin-bottom: 2rem; }
   .agenda-week-heading { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-bottom: 1.25rem; }
-  .agenda-week-progress { display: inline-flex; align-items: center; gap: .5rem; color: var(--color-muted); font-size: .875rem; }
   .agenda-week-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
   .agenda-week-day { display: flex; flex-direction: column; gap: 1rem; min-width: 0; padding: min(1rem, 4vw); border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
   .agenda-week-day[data-selected="true"] { border-color: var(--color-focus); box-shadow: inset 0 0 0 1px var(--color-focus); background: var(--color-landing-soft); }
@@ -620,7 +619,17 @@ body {
   .agenda-week-today, .agenda-week-selected { display: inline-flex; align-items: center; padding: .125rem .375rem; border-radius: .25rem; font-size: .75rem; font-weight: 600; }
   .agenda-week-today { background: var(--color-brand); color: var(--color-on-brand); }
   .agenda-week-selected { color: var(--color-focus); border: 1px solid var(--color-focus); }
-  .agenda-week-unavailable { font-size: .875rem; color: var(--color-muted); }
+  .agenda-week-day-content { min-width: 0; }
+  .agenda-week-dose-count { font-size: .875rem; font-weight: 600; color: var(--color-focus); }
+  .agenda-week-dose-items { display: flex; flex-direction: column; margin-top: .75rem; }
+  .agenda-week-dose { min-width: 0; padding-block: .875rem; border-top: 1px solid var(--color-agenda-border); }
+  .agenda-week-dose-time { display: block; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .agenda-week-dose-name { margin-top: .25rem; font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
+  .agenda-week-dose .agenda-status { max-width: 100%; align-items: start; }
+  .agenda-week-dose .agenda-status > svg { flex-shrink: 0; margin-top: .125rem; }
+  .agenda-week-more { margin-top: .25rem; }
+  .agenda-week-more > summary { min-height: 2.75rem; padding-block: .5rem; border-radius: .25rem; color: var(--color-focus); font-size: .875rem; font-weight: 600; cursor: pointer; }
+  .agenda-week-more > summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
   @container agenda-content (min-width: 54rem) {
     .agenda-week-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
     .agenda-week-day { min-height: 17rem; }
