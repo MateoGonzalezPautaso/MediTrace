@@ -1,5 +1,5 @@
 import { ArrowLeft, Clock } from 'lucide-react';
-import { useRef } from 'react';
+import { useCallback, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
@@ -21,11 +21,21 @@ export function TreatmentDetailPage() {
 
 function TreatmentDetailContent({ id }: { id: number | null }) {
   const { treatment, isLoading, loadError, reload } = useTreatment(id);
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const restoreHeadingFocus = useRef(false);
   const isReady = treatment !== null && !isLoading && loadError === null;
+
+  const attachHeading = useCallback((heading: HTMLHeadingElement | null) => {
+    headingRef.current = heading;
+    if (heading && restoreHeadingFocus.current) {
+      heading.focus();
+      restoreHeadingFocus.current = false;
+    }
+  }, []);
 
   function handleReload() {
     headingRef.current?.focus();
+    restoreHeadingFocus.current = true;
     reload();
   }
 
@@ -36,15 +46,13 @@ function TreatmentDetailContent({ id }: { id: number | null }) {
         Volver a mis tratamientos
       </Link>
       {isReady ? (
-        <LoadedTreatment treatment={treatment} />
+        <LoadedTreatment treatment={treatment} headingRef={attachHeading} />
       ) : (
         <>
-          <h1 ref={headingRef} tabIndex={-1} className="mt-6 rounded text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 ref={attachHeading} tabIndex={-1} className="mt-6 rounded text-3xl font-semibold tracking-tight sm:text-4xl">
             Detalle del tratamiento
           </h1>
-          {isLoading ? (
-            <p role="status" className="mt-8 text-muted">Cargando el tratamiento…</p>
-          ) : id === null || (loadError === null && treatment === null) ? (
+          {isLoading ? null : id === null || (loadError === null && treatment === null) ? (
             <div className="mt-8" role="alert">
               <Alert tone="error" title="Tratamiento no encontrado."><p>Volvé a tus tratamientos para elegir uno de la lista.</p></Alert>
             </div>
@@ -56,6 +64,9 @@ function TreatmentDetailContent({ id }: { id: number | null }) {
           )}
         </>
       )}
+      <div role="status" aria-atomic="true" className={isLoading ? 'mt-8 text-muted' : 'sr-only'}>
+        {isLoading ? 'Cargando el tratamiento…' : isReady ? `Tratamiento cargado: ${treatment.medication.name}.` : ''}
+      </div>
       <footer className="agenda-footer">
         <p>MediTrace no realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de salud.</p>
       </footer>
@@ -63,7 +74,10 @@ function TreatmentDetailContent({ id }: { id: number | null }) {
   );
 }
 
-function LoadedTreatment({ treatment }: { treatment: NonNullable<ReturnType<typeof useTreatment>['treatment']> }) {
+function LoadedTreatment({ treatment, headingRef }: {
+  treatment: NonNullable<ReturnType<typeof useTreatment>['treatment']>;
+  headingRef: (heading: HTMLHeadingElement | null) => void;
+}) {
   const { schedule, isLoading, loadError, reload } = useTreatmentSchedule(treatment.id);
   const hasNoSchedule = !isLoading && loadError === null && schedule !== null && schedule.times.length === 0;
   const canConfigure = !isLoading && loadError === null && schedule !== null && !hasNoSchedule;
@@ -73,7 +87,7 @@ function LoadedTreatment({ treatment }: { treatment: NonNullable<ReturnType<type
       <header className="treatment-full-heading">
         <div className="min-w-0">
           <p className="mb-2 text-sm font-medium text-muted">Detalle del tratamiento</p>
-          <h1 className="rounded text-3xl font-semibold tracking-tight sm:text-4xl">{treatment.medication.name}</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="rounded text-3xl font-semibold tracking-tight sm:text-4xl">{treatment.medication.name}</h1>
           <dl className="mt-4 space-y-3">
             <div><dt className="text-sm font-medium text-muted">Presentación</dt><dd className="mt-1">{treatment.medication.presentation}</dd></div>
             <div className="flex flex-wrap items-center gap-3"><dt className="text-sm font-medium text-muted">Estado</dt><dd><TreatmentStatusBadge treatment={treatment} /></dd></div>

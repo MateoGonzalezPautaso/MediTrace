@@ -186,14 +186,21 @@ describe('TreatmentDetailPage', () => {
   });
 
   it('retains focus through a keyboard retry and announces the loaded treatment', async () => {
-    getTreatment.mockRejectedValueOnce(new Error('synthetic failure'));
+    let finishRetry!: (value: ReturnType<typeof treatment>) => void;
+    getTreatment.mockRejectedValueOnce(new Error('synthetic failure'))
+      .mockImplementationOnce(() => new Promise((resolve) => { finishRetry = resolve; }));
     const user = userEvent.setup();
     renderAt('/tratamientos/1');
     const retry = await screen.findByRole('button', { name: 'Reintentar' });
     retry.focus();
     await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { level: 1, name: 'Detalle del tratamiento' })).toHaveFocus();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Cargando el tratamiento…');
+    await act(async () => finishRetry(treatment(1, 'Medicamento activo', true)));
     expect(await screen.findByRole('heading', { level: 1, name: 'Medicamento activo' })).toHaveFocus();
-    expect(screen.getByRole('status')).toHaveTextContent('Tratamiento cargado: Medicamento activo.');
+    expect(status).toBeInTheDocument();
+    expect(status).toHaveTextContent('Tratamiento cargado: Medicamento activo.');
     expect(getTreatment).toHaveBeenCalledTimes(2);
   });
 
