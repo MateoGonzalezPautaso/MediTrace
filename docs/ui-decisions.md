@@ -25,6 +25,12 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 - Avisar previamente cambios visuales globales y revisar consumidores afectados.
 - Preservar lógica e integraciones. No modificar backend; documentar lo faltante.
 
+### Aviso de horarios vacíos en el detalle completo — 14 de octubre de 2026
+
+`/tratamientos/:id` ahora consulta `GET /treatments/{id}/schedule` con `useTreatmentSchedule`. Cuando la consulta termina correctamente y `times` está vacío, muestra el aviso «Sin horarios configurados» ya usado en el detalle integrado, incluida la acción de configurar para tratamientos activos. Durante la consulta anuncia carga; ante un error presenta su mensaje y reintento, sin confundirlo con una respuesta vacía. Con horarios configurados conserva la lista de horas y el acceso existente a configuración. No cambian endpoints ni reglas de negocio.
+
+La verificación de este ajuste pasó `npm run typecheck` y `npm run lint`. No se corrieron tests en este ajuste.
+
 ## Decisiones implementadas
 
 ### Detalle completo de tratamiento — 14 de octubre de 2026
