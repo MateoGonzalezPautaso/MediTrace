@@ -27,6 +27,14 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 
 ## Decisiones implementadas
 
+### Selección de tratamientos y horarios pendientes — 14 de octubre de 2026
+
+- **Selección acordada:** toda la tarjeta de `/tratamientos` selecciona el tratamiento, incluido su texto y padding. Se amplía mediante CSS el área del botón nativo existente, conservando encabezados semánticos, nombre accesible, `aria-expanded`, Enter/Espacio y foco al detalle. El indicador de foco rodea toda la tarjeta. «Ver detalle» se mantiene como indicación visual; no añade un segundo punto de tabulación. Esto amplía el comportamiento de «Tratamientos con detalle integrado».
+- **Horarios pendientes:** «Sin horarios configurados» pasa de una línea a un bloque con título, ícono de reloj, fondo ámbar, borde destacado y la única acción «Configurar horarios» dentro del aviso para tratamientos activos. Se muestra exclusivamente tras una consulta exitosa con `times: []`; carga y error mantienen sus estados. Para finalizados se usa una presentación neutra y se preserva la consulta sin acción de configuración. No se agregan interpretaciones clínicas ni nuevas integraciones.
+- **Alcance:** `TreatmentDetailPanel`, estilos exclusivos `treatment-*` y tests de lista. Se conservan filtros, selección inicial, rutas, consulta de un solo tratamiento y descarte de respuestas tardías. No cambian layouts, tokens, dependencias ni backend.
+- **Verificación:** TypeScript, ESLint, build y 412 tests en 27 archivos pasan. Chrome con API sintética: 1440×900, 768×1024, 390×844, 320×740 y 844×390; clic en nombre, cantidad y padding, reselección sin recarga, teclado Enter/Espacio y foco de tarjeta/detalle, filtros y estado finalizado, horarios existentes/vacíos/error y reintento, texto y zoom CSS al 200% y movimiento reducido. Doce auditorías axe sin infracciones, sin errores JavaScript ni desbordamiento horizontal general. Texto ámbar sobre su fondo: 6,21:1.
+- **Evidencia y límites:** capturas y reportes en `treatment-selection/` de los artefactos de esta sesión, fuera de Git. No se probaron backend real, lector de pantalla, dispositivos físicos ni zoom nativo; axe no certifica cumplimiento completo de WCAG.
+
 ### Nuevo tratamiento — 14 de octubre de 2026
 
 - **Composición:** `/tratamientos/nuevo` adopta el espacio personal existente, con logo real, navegación y Tratamientos seleccionado. Sin wireframe específico de alta, conserva el formulario de una pantalla y todos sus campos. Los fieldsets nativos «Medicamento y toma» y «Duración del tratamiento» separan las tareas sin añadir pasos. Esto reemplaza el encuadre anterior del alta descrito en «Tratamientos con detalle integrado»; detalle por URL y horarios conservan su layout.

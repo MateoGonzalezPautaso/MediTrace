@@ -103,9 +103,39 @@ describe('TreatmentListPage', () => {
 
   it('distinguishes a treatment without schedules from a failed consultation', async () => {
     getSchedule.mockResolvedValue({ times: [] });
-    renderAt('/tratamientos');
-    expect(await screen.findByText('Sin horarios configurados')).toBeInTheDocument();
+    const { container } = renderAt('/tratamientos');
+    expect(await screen.findByRole('heading', { level: 3, name: 'Sin horarios configurados' })).toBeInTheDocument();
+    expect(screen.getByText('Configurá los horarios de las tomas de este tratamiento.')).toBeInTheDocument();
+    const detail = screen.getByRole('region', { name: 'Medicamento activo' });
+    expect(within(detail).getAllByRole('link', { name: 'Configurar horarios' })).toHaveLength(1);
+    expect(within(detail).getByRole('link', { name: 'Configurar horarios' })).toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(screen.queryByText('No pudimos cargar los horarios')).not.toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('keeps a finished treatment without schedules read only', async () => {
+    getSchedule.mockResolvedValue({ times: [] });
+    const user = userEvent.setup();
+    renderAt('/tratamientos');
+    await user.click(await screen.findByRole('button', { name: 'Finalizados · 1' }));
+    expect(await screen.findByRole('heading', { level: 3, name: 'Sin horarios configurados' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Configurar horarios' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Configurá los horarios de las tomas de este tratamiento.')).not.toBeInTheDocument();
+    expect(screen.getByText('Este tratamiento finalizó. Podés consultar sus datos y horarios.')).toBeInTheDocument();
+  });
+
+  it('selects a card with Space and retains its native button semantics', async () => {
+    const user = userEvent.setup();
+    listTreatments.mockResolvedValue([treatment(1, 'Primero', true), treatment(3, 'Segundo', true)]);
+    renderAt('/tratamientos');
+    const cardControl = await screen.findByRole('button', { name: 'Ver detalle de Segundo' });
+    expect(cardControl.tagName).toBe('BUTTON');
+    cardControl.focus();
+    await user.keyboard(' ');
+    expect(screen.getByRole('heading', { level: 2, name: 'Segundo' })).toHaveFocus();
+    expect(cardControl).toHaveAttribute('aria-expanded', 'true');
+    expect(cardControl).toHaveAttribute('aria-controls', 'treatment-detail');
+    expect(getSchedule).toHaveBeenCalledWith(3);
   });
 
   it('keeps an empty filter actionable without treating it as a load error', async () => {
