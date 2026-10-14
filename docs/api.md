@@ -18,13 +18,16 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
-| POST | `/auth/register` | No | Se envía en el body | `201` `{user, token}` + cookie | `409` correo ya registrado o versión de condiciones desactualizada · `422` validación o consentimiento no otorgado · `429` |
+| POST | `/auth/register` | No | Se envía en el body | `201` `{user, token}` + cookie. Acepta `timezone` (zona IANA del navegador); si falta o no se reconoce, usa `America/Argentina/Buenos_Aires`. `user.timezone` la devuelve | `409` correo ya registrado o versión de condiciones desactualizada · `422` validación o consentimiento no otorgado · `429` |
 | POST | `/auth/login` | No | — | `200` `{user, token}` + cookie | `401` credenciales inválidas (mismo mensaje para correo inexistente) · `403` cuenta deshabilitada · `422` · `429` |
 | POST | `/auth/refresh` | Cookie | — | `200` `{user, token}` + cookie rotada | `401` sin cookie, token desconocido, vencido o reutilizado (revoca la familia) · `429` |
 | POST | `/auth/logout` | Cookie (opcional) | — | `200` `{message}` y borra la cookie | Idempotente: sin cookie o con cookie desconocida también responde `200` |
 | GET | `/auth/me` | Sí | — | `200` `UserRead` | — |
+| GET | `/auth/me/activity` | Sí | No | `200` lista de `AuditEventRead`, más reciente primero | `422` paginación inválida |
 
 `token` es `{access_token, token_type: "bearer", expires_in}` (segundos).
+
+`/auth/me/activity` devuelve los inicios de sesión (también los fallidos) y las acciones sobre la cuenta: `{id, action, action_label, outcome, reason, resource_type, resource_id, created_at}`. `action_label` es el texto en español para mostrar, `outcome` es `success` o `failure` y `reason` es un código como `invalid_credentials`. Acepta `limit` (1 a 200, por defecto 50) y `offset`. Funciona aunque el consentimiento esté revocado.
 
 ### Consentimiento (`/consent`)
 
@@ -67,7 +70,22 @@ Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos fi
 | GET | `/treatments/{id}/schedule` | Sí | No | `200` `{treatment_id, frequency_hours, times, required_times}` | `404` |
 | PUT | `/treatments/{id}/schedule` | Sí | Sí | `200` mismo formato | `403` · `404` · `409` tratamiento finalizado · `422` horarios vacíos, repetidos, más de 24, cantidad o separación incorrectas |
 
-`times` se envía y se devuelve como `"HH:MM"`, ordenados. Si la frecuencia divide 24 h, la cantidad tiene que ser `24 / frecuencia` y la separación pareja, con una tolerancia de un cuarto del intervalo (máximo 60 minutos).
+`times` se envía y se devuelve como `"HH:MM"`, ordenados. Si la frecuencia divide 24 h, la cantidad tiene que ser `24 / frecuencia` y la separación pareja, con una tolerancia de un cuarto del intervalo (máximo 60 minutos). Si no la divide (cada 5 h) o es de un día o más (cada 24 o 48 h), se pide un solo horario: el de la primera toma (`required_times = 1`).
+
+Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08). Cambiarlos reemplaza solo las tomas futuras que la persona no registró; las pasadas y las registradas no se tocan.
+
+### Tomas (`/doses`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| GET | `/doses?date=AAAA-MM-DD` | Sí | No | `200` `{date, today, timezone, available_until, doses}` | `422` fecha inválida o fuera de 1900–2100 |
+| POST | `/doses/{id}/taken` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada o es de un día posterior |
+
+Devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma trae `id`, `treatment_id`, `scheduled_at` (instante en UTC), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
+
+- La consulta genera las tomas que faltan hasta ese día, a lo sumo 90 días después de hoy (`available_until`). Un día posterior llega con la lista vacía. Si el consentimiento no está vigente, no genera nada nuevo y muestra lo que ya existía.
+- Toda toma empieza como `not_registered` y el sistema nunca la pasa sola a `skipped` (HU14).
+- `POST /doses/{id}/taken` (HU12) la registra como realizada, sin cuerpo. `registered_at` lo pone el servidor, así que no se puede cargar un registro con otra hora. Acepta tomas de hoy, incluso de más tarde, y de días anteriores; las de un día posterior responden `409`. Es un autorreporte: no verifica la ingesta. Queda en la auditoría como `dose_taken`, sin el nombre del medicamento.
 
 ## Formatos de error
 

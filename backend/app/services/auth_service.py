@@ -17,6 +17,8 @@ from app.core.security import (
     hash_refresh_token,
     verify_password,
 )
+from app.core.timezone import DEFAULT_TIMEZONE, is_valid_timezone
+from app.models.audit import AuditAction, AuditOutcome
 from app.models.refresh_token import RefreshToken
 from app.models.user import User
 from app.schemas.user import (
@@ -25,8 +27,9 @@ from app.schemas.user import (
     UserLoginRequest,
     UserRegisterRequest,
 )
+from app.services.audit_service import record_audit
 from app.services.consent_service import build_grant, validate_registration_consent
-from app.tasks.expiration_cleaner import purge_stale_refresh_tokens
+from app.tasks.expiration_cleaner import purge_expired_audit_events, purge_stale_refresh_tokens
 
 settings = get_settings()
 
@@ -145,6 +148,13 @@ async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> Sessi
         full_name=payload.full_name,
         hashed_password=hash_password(payload.password),
         is_active=True,
+        # The zone only decides how times are read, so an odd value from the
+        # browser falls back to the default instead of blocking the registration.
+        timezone=(
+            payload.timezone
+            if payload.timezone and is_valid_timezone(payload.timezone)
+            else DEFAULT_TIMEZONE
+        ),
     )
     db.add(user)
 
@@ -153,6 +163,14 @@ async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> Sessi
         # account row is inserted.
         await db.flush()
         db.add(build_grant(user.id, policy_version))
+        record_audit(db, AuditAction.ACCOUNT_REGISTERED, user_id=user.id)
+        record_audit(
+            db,
+            AuditAction.CONSENT_GRANTED,
+            user_id=user.id,
+            resource_type="privacy_policy",
+            resource_id=policy_version,
+        )
         refresh_token = await _issue_refresh_token(db, user.id)
         await db.commit()
     except IntegrityError:
@@ -173,6 +191,11 @@ async def register_user(db: AsyncSession, payload: UserRegisterRequest) -> Sessi
 async def authenticate_user(db: AsyncSession, payload: UserLoginRequest) -> Session:
     """Validate credentials and start a session.
 
+    Every attempt leaves an audit event, the failed ones too, so the person can
+    see attempts on their account. An unknown email writes one as well (without an
+    account and without the email): both failures then do the same work, and the
+    response time does not tell whether the email is registered.
+
     Raises:
         HTTPException: 401 when the credentials do not match, 403 when the
             account exists but is disabled.
@@ -183,26 +206,46 @@ async def authenticate_user(db: AsyncSession, payload: UserLoginRequest) -> Sess
         # Spend the same bcrypt time as a real comparison would, otherwise the
         # response is measurably faster for an unregistered email.
         verify_password(payload.password, decoy_password_hash())
+        await _record_failed_login(db, None, "invalid_credentials")
         raise _unauthorized(INVALID_CREDENTIALS_DETAIL)
 
     if not verify_password(payload.password, user.hashed_password):
+        await _record_failed_login(db, user.id, "invalid_credentials")
         raise _unauthorized(INVALID_CREDENTIALS_DETAIL)
 
     if not user.is_active:
+        await _record_failed_login(db, user.id, "account_disabled")
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="La cuenta está deshabilitada.",
         )
 
-    # Opportunistic housekeeping, scoped to this account so it stays cheap.
+    # Opportunistic housekeeping: this account's dead tokens, and the audit events
+    # of every account that outlived the retention (an indexed delete by date).
     await purge_stale_refresh_tokens(db, user_id=user.id)
+    await purge_expired_audit_events(db)
     refresh_token = await _issue_refresh_token(db, user.id)
+    record_audit(db, AuditAction.LOGIN, user_id=user.id)
     await db.commit()
 
     return Session(
         response=AuthResponse(user=user, token=build_token_response(user.id)),
         refresh_token=refresh_token,
     )
+
+
+async def _record_failed_login(
+    db: AsyncSession, user_id: uuid.UUID | None, reason: str
+) -> None:
+    """Commit the audit event of a refused login before the error is raised."""
+    record_audit(
+        db,
+        AuditAction.LOGIN,
+        user_id=user_id,
+        outcome=AuditOutcome.FAILURE,
+        reason=reason,
+    )
+    await db.commit()
 
 
 async def refresh_session(db: AsyncSession, plain_token: str) -> Session:
@@ -267,6 +310,13 @@ async def _reject_unusable_token(db: AsyncSession, token_hash: str) -> NoReturn:
 
     if stored is not None and stored.revoked_at is not None:
         await _revoke_family(db, stored.family_id, reason="reuse_detected")
+        record_audit(
+            db,
+            AuditAction.SESSION_REUSE_DETECTED,
+            user_id=stored.user_id,
+            outcome=AuditOutcome.FAILURE,
+            reason="refresh_token_reused",
+        )
         await db.commit()
     else:
         # Unknown or merely expired: nothing to revoke.
@@ -299,4 +349,5 @@ async def logout_session(db: AsyncSession, plain_token: str | None) -> None:
         return
 
     await _revoke_family(db, stored.family_id, reason="logout")
+    record_audit(db, AuditAction.LOGOUT, user_id=stored.user_id)
     await db.commit()

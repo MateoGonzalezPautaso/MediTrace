@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, status
 
 from app.api.deps import ConsentedUser, CurrentUser, DbSession
+from app.core.timezone import account_today
 from app.schemas.treatment import (
     TreatmentCreate,
     TreatmentDetailRead,
@@ -28,7 +29,7 @@ async def create_treatment(
 ) -> TreatmentDetailRead:
     """Crea el tratamiento y lo devuelve con la misma forma que el detalle."""
     treatment = await treatment_service.create_treatment(db, current_user, data)
-    return TreatmentDetailRead.model_validate(treatment)
+    return TreatmentDetailRead.from_treatment(treatment, account_today(current_user.timezone))
 
 
 @router.get("", response_model=list[TreatmentDetailRead])
@@ -48,7 +49,8 @@ async def list_treatments(
     treatments = await treatment_service.list_treatments(
         db, current_user, status_filter, limit=limit, offset=offset
     )
-    return [TreatmentDetailRead.model_validate(t) for t in treatments]
+    today = account_today(current_user.timezone)
+    return [TreatmentDetailRead.from_treatment(t, today) for t in treatments]
 
 
 @router.get("/{treatment_id}", response_model=TreatmentDetailRead)
@@ -56,4 +58,4 @@ async def get_treatment(
     treatment_id: int, db: DbSession, current_user: CurrentUser
 ) -> TreatmentDetailRead:
     treatment = await treatment_service.get_owned_treatment(db, current_user, treatment_id)
-    return TreatmentDetailRead.model_validate(treatment)
+    return TreatmentDetailRead.from_treatment(treatment, account_today(current_user.timezone))

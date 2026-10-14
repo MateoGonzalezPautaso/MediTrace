@@ -1,1 +1,82 @@
-# Planned: HU10–HU15, HU17 (daily agenda and dose registration) — not implemented yet.
+from datetime import date
+from typing import Annotated
+from zoneinfo import ZoneInfo
+
+from fastapi import APIRouter, Query
+
+from app.api.deps import ConsentedUser, CurrentUser, DbSession
+from app.core.timezone import account_today, account_zone, as_utc
+from app.schemas.dose import DayDosesRead, DoseRead
+from app.schemas.medication import MedicationRead
+from app.services import dose_service
+
+router = APIRouter(prefix="/doses", tags=["Tomas"])
+
+
+MIN_AGENDA_DATE = date(1900, 1, 1)
+MAX_AGENDA_DATE = date(2100, 12, 31)
+
+
+def _to_read(item: dose_service.AgendaDose, zone: ZoneInfo) -> DoseRead:
+    scheduled_at = as_utc(item.dose.scheduled_at)
+    return DoseRead(
+        id=item.dose.id,
+        treatment_id=item.treatment.id,
+        scheduled_at=scheduled_at,
+        local_time=scheduled_at.astimezone(zone).strftime("%H:%M"),
+        status=item.dose.status,
+        registered_at=as_utc(item.dose.registered_at) if item.dose.registered_at else None,
+        medication=MedicationRead.model_validate(item.medication),
+        quantity=item.treatment.quantity,
+    )
+
+
+@router.get("", response_model=DayDosesRead)
+async def list_day_doses(
+    db: DbSession,
+    current_user: CurrentUser,
+    day: Annotated[
+        date | None,
+        Query(
+            alias="date",
+            ge=MIN_AGENDA_DATE,
+            le=MAX_AGENDA_DATE,
+            description="Día a consultar (AAAA-MM-DD). Por defecto, hoy en la zona de la cuenta.",
+        ),
+    ] = None,
+) -> DayDosesRead:
+    """Tomas de un día, en orden cronológico (HU08).
+
+    Las tomas pendientes de generar hasta ese día se generan en esta consulta.
+    Ninguna toma pasa sola a «omitida»: empiezan y siguen «no registrada» hasta
+    que la persona registra qué pasó.
+    """
+    zone = account_zone(current_user.timezone)
+    selected = day or account_today(current_user.timezone)
+    agenda = await dose_service.list_day_doses(db, current_user, selected)
+    return DayDosesRead(
+        date=selected,
+        today=account_today(current_user.timezone),
+        timezone=zone.key,
+        available_until=dose_service.lookahead_limit(current_user),
+        doses=[_to_read(item, zone) for item in agenda],
+    )
+
+
+@router.post(
+    "/{dose_id}/taken",
+    response_model=DoseRead,
+    responses={
+        401: {"description": "Falta el token de acceso."},
+        403: {"description": "Falta el consentimiento vigente (code: consent_required)."},
+        404: {"description": "La toma no existe o es de otra cuenta."},
+        409: {"description": "La toma ya está registrada como realizada o es de un día posterior."},
+    },
+)
+async def register_taken(dose_id: int, db: DbSession, current_user: ConsentedUser) -> DoseRead:
+    """Registra la toma como realizada (HU12), con la hora del registro.
+
+    Es un autorreporte: la app no verifica la ingesta.
+    """
+    item = await dose_service.register_taken(db, current_user, dose_id)
+    return _to_read(item, account_zone(current_user.timezone))

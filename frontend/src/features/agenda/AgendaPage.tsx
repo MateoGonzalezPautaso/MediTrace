@@ -1,23 +1,21 @@
-import { CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, Circle, Clock3, Construction, MinusCircle, Package, Plus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Construction, Package, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import { Button } from '../../components/ui/Button';
+import { useDayDoses } from '../../hooks/useDayDoses';
+import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
+import { AgendaDoseList } from './AgendaDoseList';
 import { AgendaWeek } from './AgendaWeek';
 import { formatFullDate, formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
+import { DOSE_STATUS_ORDER, DOSE_STATUS_STYLES } from './doseStatus';
 import { useAgendaView } from './useAgendaView';
-
-const RECORD_STATES = [
-  { label: 'Realizada', Icon: CheckCircle2, className: 'agenda-status-done' },
-  { label: 'Omitida', Icon: MinusCircle, className: 'agenda-status-skipped' },
-  { label: 'Pospuesta', Icon: Clock3, className: 'agenda-status-delayed' },
-  { label: 'No registrada', Icon: Circle, className: 'agenda-status-pending' },
-];
 
 export function AgendaPage() {
   const today = localDateValue(new Date());
   const [selectedDate, setSelectedDate] = useState(today);
   const { view, changeView } = useAgendaView();
+  const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses, replaceDose } = useDayDoses(selectedDate);
+  const doseCount = day?.doses.length ?? null;
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusDayOnOpen = useRef(false);
   const date = parseLocalDate(selectedDate);
@@ -87,7 +85,7 @@ export function AgendaPage() {
         <Construction size={22} aria-hidden="true" className="shrink-0" />
         <div>
           <h2 id="agenda-progress-title" className="font-semibold">Trabajo en progreso</h2>
-          <p className="mt-1 text-sm">Podés recorrer los días y las semanas. Las tomas, los registros, los recordatorios y el stock aún no están disponibles; esto no significa que no tengas tomas programadas.</p>
+          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos y registrar las que tomaste. Posponer, registrar una omisión, los recordatorios y el stock todavía no están disponibles.</p>
         </div>
       </section>
 
@@ -103,17 +101,16 @@ export function AgendaPage() {
           </section>
 
           {!isWeekView && <section className="agenda-card agenda-dose-list mt-6" aria-labelledby="agenda-doses-title">
-            <h2 id="agenda-doses-title" ref={dayHeadingRef} tabIndex={-1} aria-describedby="agenda-period-title" className="agenda-eyebrow text-focus focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">Tomas programadas</h2>
-            <div className="agenda-dose-placeholder">
-              <span className="agenda-empty-icon"><CalendarDays size={28} aria-hidden="true" /></span>
-              <h3 className="mt-4 text-xl font-semibold">La agenda se está preparando</h3>
-              <p className="mt-2 max-w-md text-muted">Todavía no podemos mostrar las tomas de esta fecha. Esto no significa que no tengas tratamientos ni tomas programadas.</p>
-              <Button asChild appearance="brand" variant="secondary" className="mt-5"><Link to="/tratamientos">Ver mis tratamientos</Link></Button>
-            </div>
+            <h2 id="agenda-doses-title" ref={dayHeadingRef} tabIndex={-1} aria-describedby="agenda-period-title" className="agenda-eyebrow text-focus focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
+              {doseCount === null || doseCount === 0 ? 'Tomas programadas' : `${doseCount} ${doseCount === 1 ? 'toma programada' : 'tomas programadas'}`}
+            </h2>
+            {day !== null && !isSameTimeZone(day.timezone, browserTimeZone() ?? day.timezone) && (
+              <p className="mt-2 text-sm text-muted">Los horarios se muestran en la zona horaria de tu cuenta ({day.timezone}).</p>
+            )}
+            <AgendaDoseList day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} />
             <div className="agenda-registration-preview">
-              <p id="agenda-register-help" className="text-sm text-muted">El registro de tomas está en progreso. Estas acciones todavía no están disponibles.</p>
-              <div className="mt-3 flex flex-wrap gap-3" role="group" aria-label="Registro de tomas, en progreso" aria-describedby="agenda-register-help">
-                <Button appearance="brand" disabled>Registrar realizada</Button>
+              <p id="agenda-register-help" className="text-sm text-muted">Posponer una toma y registrar una omisión todavía no están disponibles.</p>
+              <div className="mt-3 flex flex-wrap gap-3" role="group" aria-label="Otros registros, en progreso" aria-describedby="agenda-register-help">
                 <Button appearance="brand" variant="secondary" disabled>Posponer</Button>
                 <Button appearance="brand" variant="secondary" disabled>Omitida</Button>
               </div>
@@ -133,14 +130,21 @@ export function AgendaPage() {
           <section className="agenda-card" aria-labelledby="agenda-summary-title">
             <h2 id="agenda-summary-title" className="text-xl font-semibold">El día en registros</h2>
             <p className="mt-2 text-sm text-muted"><time dateTime={selectedDate}>{formatFullDate(selectedDate)}</time></p>
-            <p className="mt-3 text-sm text-muted">Recuento todavía no disponible.</p>
+            <p className="mt-3 text-sm text-muted">{doseCount === null ? 'Cargando el recuento…' : `${doseCount} ${doseCount === 1 ? 'programada' : 'programadas'}`}</p>
             <dl className="mt-5 space-y-5">
-              {RECORD_STATES.map(({ label, Icon, className }) => (
-                <div key={label} className="flex items-center justify-between gap-3">
-                  <dt className={`agenda-status ${className}`}><Icon size={17} aria-hidden="true" /> {label}</dt>
-                  <dd className="text-xl font-semibold"><span aria-hidden="true">—</span><span className="sr-only">No disponible</span></dd>
-                </div>
-              ))}
+              {DOSE_STATUS_ORDER.map((status) => {
+                const { label, Icon, className } = DOSE_STATUS_STYLES[status];
+                return (
+                  <div key={status} className="flex items-center justify-between gap-3">
+                    <dt className={`agenda-status ${className}`}><Icon size={17} aria-hidden="true" /> {label}</dt>
+                    <dd className="text-xl font-semibold">
+                      {day === null
+                        ? <><span aria-hidden="true">—</span><span className="sr-only">No disponible</span></>
+                        : day.doses.filter((dose) => dose.status === status).length}
+                    </dd>
+                  </div>
+                );
+              })}
             </dl>
             <p className="mt-6 text-sm text-muted">Sin registro no significa omitida. Incluye también las tomas futuras del día.</p>
           </section>

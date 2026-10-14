@@ -54,12 +54,12 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Cifrado en tránsito | Parcial | Fuera de `development` el backend exige cookie `Secure`; el TLS depende del despliegue, que todavía no existe. |
 | Cifrado de datos sensibles en reposo | Pendiente | Sin tarea asignada. |
 | Control de acceso granular y revocable para cuidadores | Pendiente | HU21–HU24 (Sprint 3). |
-| Generación automática de tomas a partir de los horarios | Pendiente | HU08 (Sprint 2). |
+| Generación automática de tomas a partir de los horarios | Implementado | HU08 (Sprint 2). `app/services/dose_service.py`, en la zona horaria de cada cuenta. |
 | Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Pendiente | HU11, HU13, HU20, HU24. APScheduler no está instalado; `app/tasks/scheduler.py` es un placeholder. |
-| Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Pendiente | HU12–HU14 (Sprint 2). |
+| Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Parcial | Realizada: HU12, `POST /doses/{id}/taken`. Pospuesta y omitida: HU13–HU14 (Sprint 2). |
 | Resúmenes compartibles sin PDF en el servidor | Pendiente | HU25–HU26 (Sprint 4). Hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |
 | Revocación explícita del enlace compartido | Pendiente | HU28 (Sprint 4). |
 | Registro de accesos al resumen, no modificable por el usuario | Pendiente | HU29 (Sprint 4). |
-| Auditoría de inicios de sesión y acciones relevantes (prometida en el aviso de privacidad) | Pendiente | Sin HU asignada; `app/models/audit.py` es un placeholder. |
+| Auditoría de inicios de sesión y acciones relevantes (prometida en el aviso de privacidad) | Implementado en backend | Trabajo técnico sin HU: `audit_events` y `GET /auth/me/activity`. Falta conectar la pantalla de actividad en el frontend. |
 | Exportar y eliminar mis datos | Pendiente | HU30–HU31 (Sprint 4). El aviso de revocación no la ofrece como disponible. |

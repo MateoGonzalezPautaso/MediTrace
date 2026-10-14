@@ -24,7 +24,7 @@ describe('validateScheduleForm', () => {
   it.each([
     { times: ['08:00', '20:00'], required: 3, frequency: 8, message: 'indicá 3 horarios por día' },
     { times: ['08:00', '20:00'], required: 1, frequency: 24, message: 'indicá 1 horario por día' },
-    { times: [], required: null, frequency: 5, message: 'Indicá al menos un horario.' },
+    { times: [], required: 1, frequency: 5, message: 'Indicá al menos un horario.' },
   ])('rejects $times for a treatment every $frequency hours', ({ times, required, frequency, message }) => {
     const errors = validateScheduleForm(times, required, frequency);
     expect(errors.form).toContain(message);
@@ -34,8 +34,11 @@ describe('validateScheduleForm', () => {
     expect(hasScheduleErrors(validateScheduleForm(['06:00', '14:00', '22:00'], 3, 8))).toBe(false);
   });
 
-  it('does not check the amount when the interval does not repeat every day', () => {
-    expect(hasScheduleErrors(validateScheduleForm(['07:00', '12:00'], null, 5))).toBe(false);
+  it.each([5, 36, 48])('asks only for the first time when every %i hours does not repeat daily', (frequency) => {
+    expect(validateScheduleForm(['07:00', '12:00'], 1, frequency).form).toBe(
+      `El tratamiento es cada ${frequency} horas: indicá un solo horario, el de la primera toma. Las siguientes se calculan desde la fecha de inicio.`,
+    );
+    expect(hasScheduleErrors(validateScheduleForm(['07:00'], 1, frequency))).toBe(false);
   });
 
   describe('spacing between times', () => {

@@ -294,6 +294,8 @@ describe('RegisterPage', () => {
         full_name: VALID_FULL_NAME,
         password: VALID_PASSWORD,
         consent: { granted: true, policy_version: '1.0' },
+        // The browser's zone, so the backend works out the doses in the person's time.
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
     });
   });

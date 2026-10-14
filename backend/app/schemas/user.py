@@ -42,6 +42,7 @@ class UserRegisterRequest(BaseModel):
                 "full_name": "Ana Pérez",
                 "password": "Synthetic#2026",
                 "consent": {"granted": True, "policy_version": POLICY_VERSION},
+                "timezone": "America/Argentina/Buenos_Aires",
             }
         }
     )
@@ -75,6 +76,16 @@ class UserRegisterRequest(BaseModel):
             "Acción explícita de consentimiento. Es obligatoria: sin ella el "
             "registro no se completa."
         ),
+    )
+    timezone: str | None = Field(
+        default=None,
+        title="Zona horaria",
+        description=(
+            "Zona IANA del dispositivo, por ejemplo `America/Argentina/Buenos_Aires`. "
+            "Con ella se calculan los horarios de las tomas. Si falta o no se reconoce, "
+            "se usa la de Argentina."
+        ),
+        max_length=100,
     )
 
     @field_validator("full_name")
@@ -129,6 +140,7 @@ class UserRead(BaseModel):
     email: EmailStr
     full_name: str
     is_active: bool
+    timezone: str
     created_at: datetime
 
 

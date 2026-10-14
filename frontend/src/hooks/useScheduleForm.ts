@@ -60,14 +60,29 @@ export function spacingErrorMessage(frequencyHours: number): string {
   return `Los horarios tienen que estar separados cada ${frequencyHours} horas (con hasta ${spacingTolerance(frequencyHours)} minutos de diferencia).`;
 }
 
-function initialTimes(times: string[], requiredTimes: number | null): string[] {
+/** Las tomas caen a la misma hora todos los días (cada 1, 2, 3, 4, 6, 8, 12 o 24 horas). */
+export function repeatsDaily(frequencyHours: number): boolean {
+  return frequencyHours <= 24 && 24 % frequencyHours === 0;
+}
+
+/** Misma regla y mismo texto que el backend (`schedule_service`). */
+export function timesCountMessage(frequencyHours: number, requiredTimes: number): string {
+  if (!repeatsDaily(frequencyHours)) {
+    return `El tratamiento es cada ${frequencyHours} horas: indicá un solo horario, el de la primera toma. Las siguientes se calculan desde la fecha de inicio.`;
+  }
+  return `El tratamiento es cada ${frequencyHours} horas: indicá ${requiredTimes} ${
+    requiredTimes === 1 ? 'horario' : 'horarios'
+  } por día.`;
+}
+
+function initialTimes(times: string[], requiredTimes: number): string[] {
   if (times.length > 0) return times;
-  return Array.from({ length: requiredTimes ?? 1 }, () => '');
+  return Array.from({ length: requiredTimes }, () => '');
 }
 
 export function validateScheduleForm(
   times: string[],
-  requiredTimes: number | null,
+  requiredTimes: number,
   frequencyHours: number,
 ): ScheduleFormErrors {
   const errors: ScheduleFormErrors = { times: times.map(() => undefined) };
@@ -80,10 +95,8 @@ export function validateScheduleForm(
   });
   if (times.length === 0) {
     errors.form = 'Indicá al menos un horario.';
-  } else if (requiredTimes !== null && times.length !== requiredTimes) {
-    errors.form = `El tratamiento es cada ${frequencyHours} horas: indicá ${requiredTimes} ${
-      requiredTimes === 1 ? 'horario' : 'horarios'
-    } por día.`;
+  } else if (times.length !== requiredTimes) {
+    errors.form = timesCountMessage(frequencyHours, requiredTimes);
   } else if (
     errors.times.every((message) => message === undefined) &&
     !hasEvenSpacing(times, frequencyHours)
@@ -131,7 +144,7 @@ export function scheduleErrorsFromIssues(
 
 export function useScheduleForm(
   savedTimes: string[],
-  requiredTimes: number | null,
+  requiredTimes: number,
   frequencyHours: number,
   onSubmit: (payload: SchedulePayload) => Promise<void>,
 ) {

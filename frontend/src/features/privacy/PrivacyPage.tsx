@@ -90,6 +90,9 @@ export function PrivacyPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [isHistoryLoading, setIsHistoryLoading] = useState(true);
+  const [historyLoadError, setHistoryLoadError] = useState<string | null>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
 
   const [isRevoking, setIsRevoking] = useState(false);
   const [reason, setReason] = useState('');
@@ -102,6 +105,8 @@ export function PrivacyPage() {
   // focus moves to the heading that describes the result.
   const [focusTarget, setFocusTarget] = useState<{ target: FocusTarget } | null>(null);
   const stateHeadingRef = useRef<HTMLHeadingElement>(null);
+  const historyHeadingRef = useRef<HTMLHeadingElement>(null);
+  const focusHistoryAfterReload = useRef(false);
   const consequencesHeadingRef = useRef<HTMLHeadingElement>(null);
   const revokeHeadingRef = useRef<HTMLHeadingElement>(null);
   const revokeActionRef = useRef<HTMLDivElement>(null);
@@ -110,13 +115,12 @@ export function PrivacyPage() {
   useEffect(() => {
     let cancelled = false;
 
-    Promise.all([fetchConsentState(), fetchConsentHistory()])
-      .then(([consentState, history]) => {
+    fetchConsentState()
+      .then((consentState) => {
         if (cancelled) {
           return;
         }
         setState(consentState);
-        setRecords(history.records);
         setLoadError(null);
       })
       .catch((error: unknown) => {
@@ -135,6 +139,30 @@ export function PrivacyPage() {
       cancelled = true;
     };
   }, [attempt]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    fetchConsentHistory()
+      .then((history) => {
+        if (!cancelled) {
+          setRecords(history.records);
+          setHistoryLoadError(null);
+          if (focusHistoryAfterReload.current) historyHeadingRef.current?.focus();
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setHistoryLoadError(extractErrorMessage(error));
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsHistoryLoading(false);
+          focusHistoryAfterReload.current = false;
+        }
+      });
+
+    return () => { cancelled = true; };
+  }, [historyAttempt]);
 
   useEffect(() => {
     if (focusTarget === null) {
@@ -161,6 +189,13 @@ export function PrivacyPage() {
   // page, so the result the person is reading stays mounted.
   const reloadInBackground = useCallback(() => {
     setAttempt((current) => current + 1);
+    setHistoryAttempt((current) => current + 1);
+  }, []);
+
+  const reloadHistory = useCallback(() => {
+    focusHistoryAfterReload.current = true;
+    setIsHistoryLoading(true);
+    setHistoryAttempt((current) => current + 1);
   }, []);
 
   const handleAccept = useCallback(async () => {
@@ -196,6 +231,14 @@ export function PrivacyPage() {
         reason.trim() === '' ? {} : { reason: reason.trim() },
       );
       setRevocation(result);
+      // The successful response confirms the revocation even if a later read fails.
+      setState((current) => current === null ? null : {
+        ...current,
+        granted: false,
+        policy_version: result.policy_version,
+        revoked_at: result.revoked_at,
+        revoked_reason: reason.trim() || null,
+      });
       setIsRevoking(false);
       setReason('');
       setFocusTarget({ target: 'consequences' });
@@ -246,6 +289,7 @@ export function PrivacyPage() {
         {loadError !== null ? (
           <Alert tone="error" title="No pudimos leer tu consentimiento">
             <p>{loadError}</p>
+            {revocation !== null ? <p>La revocación ya fue confirmada. Este error solo afecta la consulta de actualización.</p> : null}
             <Button appearance="brand" type="button" variant="secondary" className="mt-3" onClick={reload}>
               Volver a intentar
             </Button>
@@ -535,7 +579,7 @@ export function PrivacyPage() {
       {state !== null ? (
         <div className="privacy-card mt-6">
           <section aria-labelledby="historial-titulo">
-            <h2 id="historial-titulo" className="text-lg font-bold text-ink">
+            <h2 id="historial-titulo" ref={historyHeadingRef} tabIndex={-1} className="text-lg font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
               Historial de decisiones
             </h2>
             <p className="mt-1 text-sm text-muted">
@@ -543,9 +587,19 @@ export function PrivacyPage() {
               versión. Nada se sobreescribe.
             </p>
 
-            {records.length === 0 ? (
+            <div aria-live="polite" className="mt-3">
+              {isHistoryLoading ? <p className="text-muted">Cargando tu historial…</p> : null}
+              {historyLoadError !== null ? (
+                <Alert tone="error" title="No pudimos actualizar tu historial">
+                  <p>{historyLoadError}</p>
+                  <p>El estado de tu consentimiento se muestra por separado. El historial puede estar desactualizado.</p>
+                  <Button appearance="brand" variant="secondary" className="mt-3" disabled={isHistoryLoading} onClick={reloadHistory}>Reintentar historial</Button>
+                </Alert>
+              ) : null}
+            </div>
+            {!isHistoryLoading && historyLoadError === null && records.length === 0 ? (
               <p className="mt-3 text-muted">Todavía no hay decisiones registradas.</p>
-            ) : (
+            ) : records.length > 0 ? (
               // At narrow widths the table scrolls sideways: the container takes
               // the focus so the keyboard can scroll it, and it has a name.
               <div
@@ -598,10 +652,10 @@ export function PrivacyPage() {
                   </tbody>
                 </table>
               </div>
-            )}
+            ) : null}
           </section>
 
-          <p className="mt-4 text-sm text-muted">Este historial registra tus decisiones de consentimiento. La auditoría de accesos y permisos todavía está en progreso.</p>
+          <p className="mt-4 text-sm text-muted">Este historial registra tus decisiones de consentimiento. La consulta de actividad de tu cuenta desde esta pantalla todavía no está disponible.</p>
         </div>
       ) : null}
       <p className="agenda-footer">MediTrace organiza lo que vos cargás. No realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de salud.</p>

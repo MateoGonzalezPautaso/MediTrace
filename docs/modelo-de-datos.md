@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`, base `0001_baseline.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py` y `0004_dose_registration.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -24,7 +24,10 @@ erDiagram
     users ||--o{ treatments : "sigue"
     medications ||--o{ treatments : "se indica en"
     treatments ||--o{ treatment_schedules : "tiene"
+    treatments ||--o{ doses : "genera"
+    users ||--o{ doses : "tiene"
     consent_records |o--o| consent_records : "revoca"
+    users |o--o{ audit_events : "genera"
 
     users {
         uuid id PK
@@ -34,6 +37,7 @@ erDiagram
         bool is_active
         timestamptz created_at
         timestamptz updated_at
+        string timezone "64, zona IANA"
     }
     consent_records {
         uuid id PK
@@ -72,11 +76,31 @@ erDiagram
         date end_date "opcional"
         bool is_continuous
         timestamptz created_at
+        timestamptz doses_generated_until "opcional"
     }
     treatment_schedules {
         int id PK
         int treatment_id FK
         time time_of_day "sin zona horaria"
+    }
+    doses {
+        int id PK
+        uuid user_id FK
+        int treatment_id FK
+        timestamptz scheduled_at "UTC"
+        string status "not_registered | taken | postponed | skipped"
+        timestamptz created_at
+        timestamptz registered_at "opcional"
+    }
+    audit_events {
+        uuid id PK
+        uuid user_id FK "opcional, SET NULL"
+        string action "48"
+        string outcome "success | failure"
+        string reason "48, opcional"
+        string resource_type "32, opcional"
+        string resource_id "64, opcional"
+        timestamptz created_at
     }
 ```
 
@@ -84,7 +108,7 @@ erDiagram
 
 ### `users`
 
-Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos y tratamientos.
+Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. `timezone` es la zona IANA en la que la persona lee sus horarios, tomada del navegador al registrarse (`America/Argentina/Buenos_Aires` por defecto y para las cuentas anteriores a la migración `0003`). Con ella se calculan las tomas y la fecha de «hoy» de la cuenta (`app/core/timezone.py`): el servidor corre en UTC. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos, tratamientos y tomas, y deja sin vínculo (`SET NULL`) sus eventos de auditoría.
 
 ### `consent_records` (solo agregado)
 
@@ -110,11 +134,44 @@ Tratamiento indicado por un profesional para un medicamento.
 - `ck_treatment_quantity_positive`: `quantity > 0`.
 - `ck_treatment_frequency_range`: `0 < frequency_hours <= 720`.
 - `ck_treatment_duration`: continuo sin `end_date`, o no continuo con `end_date >= start_date`.
-- Un tratamiento está **activo** si es continuo o si `end_date >= hoy` (`Treatment.is_active`, misma regla en SQL en los servicios).
+- Un tratamiento está **activo** si es continuo o si `end_date >= hoy`, con «hoy» en la zona de la cuenta (`Treatment.is_active_on` y `active_treatment_clause` en SQL).
+- `doses_generated_until`: hasta qué instante (exclusivo) están guardadas sus tomas. Vacío hasta que se cargan los horarios.
 
 ### `treatment_schedules`
 
 Horarios del día de un tratamiento, en hora local de la persona y sin zona horaria. `UNIQUE (treatment_id, time_of_day)`; FK a `treatments` con `ON DELETE CASCADE`. Se reemplazan completos con `PUT /treatments/{id}/schedule`.
+
+### `doses`
+
+Tomas generadas a partir de la frecuencia, los horarios y el período de un tratamiento (HU08, `app/services/dose_service.py` y `app/tasks/dose_calculator.py`).
+
+- `scheduled_at` es un instante exacto en UTC, calculado con la zona de la cuenta. Así los recordatorios (HU11) pueden salir con la página cerrada.
+- **Cómo se lee la frecuencia:** si divide 24 h, una toma por horario todos los días. Si es un número entero de días (24, 48, 72 h), una toma cada esa cantidad de días desde la fecha de inicio, a la misma hora local aunque cambie el horario de verano. Si no (cada 5 o 36 h), la primera es el día de inicio al horario cargado y las siguientes suman la frecuencia.
+- **Ventana:** al guardar los horarios se generan hoy y 14 días más; al consultar la agenda se extiende hasta ese día (máximo 90 días adelante), desde donde había quedado. No se generan tomas de días anteriores a la carga de los horarios.
+- **Cambio de horarios:** se borran y regeneran solo las tomas futuras en `not_registered`.
+- `ck_dose_status`: los cuatro estados. Toda toma empieza en `not_registered` y solo la persona la cambia (HU12–HU14); el sistema nunca la marca como omitida.
+- `registered_at`: cuándo la persona registró lo que pasó, con la hora del servidor (HU12, migración `0004_dose_registration.py`). `ck_dose_registered_at` exige que esté vacío mientras la toma es `not_registered` y cargado en cualquier otro estado.
+- `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día.
+- FK a `users` y a `treatments` con `ON DELETE CASCADE`. Si el medicamento se elimina del catálogo, sus tomas siguen en el historial (borrado lógico).
+
+### `audit_events` (solo agregado)
+
+Registro de los inicios de sesión y de las acciones relevantes sobre cada cuenta: lo que promete la categoría «Datos de acceso y auditoría» del aviso de privacidad. La persona lo consulta con `GET /auth/me/activity`.
+
+- **Qué se registra:**
+  - creación de la cuenta;
+  - inicio de sesión, correcto o fallido, y cierre de sesión;
+  - reuso de un refresh token;
+  - aceptación y revocación del consentimiento;
+  - alta, edición y baja de medicamentos;
+  - alta de tratamientos y cambio de horarios.
+
+  Los valores de `action` están en `AuditAction` (`app/models/audit.py`).
+- **Qué no se guarda nunca:** contenido (nombres de medicamentos, correos, el motivo libre de una revocación), contraseñas, tokens ni direcciones IP. Solo códigos (`action`, `outcome`, `reason`) y el id del recurso afectado (`resource_type`, `resource_id`).
+- **Solo se agrega:** la app nunca edita ni borra eventos, salvo la purga por antigüedad. Los eventos de más de `AUDIT_RETENTION_DAYS` (365 por defecto) se borran en cada login, para todas las cuentas (índice por `created_at`).
+- **Sin cuenta:** `user_id` queda vacío en un login fallido con un correo no registrado (no se guarda el correo) y cuando se borra la cuenta (`ON DELETE SET NULL`). Así, HU31 deja solo un rastro anónimo hasta la purga.
+- Índice compuesto `(user_id, created_at)` para la actividad de una cuenta.
+- El evento se escribe en la misma transacción que el cambio: si el cambio se revierte, el evento también.
 
 ## Planificado
 
@@ -122,9 +179,7 @@ Estos modelos existen como archivos vacíos (con un comentario `# Planned`) y **
 
 | Archivo | Para qué | Historias |
 |---|---|---|
-| `app/models/dose.py` | Tomas generadas a partir de los horarios y su registro (realizada, pospuesta, omitida) | HU08, HU10–HU15, HU17 |
 | `app/models/caregiver.py` | Vínculos con cuidadores y sus permisos | HU21–HU24 |
 | `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
-| `app/models/audit.py` | Registro de auditoría prometido en el aviso de privacidad | Sin HU asignada |
 
 El stock (HU18–HU20) todavía no tiene archivo de modelo; solo existe `app/services/stock_service.py` como placeholder.

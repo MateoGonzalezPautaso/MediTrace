@@ -1,0 +1,45 @@
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from app.models.audit import AuditAction
+
+# Spanish labels for the account activity. Every action needs one: a test checks it.
+ACTION_LABELS: dict[AuditAction, str] = {
+    AuditAction.ACCOUNT_REGISTERED: "Creación de la cuenta",
+    AuditAction.LOGIN: "Inicio de sesión",
+    AuditAction.LOGOUT: "Cierre de sesión",
+    AuditAction.SESSION_REUSE_DETECTED: "Sesión cerrada por un uso sospechoso",
+    AuditAction.CONSENT_GRANTED: "Aceptación de las condiciones de privacidad",
+    AuditAction.CONSENT_REVOKED: "Revocación del consentimiento",
+    AuditAction.MEDICATION_CREATED: "Alta de un medicamento",
+    AuditAction.MEDICATION_UPDATED: "Edición de un medicamento",
+    AuditAction.MEDICATION_DELETED: "Eliminación de un medicamento",
+    AuditAction.TREATMENT_CREATED: "Alta de un tratamiento",
+    AuditAction.SCHEDULE_UPDATED: "Cambio de horarios de un tratamiento",
+    AuditAction.DOSE_TAKEN: "Registro de una toma realizada",
+}
+
+
+class AuditEventRead(BaseModel):
+    """One entry of the activity of the account."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    action: AuditAction
+    outcome: str = Field(description="`success` o `failure`.", examples=["success"])
+    reason: str | None = Field(
+        default=None,
+        description="Código del motivo de una falla, por ejemplo `invalid_credentials`.",
+    )
+    resource_type: str | None = Field(default=None, examples=["medication"])
+    resource_id: str | None = Field(default=None, examples=["12"])
+    created_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def action_label(self) -> str:
+        """Texto de la acción para mostrar en la interfaz."""
+        return ACTION_LABELS[self.action]

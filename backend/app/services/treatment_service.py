@@ -1,20 +1,16 @@
-from datetime import date
-
 from fastapi import HTTPException, status
-from sqlalchemy import ColumnElement, case, or_, select
+from sqlalchemy import case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.core.timezone import account_today
+from app.models.audit import AuditAction
 from app.models.medication import Medication
-from app.models.treatment import Treatment
+from app.models.treatment import Treatment, active_treatment_clause
 from app.models.user import User
 from app.schemas.treatment import TreatmentCreate, TreatmentStatusFilter
+from app.services.audit_service import record_audit
 from app.services.medication_service import get_owned_medication
-
-
-def _active_clause() -> ColumnElement[bool]:
-    """Misma regla que Treatment.is_active, expresada en SQL."""
-    return or_(Treatment.is_continuous.is_(True), Treatment.end_date >= date.today())
 
 
 async def create_treatment(db: AsyncSession, user: User, data: TreatmentCreate) -> Treatment:
@@ -28,6 +24,15 @@ async def create_treatment(db: AsyncSession, user: User, data: TreatmentCreate) 
     await get_owned_medication(db, user, data.medication_id)
     treatment = Treatment(user_id=user.id, **data.model_dump())
     db.add(treatment)
+    # The audit event needs the generated id, which only exists after the insert.
+    await db.flush()
+    record_audit(
+        db,
+        AuditAction.TREATMENT_CREATED,
+        user_id=user.id,
+        resource_type="treatment",
+        resource_id=treatment.id,
+    )
     await db.commit()
     return await get_owned_treatment(db, user, treatment.id)
 
@@ -51,13 +56,14 @@ async def list_treatments(
         .options(joinedload(Treatment.medication))
         .where(Treatment.user_id == user.id)
     )
+    active = active_treatment_clause(account_today(user.timezone))
     if status_filter is TreatmentStatusFilter.ACTIVE:
-        query = query.where(_active_clause())
+        query = query.where(active)
     elif status_filter is TreatmentStatusFilter.FINISHED:
-        query = query.where(~_active_clause())
+        query = query.where(~active)
 
     # Activos primero; dentro de cada grupo, por nombre de medicamento.
-    query = query.order_by(case((_active_clause(), 0), else_=1), Medication.name, Treatment.id)
+    query = query.order_by(case((active, 0), else_=1), Medication.name, Treatment.id)
     query = query.offset(offset)
     if limit is not None:
         query = query.limit(limit)

@@ -16,7 +16,7 @@ export function AgendaWeek({ dates, selectedDate, today, onOpenDay }: AgendaWeek
       <div className="agenda-week-heading">
         <div>
           <h2 id="agenda-week-title" className="text-xl font-semibold">Tu semana, día por día</h2>
-          <p className="mt-1 text-sm text-muted">Elegí un día para abrir su detalle. Las tomas todavía no están disponibles.</p>
+          <p className="mt-1 text-sm text-muted">Elegí un día para ver sus tomas.</p>
         </div>
         <span className="agenda-week-progress"><CalendarDays size={17} aria-hidden="true" /> En progreso</span>
       </div>
@@ -43,7 +43,7 @@ export function AgendaWeek({ dates, selectedDate, today, onOpenDay }: AgendaWeek
                   {isSelected && <span className="agenda-week-selected">Seleccionado</span>}
                 </div>
               </div>
-              <p className="agenda-week-unavailable">{inRange ? 'Tomas no disponibles' : 'Fuera del intervalo de fechas'}</p>
+              <p className="agenda-week-unavailable">{inRange ? 'Abrí el día para ver sus tomas.' : 'Fuera del intervalo de fechas'}</p>
               <Button appearance="brand" variant="secondary" className="mt-auto w-full px-2 py-2 text-sm"
                 disabled={!inRange} aria-label={`Ver día: ${formatFullDate(value)}`} onClick={() => onOpenDay(value)}>
                 Ver día
