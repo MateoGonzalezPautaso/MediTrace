@@ -33,6 +33,12 @@ La verificación de este ajuste pasó `npm run typecheck` y `npm run lint`. No s
 
 ## Decisiones implementadas
 
+### Aviso de tratamiento sin medicamentos — 14 de octubre de 2026
+
+El aviso «Primero registrá un medicamento» en `/tratamientos/nuevo` reutiliza `Alert` con fondo `agenda-soft`, texto `ink` e ícono `focus`, sin el contorno azul genérico. Conserva contenido, enlace a `/medicamentos`, semántica informativa y condición de catálogo vacío. La apariencia se limita a este aviso; no modifica el componente compartido, la lógica ni los contratos.
+
+Typecheck, lint, build y 438 tests pasan. Chrome con sesión y catálogo sintéticos: escritorio 1440×900, celular 390×844 y 320×740, texto y zoom CSS al 200%, movimiento reducido y navegación por teclado al catálogo. Seis auditorías axe sin infracciones, sin desbordamiento horizontal ni errores JavaScript. Contrastes sobre el fondo del aviso: texto 10,07:1, ícono/enlace 5,30:1. Capturas y reporte en `treatment-empty/`, fuera de Git. Sin pruebas en dispositivos físicos, lector de pantalla ni zoom nativo.
+
 ### Cuenta regresiva después del registro — 14 de octubre de 2026
 
 - **Flujo solicitado:** la confirmación real de `POST /auth/register` monta `RegistrationCountdown`; cuenta de cinco a uno y navega a `/login` a los cinco segundos con reemplazo del historial. El botón «Iniciar sesión» permite entrar antes. Se cancelan ambos temporizadores al abandonar la pantalla; carga, validación y rechazo del registro nunca inician el conteo. Se conservan sesión, consentimiento y confirmación de la versión aceptada.

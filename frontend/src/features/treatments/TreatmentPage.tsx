@@ -65,7 +65,11 @@ export function TreatmentPage() {
             </Button>
           </div>
         ) : medications.length === 0 ? (
-          <Alert tone="info" title="Primero registrá un medicamento">
+          <Alert
+            tone="info"
+            title="Primero registrá un medicamento"
+            className="bg-agenda-soft text-ink ring-0 [&>svg]:text-focus"
+          >
             <Link to="/medicamentos" className="treatment-text-link underline">
               Ir a mis medicamentos
             </Link>
