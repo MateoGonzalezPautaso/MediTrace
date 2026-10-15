@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import { axe } from 'jest-axe';
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgendaPage } from '../src/features/agenda/AgendaPage';
 import { AgendaShell } from '../src/features/agenda/AgendaShell';
-import { localDateValue } from '../src/features/agenda/agendaCalendar';
+import { formatFullDate, getWeekDates, localDateValue } from '../src/features/agenda/agendaCalendar';
 import { AGENDA_VIEW_STORAGE_KEY } from '../src/features/agenda/useAgendaView';
 import type { DayDoses, Dose } from '../src/types/dose';
 
@@ -31,6 +31,22 @@ function dose(id: number, localTime: string, name: string, overrides: Partial<Do
 
 function renderAgenda() {
   return render(<MemoryRouter><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>);
+}
+
+async function chooseDate(value: string) {
+  const user = userEvent.setup();
+  const wasWeek = screen.getByRole('button', { name: 'Semana' }).getAttribute('aria-pressed') === 'true';
+  if (wasWeek) await user.click(screen.getByRole('button', { name: 'Día' }));
+  await user.click(screen.getByRole('button', { name: /^Cambiar día:/ }));
+  const dialog = within(screen.getByRole('dialog'));
+  await user.selectOptions(dialog.getByLabelText('Año'), value.slice(0, 4));
+  await user.selectOptions(dialog.getByLabelText('Mes'), String(Number(value.slice(5, 7)) - 1));
+  await user.click(dialog.getByRole('button', { name: formatFullDate(value) }));
+  if (wasWeek) await user.click(screen.getByRole('button', { name: 'Semana' }));
+}
+
+function expectSelectedDate(value: string) {
+  expect(screen.getByRole('region', { name: 'El día en registros' }).querySelector('time')).toHaveAttribute('datetime', value);
 }
 
 function httpError(status: number, detail: string): Error {
@@ -73,31 +89,30 @@ describe('Daily agenda in progress', () => {
   ])('moves between calendar dates and returns to today (%s)', async (start, next) => {
     const user = userEvent.setup();
     renderAgenda();
-    const input = screen.getByLabelText('Elegir fecha');
-    const initialDate = (input as HTMLInputElement).value;
-    fireEvent.change(input, { target: { value: start } });
+    const initialDate = localDateValue(new Date());
+    await chooseDate(start);
     expect(screen.getByRole('heading', { level: 1, name: 'Tu agenda diaria' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Día siguiente' }));
-    expect(input).toHaveValue(next);
+    expectSelectedDate(next);
     await user.click(screen.getByRole('button', { name: 'Día anterior' }));
-    expect(input).toHaveValue(start);
+    expectSelectedDate(start);
     await user.click(screen.getByRole('button', { name: 'Hoy' }));
-    expect(input).toHaveValue(initialDate);
+    expectSelectedDate(initialDate);
     expect(screen.getByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
   });
 
-  it('retains a valid date after clearing and respects calendar boundaries', async () => {
+  it('retains the selected date after cancelling and respects calendar boundaries', async () => {
     const user = userEvent.setup();
     renderAgenda();
-    const input = screen.getByLabelText('Elegir fecha');
-    fireEvent.change(input, { target: { value: '1900-01-01' } });
+    await chooseDate('1900-01-01');
     expect(screen.getByRole('button', { name: 'Día anterior' })).toBeDisabled();
-    fireEvent.change(input, { target: { value: '' } });
-    expect(input).toHaveValue('1900-01-01');
-    fireEvent.change(input, { target: { value: '2100-12-31' } });
+    await user.click(screen.getByRole('button', { name: /^Cambiar día:/ }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expectSelectedDate('1900-01-01');
+    await chooseDate('2100-12-31');
     expect(screen.getByRole('button', { name: 'Día siguiente' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Día anterior' }));
-    expect(input).toHaveValue('2100-12-30');
+    expectSelectedDate('2100-12-30');
   });
 
   it('has one main, an active navigation item and no axe violations', async () => {
@@ -109,7 +124,186 @@ describe('Daily agenda in progress', () => {
 });
 
 describe('Day and week views', () => {
-  it('starts in day view on mobile and week view on desktop', () => {
+  it('updates the day summary from a weekly card without changing view or losing keyboard focus', async () => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const current = localDateValue(new Date());
+    const [target, other] = getWeekDates(current).filter(value => value !== current);
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, date === target ? [
+      dose(1, '08:00', 'Medicamento de prueba A', { status: 'taken', status_label: 'Realizada' }),
+      dose(2, '12:00', 'Medicamento de prueba B', { status: 'taken', status_label: 'Realizada' }),
+      dose(3, '16:00', 'Medicamento de prueba C'),
+    ] : [dose(4, '08:00', 'Medicamento de prueba D')])));
+    const user = userEvent.setup();
+    renderAgenda();
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(await summary.findByText('1 programada')).toBeInTheDocument();
+    expect(getDayDoses).toHaveBeenCalledTimes(7);
+    await user.click(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(current)}` }));
+    expect(getDayDoses).toHaveBeenCalledTimes(7);
+    const select = screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(target)}` });
+    select.focus();
+    await user.keyboard('{Enter}');
+    expect(await summary.findByText('3 programadas')).toBeInTheDocument();
+    expectSelectedDate(target);
+    expect(screen.getByRole('heading', { name: 'Tu agenda semanal' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
+    expect(localStorage.getItem(AGENDA_VIEW_STORAGE_KEY)).toBe('week');
+    expect(select).toHaveFocus();
+    expect(select).toHaveAttribute('aria-pressed', 'true');
+    expect(select).toHaveAttribute('aria-controls', 'agenda-day-summary');
+    expect(summary.getByText('Realizada').closest('div')).toHaveTextContent('2');
+    expect(summary.getByText('No registrada').closest('div')).toHaveTextContent('1');
+    expect(document.getElementById('agenda-period-title')).toHaveTextContent(formatFullDate(target));
+    expect(getDayDoses.mock.calls.slice(7).every(([date]) => date === target || date === current)).toBe(true);
+    const count = getDayDoses.mock.calls.length;
+    await user.click(select);
+    expect(getDayDoses).toHaveBeenCalledTimes(count);
+    const next = screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(other)}` });
+    next.focus();
+    await user.keyboard(' ');
+    expect(await summary.findByText('1 programada')).toBeInTheDocument();
+    expectSelectedDate(other);
+    expect(next).toHaveFocus();
+    expect(screen.getAllByRole('button', { name: /^Seleccionar día:/, pressed: true })).toHaveLength(1);
+  });
+
+  it('does not replace a more recently selected day with an earlier response', async () => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const current = localDateValue(new Date());
+    const [first, second] = getWeekDates(current).filter(value => value !== current);
+    let attempts = 0;
+    let finish: (value: DayDoses) => void = () => undefined;
+    getDayDoses.mockImplementation((date: string) => date === first && ++attempts === 2
+      ? new Promise<DayDoses>(resolve => { finish = resolve; })
+      : Promise.resolve(dayOf(date, [dose(1, '08:00', 'Medicamento de prueba A')])));
+    const user = userEvent.setup();
+    renderAgenda();
+    await screen.findByText('1 programada');
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    await user.click(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(first)}` }));
+    expect(summary.getByText('Cargando el recuento…')).toBeInTheDocument();
+    expect(summary.getAllByText('No disponible')).toHaveLength(4);
+    await user.click(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(second)}` }));
+    expect(await summary.findByText('1 programada')).toBeInTheDocument();
+    await act(async () => { finish(dayOf(first, [])); });
+    expectSelectedDate(second);
+    expect(summary.getByText('1 programada')).toBeInTheDocument();
+    expect(summary.queryByText('0 programadas')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(second)}` })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the selected card and summary aligned after a failed query and retry', async () => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const current = localDateValue(new Date());
+    const target = getWeekDates(current).find(value => value !== current) ?? current;
+    let attempts = 0;
+    getDayDoses.mockImplementation((date: string) => date === target && ++attempts === 2
+      ? Promise.reject(new Error('Network Error'))
+      : Promise.resolve(dayOf(date, [dose(1, '08:00', 'Medicamento de prueba A')])));
+    const user = userEvent.setup();
+    renderAgenda();
+    await screen.findByText('1 programada');
+    await user.click(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(target)}` }));
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(await summary.findByText('No pudimos cargar el recuento.')).toBeInTheDocument();
+    expect(summary.getAllByText('No disponible')).toHaveLength(4);
+    const card = within(screen.getByRole('region', { name: formatFullDate(target) }));
+    await user.click(card.getByRole('button', { name: /^Reintentar las tomas/ }));
+    expect(await summary.findByText('1 programada')).toBeInTheDocument();
+    expect(card.getByRole('heading')).toHaveFocus();
+    expect(card.getByRole('button', { name: /^Seleccionar día:/ })).toHaveAttribute('aria-pressed', 'true');
+    expectSelectedDate(target);
+    expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
+  });
+
+  it('keeps the weekly overview compact and opens the complete day with its quantities and statuses by keyboard', async () => {
+    const doses = Array.from({ length: 10 }, (_, index) => dose(index + 1, `${String(6 + index).padStart(2, '0')}:00`, `Medicamento de prueba ${index + 1}`,
+      index === 0 ? { status: 'taken', status_label: 'Realizada' } : {}));
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, doses)));
+    const user = userEvent.setup();
+    renderAgenda();
+    await chooseDate('2026-10-13');
+    await screen.findByRole('heading', { name: '10 tomas programadas' });
+    await user.click(screen.getByRole('button', { name: 'Semana' }));
+    const selected = within(screen.getByRole('region', { name: formatFullDate('2026-10-13') }));
+    expect(selected.getAllByRole('listitem')).toHaveLength(2);
+    expect(selected.getByText('Y 8 tomas más')).toBeVisible();
+    expect(screen.getByRole('heading', { name: 'El día en registros' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Tus recordatorios, en un solo lugar' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Próximo recordatorio' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Stock y reposición' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Según necesidad' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Vos decidís' })).toBeInTheDocument();
+    expect(screen.getByText('Historial · en progreso')).toBeInTheDocument();
+    for (const name of ['Gestionar reposición', 'Registrar toma según necesidad']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    expect(screen.getByText('Posponer y registrar una omisión todavía no están disponibles.')).toBeInTheDocument();
+    expect(screen.getByText(/Sin registro no significa omitida/)).toBeInTheDocument();
+
+    selected.getByRole('button', { name: /^Ver día:/ }).focus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: '10 tomas programadas' })).toHaveFocus();
+    const list = within(screen.getByRole('list'));
+    expect(list.getAllByRole('listitem')).toHaveLength(10);
+    expect(list.getByRole('heading', { name: /^Medicamento de prueba 10 ·/ })).toBeInTheDocument();
+    expect(list.getAllByText(/Cantidad: 1/)).toHaveLength(10);
+    expect(list.getByText('Realizada')).toBeInTheDocument();
+    expect(list.getAllByText('No registrada')).toHaveLength(9);
+    expect(screen.getByRole('heading', { name: 'El día en registros' })).toBeInTheDocument();
+  });
+
+  it('shows the selected day counts rather than weekly totals and updates them when the date changes', async () => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const selectedDate = localDateValue(new Date());
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, date === selectedDate ? [
+      dose(1, '08:00', 'Medicamento de prueba A', { status: 'taken', status_label: 'Realizada' }),
+      dose(2, '10:00', 'Medicamento de prueba B', { status: 'taken', status_label: 'Realizada' }),
+      dose(3, '12:00', 'Medicamento de prueba C', { status: 'skipped', status_label: 'Omitida' }),
+      dose(4, '14:00', 'Medicamento de prueba D', { status: 'postponed', status_label: 'Pospuesta' }),
+      dose(5, '16:00', 'Medicamento de prueba E'),
+    ] : [dose(6, '09:00', 'Medicamento de prueba F')])));
+    renderAgenda();
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(await summary.findByText('5 programadas')).toBeInTheDocument();
+    expect(summary.getByText(formatFullDate(selectedDate)).closest('p')).toHaveTextContent(`Día seleccionado · ${formatFullDate(selectedDate)}`);
+    for (const [label, count] of [['Realizada', '2'], ['Omitida', '1'], ['Pospuesta', '1'], ['No registrada', '1']]) {
+      expect(summary.getByText(label).closest('div')).toHaveTextContent(count);
+    }
+    expect(getDayDoses.mock.calls.filter(([date]) => date === selectedDate)).toHaveLength(1);
+
+    await chooseDate('2026-10-12' === selectedDate ? '2026-10-13' : '2026-10-12');
+    const updatedSummary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(await updatedSummary.findByText('1 programada')).toBeInTheDocument();
+    expect(updatedSummary.queryByText('5 programadas')).not.toBeInTheDocument();
+    expect(updatedSummary.getAllByText('0')).toHaveLength(3);
+    expect(updatedSummary.getByText('No registrada').closest('div')).toHaveTextContent('1');
+  });
+
+  it.each(['loading', 'error', 'unavailable', 'empty'])('keeps the weekly day summary honest when its state is %s', async (state) => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const selectedDate = localDateValue(new Date());
+    getDayDoses.mockImplementation((date: string) => {
+      if (date !== selectedDate) return Promise.resolve(dayOf(date, [dose(1, '08:00', 'Medicamento de prueba A')]));
+      if (state === 'loading') return new Promise<DayDoses>(() => undefined);
+      if (state === 'error') return Promise.reject(new Error('Network Error'));
+      return Promise.resolve({ ...dayOf(date), available_until: state === 'unavailable' ? '1900-01-01' : '2100-12-31' });
+    });
+    renderAgenda();
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    const message = state === 'loading' ? 'Cargando el recuento…' : state === 'error' ? 'No pudimos cargar el recuento.' : state === 'unavailable' ? 'Tomas aún no generadas para esta fecha.' : '0 programadas';
+    expect(await summary.findByText(message)).toBeInTheDocument();
+    if (state === 'empty') {
+      expect(summary.getAllByText('0')).toHaveLength(4);
+      expect(summary.queryByText('No disponible')).not.toBeInTheDocument();
+    } else {
+      expect(summary.getAllByText('No disponible')).toHaveLength(4);
+      expect(summary.queryByText('0')).not.toBeInTheDocument();
+      expect(summary.queryByText('0 programadas')).not.toBeInTheDocument();
+    }
+  });
+
+  it('starts in day view on mobile and week view on desktop', async () => {
     const mobile = renderAgenda();
     expect(screen.getByRole('button', { name: 'Día', pressed: true })).toBeInTheDocument();
     mobile.unmount();
@@ -118,15 +312,15 @@ describe('Day and week views', () => {
     expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tu agenda semanal' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /^Ver día:/ })).toHaveLength(7);
-    expect(screen.getAllByText('Abrí el día para ver sus tomas.')).toHaveLength(7);
+    await waitFor(() => expect(screen.getAllByText('Sin tomas programadas.')).toHaveLength(7));
   });
 
   it('retains the date when changing views and remembers the chosen view across visits', async () => {
     const user = userEvent.setup();
     const visit = renderAgenda();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-12-31' } });
+    await chooseDate('2026-12-31');
     await user.click(screen.getByRole('button', { name: 'Semana' }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue('2026-12-31');
+    expectSelectedDate('2026-12-31');
     expect(screen.getByRole('button', { name: 'Semana' })).toHaveFocus();
     expect(localStorage.getItem(AGENDA_VIEW_STORAGE_KEY)).toBe('week');
     visit.unmount();
@@ -142,15 +336,15 @@ describe('Day and week views', () => {
   ])('shows a Monday to Sunday week across calendar boundaries (%s)', async (start, next, monday, sunday) => {
     const user = userEvent.setup();
     renderAgenda();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: start } });
+    await chooseDate(start);
     await user.click(screen.getByRole('button', { name: 'Semana' }));
     expect(screen.getByRole('heading', { name: monday })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: sunday })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Semana siguiente' }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue(next);
+    expectSelectedDate(next);
     await user.click(screen.getByRole('button', { name: 'Semana anterior' }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue(start);
-    await user.click(screen.getByRole('button', { name: 'Hoy' }));
+    expectSelectedDate(start);
+    await user.click(screen.getByRole('button', { name: 'Esta semana' }));
     expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
     expect(screen.getByText('Seleccionado')).toBeInTheDocument();
   });
@@ -158,14 +352,14 @@ describe('Day and week views', () => {
   it('opens the requested day, focuses its details and keeps that date when returning to the week', async () => {
     const user = userEvent.setup();
     renderAgenda();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-10-12' } });
+    await chooseDate('2026-10-12');
     await user.click(screen.getByRole('button', { name: 'Semana' }));
     await user.click(screen.getByRole('button', { name: /Ver día: viernes.*16.*octubre.*2026/i }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue('2026-10-16');
+    expectSelectedDate('2026-10-16');
     expect(screen.getByRole('button', { name: 'Día', pressed: true })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tomas programadas' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Semana' }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue('2026-10-16');
+    expectSelectedDate('2026-10-16');
     expect(screen.getAllByText('Seleccionado')).toHaveLength(1);
   });
 
@@ -173,9 +367,9 @@ describe('Day and week views', () => {
     const user = userEvent.setup();
     renderAgenda();
     await user.click(screen.getByRole('button', { name: 'Semana' }));
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '1900-01-01' } });
+    await chooseDate('1900-01-01');
     expect(screen.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2100-12-31' } });
+    await chooseDate('2100-12-31');
     expect(screen.getByRole('button', { name: 'Semana siguiente' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Ver día: sábado.*1.*enero.*2101/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Ver día: domingo.*2.*enero.*2101/i })).toBeDisabled();
@@ -236,7 +430,7 @@ describe('Generated doses (HU08)', () => {
   it('asks for the doses of the date being shown', async () => {
     const user = userEvent.setup();
     renderAgenda();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-10-12' } });
+    await chooseDate('2026-10-12');
     await user.click(screen.getByRole('button', { name: 'Día siguiente' }));
     await waitFor(() => expect(getDayDoses).toHaveBeenLastCalledWith('2026-10-13'));
   });
@@ -256,6 +450,9 @@ describe('Generated doses (HU08)', () => {
     renderAgenda();
     expect(await screen.findByRole('heading', { name: 'Todavía no hay tomas generadas para esta fecha' })).toBeInTheDocument();
     expect(screen.getByText(/Las tomas se generan hasta el sábado, 10 de enero de 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Tomas aún no generadas para esta fecha.')).toBeInTheDocument();
+    expect(screen.getAllByText('No disponible')).toHaveLength(4);
+    expect(screen.queryByText('0 programadas')).not.toBeInTheDocument();
   });
 
   it('says when the times are shown in the account zone instead of the device zone', async () => {
@@ -299,6 +496,10 @@ describe('Registering a dose as taken (HU12)', () => {
     expect(within(summary).getByText('Realizada').closest('div')).toHaveTextContent('1');
     expect(getDayDoses).toHaveBeenCalledTimes(1);
     expect((await axe(container)).violations).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Semana' }));
+    const weekSummary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(weekSummary.getByText('Realizada').closest('div')).toHaveTextContent('1');
+    expect(weekSummary.getByText('No registrada').closest('div')).toHaveTextContent('1');
   });
 
   it('sends one request while the registration is in progress', async () => {
