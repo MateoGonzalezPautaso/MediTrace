@@ -22,6 +22,7 @@ interface AgendaWeekProps {
   selectedDate: string;
   today: string;
   selectedDay: DayDoseState;
+  onSelectDay: (date: string) => void;
   onOpenDay: (date: string) => void;
 }
 
@@ -46,7 +47,7 @@ function WeekDoseItems({ doses }: { doses: Dose[] }) {
 function WeekDayDoses({ date, day, isLoading, loadError, reload, headingRef }: WeekDayDosesProps) {
   if (loadError !== null) {
     return (
-      <div className="agenda-week-day-content">
+      <div className="agenda-week-day-content agenda-week-day-error">
         <p className="text-sm font-semibold text-danger">No pudimos cargar las tomas.</p>
         <p className="mt-2 text-sm text-muted">{loadError}</p>
         <Button appearance="brand" variant="secondary" className="mt-3 w-full px-2 text-sm"
@@ -89,7 +90,7 @@ function LoadedWeekDay({ date, headingRef }: Pick<WeekDayDosesProps, 'date' | 'h
   return <WeekDayDoses {...state} date={date} headingRef={headingRef} />;
 }
 
-function WeekDay({ value, selectedDate, today, selectedDay, onOpenDay }: Omit<AgendaWeekProps, 'dates'> & { value: string }) {
+function WeekDay({ value, selectedDate, today, selectedDay, onSelectDay, onOpenDay }: Omit<AgendaWeekProps, 'dates'> & { value: string }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const date = parseLocalDate(value);
   const isSelected = value === selectedDate;
@@ -97,6 +98,8 @@ function WeekDay({ value, selectedDate, today, selectedDay, onOpenDay }: Omit<Ag
   const inRange = value >= MIN_AGENDA_DATE && value <= MAX_AGENDA_DATE;
   return (
     <section className="agenda-week-day" data-selected={isSelected} aria-labelledby={`agenda-day-${value}`}>
+      <button type="button" className="agenda-week-select" aria-label={`Seleccionar día: ${formatFullDate(value)}`}
+        aria-pressed={isSelected} aria-controls="agenda-day-summary" disabled={!inRange} onClick={() => onSelectDay(value)} />
       <div className="agenda-week-day-heading">
         <h3 id={`agenda-day-${value}`} ref={headingRef} tabIndex={-1} className="focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
           <time dateTime={value}>
@@ -132,7 +135,7 @@ export function AgendaWeek({ dates, ...props }: AgendaWeekProps) {
       <div className="agenda-week-grid">
         {dates.map((value) => <WeekDay key={value} value={value} {...props} />)}
       </div>
-      <p className="mt-4 text-sm text-muted">Abrí un día para ver todas sus tomas y registrar lo que pasó.</p>
+      <p className="mt-4 text-sm text-muted">Seleccioná un día para actualizar sus registros abajo. «Ver día» abre todas sus tomas.</p>
     </section>
   );
 }

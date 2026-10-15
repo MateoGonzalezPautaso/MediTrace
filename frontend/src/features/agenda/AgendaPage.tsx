@@ -83,7 +83,7 @@ export function AgendaPage() {
       </section>}
 
       {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today}
-        selectedDay={{ day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses }} onOpenDay={openDay} />}
+        selectedDay={{ day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses }} onSelectDay={setSelectedDate} onOpenDay={openDay} />}
 
       {!isWeekView && <div className="agenda-columns">
         <div className="min-w-0">

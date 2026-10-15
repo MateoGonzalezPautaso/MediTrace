@@ -29,11 +29,12 @@ function dose(id: number, localTime: string, name: string, overrides: Partial<Do
 
 const reloadSelectedDay = vi.fn();
 const onOpenDay = vi.fn();
+const onSelectDay = vi.fn();
 
 function week(selectedDate = SELECTED_DATE, selectedDay = day(selectedDate)) {
   return <MemoryRouter><AgendaWeek dates={getWeekDates(selectedDate)} selectedDate={selectedDate}
     today={SELECTED_DATE} selectedDay={{ day: selectedDay, isLoading: false, loadError: null, reload: reloadSelectedDay }}
-    onOpenDay={onOpenDay} /></MemoryRouter>;
+    onSelectDay={onSelectDay} onOpenDay={onOpenDay} /><div id="agenda-day-summary" /></MemoryRouter>;
 }
 
 function region(date: string) {
@@ -44,9 +45,31 @@ beforeEach(() => {
   getDayDoses.mockReset().mockImplementation((date: string) => Promise.resolve(day(date)));
   reloadSelectedDay.mockReset();
   onOpenDay.mockReset();
+  onSelectDay.mockReset();
 });
 
 describe('Weekly dose overview', () => {
+  it('selects dates by keyboard independently from opening the complete day', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(week());
+    const tuesday = within(region('2026-10-13'));
+    const select = tuesday.getByRole('button', { name: /^Seleccionar día:/ });
+    expect(select).toHaveAttribute('aria-pressed', 'false');
+    expect(select).toHaveAttribute('aria-controls', 'agenda-day-summary');
+    select.focus();
+    await user.keyboard('{Enter}');
+    expect(onSelectDay).toHaveBeenCalledWith('2026-10-13');
+    expect(onOpenDay).not.toHaveBeenCalled();
+    expect(select).toHaveFocus();
+    rerender(week('2026-10-13'));
+    expect(select).toHaveAttribute('aria-pressed', 'true');
+    await user.keyboard(' ');
+    expect(onSelectDay).toHaveBeenCalledTimes(2);
+    await user.click(tuesday.getByRole('button', { name: /^Ver día:/ }));
+    expect(onOpenDay).toHaveBeenCalledWith('2026-10-13');
+    expect(onSelectDay).toHaveBeenCalledTimes(2);
+  });
+
   it('loads each other day once and reuses the selected day data', async () => {
     render(week(SELECTED_DATE, day(SELECTED_DATE, [dose(8, '09:00', 'Medicamento seleccionado')])));
     expect(within(region(SELECTED_DATE)).getByText('Medicamento seleccionado')).toBeInTheDocument();
@@ -110,6 +133,8 @@ describe('Weekly dose overview', () => {
     expect(await within(region('2026-10-12')).findByText('Toma del 2026-10-12')).toBeVisible();
     const count = getDayDoses.mock.calls.length;
     await user.click(thursday.getByRole('button', { name: /^Reintentar las tomas/ }));
+    expect(onSelectDay).not.toHaveBeenCalled();
+    expect(onOpenDay).not.toHaveBeenCalled();
     expect(await thursday.findByText('Toma del 2026-10-15')).toBeVisible();
     expect(thursday.getByRole('heading')).toHaveFocus();
     expect(getDayDoses).toHaveBeenCalledTimes(count + 1);
@@ -149,7 +174,7 @@ describe('Weekly dose overview', () => {
     for (const date of ['2101-01-01', '2101-01-02']) {
       const outside = within(region(date));
       expect(outside.getByText('Fuera del intervalo de fechas')).toBeInTheDocument();
-      expect(outside.getByRole('button')).toBeDisabled();
+      for (const button of outside.getAllByRole('button')) expect(button).toBeDisabled();
       expect(getDayDoses).not.toHaveBeenCalledWith(date);
     }
   });

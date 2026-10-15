@@ -14,7 +14,7 @@ export function AgendaDaySummary({ selectedDate, day, loadError, compact = false
   const count = available ? day.doses.length : null;
 
   return (
-    <section className={`agenda-card${compact ? ' agenda-week-day-summary' : ''}`} aria-labelledby="agenda-summary-title">
+    <section id="agenda-day-summary" className={`agenda-card${compact ? ' agenda-week-day-summary' : ''}`} aria-labelledby="agenda-summary-title">
       <div className={compact ? 'agenda-week-summary-heading' : undefined}>
         <div>
           <h2 id="agenda-summary-title" className="text-xl font-semibold">El día en registros</h2>

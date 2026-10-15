@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import { axe } from 'jest-axe';
@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgendaPage } from '../src/features/agenda/AgendaPage';
 import { AgendaShell } from '../src/features/agenda/AgendaShell';
-import { formatFullDate, localDateValue } from '../src/features/agenda/agendaCalendar';
+import { formatFullDate, getWeekDates, localDateValue } from '../src/features/agenda/agendaCalendar';
 import { AGENDA_VIEW_STORAGE_KEY } from '../src/features/agenda/useAgendaView';
 import type { DayDoses, Dose } from '../src/types/dose';
 
@@ -124,6 +124,98 @@ describe('Daily agenda in progress', () => {
 });
 
 describe('Day and week views', () => {
+  it('updates the day summary from a weekly card without changing view or losing keyboard focus', async () => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const current = localDateValue(new Date());
+    const [target, other] = getWeekDates(current).filter(value => value !== current);
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, date === target ? [
+      dose(1, '08:00', 'Medicamento de prueba A', { status: 'taken', status_label: 'Realizada' }),
+      dose(2, '12:00', 'Medicamento de prueba B', { status: 'taken', status_label: 'Realizada' }),
+      dose(3, '16:00', 'Medicamento de prueba C'),
+    ] : [dose(4, '08:00', 'Medicamento de prueba D')])));
+    const user = userEvent.setup();
+    renderAgenda();
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(await summary.findByText('1 programada')).toBeInTheDocument();
+    expect(getDayDoses).toHaveBeenCalledTimes(7);
+    await user.click(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(current)}` }));
+    expect(getDayDoses).toHaveBeenCalledTimes(7);
+    const select = screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(target)}` });
+    select.focus();
+    await user.keyboard('{Enter}');
+    expect(await summary.findByText('3 programadas')).toBeInTheDocument();
+    expectSelectedDate(target);
+    expect(screen.getByRole('heading', { name: 'Tu agenda semanal' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
+    expect(localStorage.getItem(AGENDA_VIEW_STORAGE_KEY)).toBe('week');
+    expect(select).toHaveFocus();
+    expect(select).toHaveAttribute('aria-pressed', 'true');
+    expect(select).toHaveAttribute('aria-controls', 'agenda-day-summary');
+    expect(summary.getByText('Realizada').closest('div')).toHaveTextContent('2');
+    expect(summary.getByText('No registrada').closest('div')).toHaveTextContent('1');
+    expect(document.getElementById('agenda-period-title')).toHaveTextContent(formatFullDate(target));
+    expect(getDayDoses.mock.calls.slice(7).every(([date]) => date === target || date === current)).toBe(true);
+    const count = getDayDoses.mock.calls.length;
+    await user.click(select);
+    expect(getDayDoses).toHaveBeenCalledTimes(count);
+    const next = screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(other)}` });
+    next.focus();
+    await user.keyboard(' ');
+    expect(await summary.findByText('1 programada')).toBeInTheDocument();
+    expectSelectedDate(other);
+    expect(next).toHaveFocus();
+    expect(screen.getAllByRole('button', { name: /^Seleccionar día:/, pressed: true })).toHaveLength(1);
+  });
+
+  it('does not replace a more recently selected day with an earlier response', async () => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const current = localDateValue(new Date());
+    const [first, second] = getWeekDates(current).filter(value => value !== current);
+    let attempts = 0;
+    let finish: (value: DayDoses) => void = () => undefined;
+    getDayDoses.mockImplementation((date: string) => date === first && ++attempts === 2
+      ? new Promise<DayDoses>(resolve => { finish = resolve; })
+      : Promise.resolve(dayOf(date, [dose(1, '08:00', 'Medicamento de prueba A')])));
+    const user = userEvent.setup();
+    renderAgenda();
+    await screen.findByText('1 programada');
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    await user.click(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(first)}` }));
+    expect(summary.getByText('Cargando el recuento…')).toBeInTheDocument();
+    expect(summary.getAllByText('No disponible')).toHaveLength(4);
+    await user.click(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(second)}` }));
+    expect(await summary.findByText('1 programada')).toBeInTheDocument();
+    await act(async () => { finish(dayOf(first, [])); });
+    expectSelectedDate(second);
+    expect(summary.getByText('1 programada')).toBeInTheDocument();
+    expect(summary.queryByText('0 programadas')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(second)}` })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('keeps the selected card and summary aligned after a failed query and retry', async () => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const current = localDateValue(new Date());
+    const target = getWeekDates(current).find(value => value !== current) ?? current;
+    let attempts = 0;
+    getDayDoses.mockImplementation((date: string) => date === target && ++attempts === 2
+      ? Promise.reject(new Error('Network Error'))
+      : Promise.resolve(dayOf(date, [dose(1, '08:00', 'Medicamento de prueba A')])));
+    const user = userEvent.setup();
+    renderAgenda();
+    await screen.findByText('1 programada');
+    await user.click(screen.getByRole('button', { name: `Seleccionar día: ${formatFullDate(target)}` }));
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(await summary.findByText('No pudimos cargar el recuento.')).toBeInTheDocument();
+    expect(summary.getAllByText('No disponible')).toHaveLength(4);
+    const card = within(screen.getByRole('region', { name: formatFullDate(target) }));
+    await user.click(card.getByRole('button', { name: /^Reintentar las tomas/ }));
+    expect(await summary.findByText('1 programada')).toBeInTheDocument();
+    expect(card.getByRole('heading')).toHaveFocus();
+    expect(card.getByRole('button', { name: /^Seleccionar día:/ })).toHaveAttribute('aria-pressed', 'true');
+    expectSelectedDate(target);
+    expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
+  });
+
   it('keeps the weekly overview compact and opens the complete day with its quantities and statuses by keyboard', async () => {
     const doses = Array.from({ length: 10 }, (_, index) => dose(index + 1, `${String(6 + index).padStart(2, '0')}:00`, `Medicamento de prueba ${index + 1}`,
       index === 0 ? { status: 'taken', status_label: 'Realizada' } : {}));
