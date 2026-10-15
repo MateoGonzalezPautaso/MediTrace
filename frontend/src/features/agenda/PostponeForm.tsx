@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 import { postponeDose } from '../../services/doseService';
 import { extractErrorMessage } from '../../services/errors';
+import { formatTimeInput, padTimeInput } from '../../utils/timeInput';
 import type { Dose, DosePostponeRequest } from '../../types/dose';
 import { formatTimeInZone, zonedTimeToInstant } from '../../utils/zonedTime';
 
@@ -15,6 +16,7 @@ const QUICK_OPTIONS = [
 ] as const;
 const EXACT_TIME = 'time';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 interface PostponeFormProps {
   dose: Dose;
@@ -80,6 +82,11 @@ export function PostponeForm({ dose, timeZone, onPostponed, onCancel }: Postpone
         timeRef.current?.focus();
         return;
       }
+      if (!TIME_PATTERN.test(time)) {
+        setTimeError('Ingresá una hora válida en formato 24 horas, por ejemplo 08:00 o 20:30.');
+        timeRef.current?.focus();
+        return;
+      }
       setTimeError(null);
       request = { remind_at: exactReminder(dose, time, timeZone) };
     } else {
@@ -117,10 +124,13 @@ export function PostponeForm({ dose, timeZone, onPostponed, onCancel }: Postpone
                 onChange={() => { setChoice(EXACT_TIME); timeRef.current?.focus(); }} />
               A una hora exacta
             </label>
-            <label htmlFor={`${id}-time`} className="sr-only">Hora del recordatorio</label>
-            <input ref={timeRef} id={`${id}-time`} type="time" value={time} disabled={choice !== EXACT_TIME}
+            <label htmlFor={`${id}-time`} className="sr-only">Hora del recordatorio, en formato 24 horas</label>
+            {/* Text instead of type="time": in es-AR the native field shows a.m./p.m. */}
+            <input ref={timeRef} id={`${id}-time`} type="text" inputMode="numeric" placeholder="HH:MM" maxLength={5}
+              autoComplete="off" className="agenda-postpone-time" value={time} disabled={choice !== EXACT_TIME}
               aria-invalid={timeError !== null || undefined} aria-describedby={timeError !== null ? timeErrorId : undefined}
-              onChange={(event) => { setTime(event.target.value); setTimeError(null); }} />
+              onChange={(event) => { setTime(formatTimeInput(event.target.value)); setTimeError(null); }}
+              onBlur={() => setTime(padTimeInput(time))} />
           </div>
           {timeError !== null && <p id={timeErrorId} role="alert" className="text-sm font-medium text-danger">{timeError}</p>}
         </div>
