@@ -1,0 +1,138 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+
+import { Button } from '../../components/ui/Button';
+import { postponeDose } from '../../services/doseService';
+import { extractErrorMessage } from '../../services/errors';
+import type { Dose, DosePostponeRequest } from '../../types/dose';
+import { formatTimeInZone, zonedTimeToInstant } from '../../utils/zonedTime';
+
+const QUICK_OPTIONS = [
+  { value: '15', minutes: 15, label: '15 minutos' },
+  { value: '30', minutes: 30, label: '30 minutos' },
+  { value: '60', minutes: 60, label: '1 hora' },
+  { value: '120', minutes: 120, label: '2 horas' },
+] as const;
+const EXACT_TIME = 'time';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+interface PostponeFormProps {
+  dose: Dose;
+  /** Zona de la cuenta: con ella se leen los horarios de las tomas y se interpreta la hora elegida. */
+  timeZone: string;
+  onPostponed: (dose: Dose) => void;
+  onCancel: () => void;
+}
+
+/** Día de calendario ("AAAA-MM-DD") del instante en la zona de la cuenta. */
+function localDate(instant: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone }).format(instant);
+  } catch {
+    return new Intl.DateTimeFormat('en-CA').format(instant);
+  }
+}
+
+/**
+ * Hora elegida → instante del recordatorio. Se cuenta sobre el día de la toma; si esa
+ * hora ya pasó (o es anterior a la toma), se toma la siguiente vez que el reloj la marca.
+ * El backend valida que sea posterior y que no pase de 24 horas.
+ */
+function exactReminder(dose: Dose, time: string, timeZone: string): string {
+  const base = Math.max(Date.now(), new Date(dose.scheduled_at).getTime());
+  let candidate = zonedTimeToInstant(localDate(new Date(dose.scheduled_at), timeZone), time, timeZone);
+  while (candidate.getTime() <= base) {
+    candidate = new Date(candidate.getTime() + DAY_MS);
+    candidate = zonedTimeToInstant(localDate(candidate, timeZone), time, timeZone);
+  }
+  return candidate.toISOString();
+}
+
+/**
+ * Posponer una toma (HU13): elegir cuándo volver a recordarla. Sirve antes de la hora de
+ * la toma y después de recibir el recordatorio. Posponer no registra la toma como realizada.
+ */
+export function PostponeForm({ dose, timeZone, onPostponed, onCancel }: PostponeFormProps) {
+  const id = useId();
+  const [choice, setChoice] = useState<string>(QUICK_OPTIONS[0].value);
+  const [time, setTime] = useState('');
+  const [timeError, setTimeError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const firstOptionRef = useRef<HTMLInputElement>(null);
+  const timeRef = useRef<HTMLInputElement>(null);
+  const errorId = `${id}-error`;
+  const timeErrorId = `${id}-time-error`;
+  const hintId = `${id}-hint`;
+
+  useEffect(() => {
+    firstOptionRef.current?.focus();
+  }, []);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (isSaving) return;
+    setFailure(null);
+    let request: DosePostponeRequest;
+    if (choice === EXACT_TIME) {
+      if (time === '') {
+        setTimeError('Elegí a qué hora querés que te lo recordemos.');
+        timeRef.current?.focus();
+        return;
+      }
+      setTimeError(null);
+      request = { remind_at: exactReminder(dose, time, timeZone) };
+    } else {
+      request = { minutes: QUICK_OPTIONS.find((option) => option.value === choice)!.minutes };
+    }
+    setIsSaving(true);
+    try {
+      onPostponed(await postponeDose(dose.id, request));
+    } catch (error: unknown) {
+      setFailure(extractErrorMessage(error));
+      setIsSaving(false);
+    }
+  }
+
+  const medication = `${dose.medication.name} de las ${dose.local_time}`;
+  return (
+    <form className="agenda-postpone" onSubmit={(event) => void submit(event)} onKeyDown={(event) => { if (event.key === 'Escape') onCancel(); }}
+      aria-label={`Posponer la toma de ${medication}`} noValidate>
+      <fieldset className="min-w-0" aria-describedby={`${hintId}${failure ? ` ${errorId}` : ''}`}>
+        <legend className="font-semibold">¿Cuándo querés que te lo recordemos?</legend>
+        <p id={hintId} className="mt-1 text-sm text-muted">
+          Posponer no registra la toma como realizada: queda «Pospuesta» hasta que registres qué pasó. El recordatorio se cuenta desde ahora o desde el horario de la toma, lo que sea más tarde, y puede ser dentro de las próximas 24 horas.
+        </p>
+        <div className="mt-3 flex flex-col gap-2">
+          {QUICK_OPTIONS.map((option, index) => (
+            <label key={option.value} className="agenda-postpone-option">
+              <input ref={index === 0 ? firstOptionRef : undefined} type="radio" name={`${id}-when`} value={option.value}
+                checked={choice === option.value} onChange={() => setChoice(option.value)} />
+              En {option.label}
+            </label>
+          ))}
+          <div className="agenda-postpone-option flex-wrap">
+            <label className="flex items-center gap-3">
+              <input type="radio" name={`${id}-when`} value={EXACT_TIME} checked={choice === EXACT_TIME}
+                onChange={() => { setChoice(EXACT_TIME); timeRef.current?.focus(); }} />
+              A una hora exacta
+            </label>
+            <label htmlFor={`${id}-time`} className="sr-only">Hora del recordatorio</label>
+            <input ref={timeRef} id={`${id}-time`} type="time" value={time} disabled={choice !== EXACT_TIME}
+              aria-invalid={timeError !== null || undefined} aria-describedby={timeError !== null ? timeErrorId : undefined}
+              onChange={(event) => { setTime(event.target.value); setTimeError(null); }} />
+          </div>
+          {timeError !== null && <p id={timeErrorId} role="alert" className="text-sm font-medium text-danger">{timeError}</p>}
+        </div>
+      </fieldset>
+      {failure !== null && <p id={errorId} role="alert" className="mt-3 text-sm font-medium text-danger">{failure}</p>}
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Button type="submit" appearance="brand" aria-disabled={isSaving || undefined}>{isSaving ? 'Posponiendo…' : 'Posponer toma'}</Button>
+        <Button appearance="brand" variant="secondary" onClick={onCancel}>Cancelar</Button>
+      </div>
+      {dose.status === 'postponed' && dose.remind_at !== null && (
+        <p className="mt-3 text-sm text-muted">Ahora está pospuesta hasta las {formatTimeInZone(dose.remind_at, timeZone)}. Al confirmar, se mueve el recordatorio.</p>
+      )}
+    </form>
+  );
+}
