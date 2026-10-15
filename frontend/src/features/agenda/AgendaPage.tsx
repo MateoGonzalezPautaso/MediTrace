@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { useDayDoses } from '../../hooks/useDayDoses';
 import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
+import { AgendaDaySummary } from './AgendaDaySummary';
 import { AgendaDoseList } from './AgendaDoseList';
 import { AgendaWeek } from './AgendaWeek';
-import { formatFullDate, formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
-import { DOSE_STATUS_ORDER, DOSE_STATUS_STYLES } from './doseStatus';
+import { AgendaWeekSupport } from './AgendaWeekSupport';
+import { formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
 import { useAgendaView } from './useAgendaView';
 
 export function AgendaPage() {
@@ -134,29 +135,7 @@ export function AgendaPage() {
         </div>
 
         <aside className="agenda-summary" aria-label="Resumen del día y ayuda">
-          <section className="agenda-card" aria-labelledby="agenda-summary-title">
-            <h2 id="agenda-summary-title" className="text-xl font-semibold">El día en registros</h2>
-            <p className="mt-2 text-sm text-muted"><time dateTime={selectedDate}>{formatFullDate(selectedDate)}</time></p>
-            <p className="mt-3 text-sm text-muted">{doseCount === null
-              ? dosesError !== null ? 'No pudimos cargar el recuento.' : day !== null ? 'Tomas aún no generadas para esta fecha.' : 'Cargando el recuento…'
-              : `${doseCount} ${doseCount === 1 ? 'programada' : 'programadas'}`}</p>
-            <dl className="mt-5 space-y-5">
-              {DOSE_STATUS_ORDER.map((status) => {
-                const { label, Icon, className } = DOSE_STATUS_STYLES[status];
-                return (
-                  <div key={status} className="flex items-center justify-between gap-3">
-                    <dt className={`agenda-status ${className}`}><Icon size={17} aria-hidden="true" /> {label}</dt>
-                    <dd className="text-xl font-semibold">
-                      {!dayIsAvailable
-                        ? <><span aria-hidden="true">—</span><span className="sr-only">No disponible</span></>
-                        : day.doses.filter((dose) => dose.status === status).length}
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
-            <p className="mt-6 text-sm text-muted">Sin registro no significa omitida. Incluye también las tomas futuras del día.</p>
-          </section>
+          <AgendaDaySummary selectedDate={selectedDate} day={day} loadError={dosesError} />
 
           <div className="agenda-stock">
             <section className="agenda-stock-panel" aria-labelledby="agenda-stock-title">
@@ -176,9 +155,8 @@ export function AgendaPage() {
           </section>
         </aside>
       </div>}
-      {isWeekView && <p className="text-sm text-muted">Posponer, registrar una omisión, recordatorios y stock: en desarrollo.</p>}
+      {isWeekView && <AgendaWeekSupport selectedDate={selectedDate} day={day} loadError={dosesError} />}
       <footer className="agenda-footer">
-        {isWeekView && <p className="mb-2">Sin registro no significa omitida.</p>}
         Los registros son autorreportes: no verifican la ingesta. MediTrace no realiza diagnósticos ni ajusta dosis; no sustituye la consulta profesional ni los canales de urgencia.
       </footer>
     </main>

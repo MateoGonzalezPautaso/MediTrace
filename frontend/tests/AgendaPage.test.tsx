@@ -121,10 +121,18 @@ describe('Day and week views', () => {
     const selected = within(screen.getByRole('region', { name: formatFullDate('2026-10-13') }));
     expect(selected.getAllByRole('listitem')).toHaveLength(2);
     expect(selected.getByText('Y 8 tomas más')).toBeVisible();
-    expect(screen.queryByRole('heading', { name: 'El día en registros' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'El día en registros' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Tus recordatorios, en un solo lugar' })).not.toBeInTheDocument();
-    expect(screen.getByText(/Posponer, registrar una omisión, recordatorios y stock: en desarrollo/)).toBeInTheDocument();
-    expect(screen.getByText('Sin registro no significa omitida.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Próximo recordatorio' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Stock y reposición' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Según necesidad' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Vos decidís' })).toBeInTheDocument();
+    expect(screen.getByText('Historial · en progreso')).toBeInTheDocument();
+    for (const name of ['Gestionar reposición', 'Registrar toma según necesidad']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    expect(screen.getByText('Posponer y registrar una omisión todavía no están disponibles.')).toBeInTheDocument();
+    expect(screen.getByText(/Sin registro no significa omitida/)).toBeInTheDocument();
 
     selected.getByRole('button', { name: /^Ver día:/ }).focus();
     await user.keyboard('{Enter}');
@@ -136,6 +144,55 @@ describe('Day and week views', () => {
     expect(list.getByText('Realizada')).toBeInTheDocument();
     expect(list.getAllByText('No registrada')).toHaveLength(9);
     expect(screen.getByRole('heading', { name: 'El día en registros' })).toBeInTheDocument();
+  });
+
+  it('shows the selected day counts rather than weekly totals and updates them when the date changes', async () => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const selectedDate = localDateValue(new Date());
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, date === selectedDate ? [
+      dose(1, '08:00', 'Medicamento de prueba A', { status: 'taken', status_label: 'Realizada' }),
+      dose(2, '10:00', 'Medicamento de prueba B', { status: 'taken', status_label: 'Realizada' }),
+      dose(3, '12:00', 'Medicamento de prueba C', { status: 'skipped', status_label: 'Omitida' }),
+      dose(4, '14:00', 'Medicamento de prueba D', { status: 'postponed', status_label: 'Pospuesta' }),
+      dose(5, '16:00', 'Medicamento de prueba E'),
+    ] : [dose(6, '09:00', 'Medicamento de prueba F')])));
+    renderAgenda();
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(await summary.findByText('5 programadas')).toBeInTheDocument();
+    expect(summary.getByText(formatFullDate(selectedDate)).closest('p')).toHaveTextContent(`Día seleccionado · ${formatFullDate(selectedDate)}`);
+    for (const [label, count] of [['Realizada', '2'], ['Omitida', '1'], ['Pospuesta', '1'], ['No registrada', '1']]) {
+      expect(summary.getByText(label).closest('div')).toHaveTextContent(count);
+    }
+    expect(getDayDoses.mock.calls.filter(([date]) => date === selectedDate)).toHaveLength(1);
+
+    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-10-12' === selectedDate ? '2026-10-13' : '2026-10-12' } });
+    expect(await summary.findByText('1 programada')).toBeInTheDocument();
+    expect(summary.queryByText('5 programadas')).not.toBeInTheDocument();
+    expect(summary.getAllByText('0')).toHaveLength(3);
+    expect(summary.getByText('No registrada').closest('div')).toHaveTextContent('1');
+  });
+
+  it.each(['loading', 'error', 'unavailable', 'empty'])('keeps the weekly day summary honest when its state is %s', async (state) => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const selectedDate = localDateValue(new Date());
+    getDayDoses.mockImplementation((date: string) => {
+      if (date !== selectedDate) return Promise.resolve(dayOf(date, [dose(1, '08:00', 'Medicamento de prueba A')]));
+      if (state === 'loading') return new Promise<DayDoses>(() => undefined);
+      if (state === 'error') return Promise.reject(new Error('Network Error'));
+      return Promise.resolve({ ...dayOf(date), available_until: state === 'unavailable' ? '1900-01-01' : '2100-12-31' });
+    });
+    renderAgenda();
+    const summary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    const message = state === 'loading' ? 'Cargando el recuento…' : state === 'error' ? 'No pudimos cargar el recuento.' : state === 'unavailable' ? 'Tomas aún no generadas para esta fecha.' : '0 programadas';
+    expect(await summary.findByText(message)).toBeInTheDocument();
+    if (state === 'empty') {
+      expect(summary.getAllByText('0')).toHaveLength(4);
+      expect(summary.queryByText('No disponible')).not.toBeInTheDocument();
+    } else {
+      expect(summary.getAllByText('No disponible')).toHaveLength(4);
+      expect(summary.queryByText('0')).not.toBeInTheDocument();
+      expect(summary.queryByText('0 programadas')).not.toBeInTheDocument();
+    }
   });
 
   it('starts in day view on mobile and week view on desktop', async () => {
@@ -331,6 +388,10 @@ describe('Registering a dose as taken (HU12)', () => {
     expect(within(summary).getByText('Realizada').closest('div')).toHaveTextContent('1');
     expect(getDayDoses).toHaveBeenCalledTimes(1);
     expect((await axe(container)).violations).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Semana' }));
+    const weekSummary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(weekSummary.getByText('Realizada').closest('div')).toHaveTextContent('1');
+    expect(weekSummary.getByText('No registrada').closest('div')).toHaveTextContent('1');
   });
 
   it('sends one request while the registration is in progress', async () => {
