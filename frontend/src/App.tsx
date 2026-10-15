@@ -11,6 +11,7 @@ import { HomeRoute } from './features/home/HomeRoute';
 import { MedicationsPage } from './features/medications/MedicationPage';
 import { PrivacyPage } from './features/privacy/PrivacyPage';
 import { SchedulePage } from './features/treatments/SchedulePage';
+import { TreatmentEditPage } from './features/treatments/TreatmentEditPage';
 import { TreatmentPage } from './features/treatments/TreatmentPage';
 import { TreatmentDetailPage } from './features/treatments/TreatmentDetailPage';
 import { TreatmentListPage } from './features/treatments/TreatmentListPage';
@@ -32,6 +33,7 @@ export function App() {
             <Route path="/tratamientos/nuevo" element={<TreatmentPage />} />
             <Route path="/tratamientos" element={<TreatmentListPage />} />
             <Route path="/tratamientos/:id" element={<TreatmentDetailPage />} />
+            <Route path="/tratamientos/:id/editar" element={<TreatmentEditPage />} />
             <Route path="/tratamientos/:treatmentId/horarios" element={<SchedulePage />} />
             <Route path="/privacidad" element={<PrivacyPage />} />
           </Route>

@@ -50,7 +50,7 @@ function registeredText(registeredAt: string, day: DayDoses) {
   return local.date === day.date ? `Registrada a las ${local.time}.` : `Registrada el ${local.shortDate} a las ${local.time}.`;
 }
 
-/** Lo que la persona contó de la omisión: el texto de «Otro» o la opción elegida. */
+/** What the person said about the omission: the «Otro» text or the chosen option. */
 function skipReasonText(dose: Dose) {
   const reason = dose.skip_note ?? dose.skip_reason_label;
   return reason === null ? '' : ` · Motivo: ${reason}${/[.!?]$/.test(reason) ? '' : '.'}`;

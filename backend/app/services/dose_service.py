@@ -75,7 +75,7 @@ def lookahead_limit(user: User, now: datetime | None = None) -> date:
     return local_today(zone, now) + timedelta(days=DOSE_LOOKAHEAD_DAYS)
 
 
-async def _list_times(db: AsyncSession, treatment_id: int) -> list[time]:
+async def list_times(db: AsyncSession, treatment_id: int) -> list[time]:
     result = await db.scalars(
         select(TreatmentSchedule.time_of_day).where(TreatmentSchedule.treatment_id == treatment_id)
     )
@@ -199,7 +199,7 @@ async def extend_doses(db: AsyncSession, user: User, through: date) -> None:
             if treatment.doses_generated_until is not None
             else start_of_day(local_today(zone, now), zone)
         )
-        times = await _list_times(db, treatment.id)
+        times = await list_times(db, treatment.id)
         await _materialize(db, treatment, times, zone, since, target)
         treatment.doses_generated_until = max(since, target)
     try:

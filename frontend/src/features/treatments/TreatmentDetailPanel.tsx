@@ -1,4 +1,4 @@
-import { Clock, Info } from 'lucide-react';
+import { Clock, Info, Pencil } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -18,6 +18,7 @@ interface TreatmentDetailPanelProps {
 export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: TreatmentDetailPanelProps) {
   const { schedule, isLoading, loadError, reload } = useTreatmentSchedule(treatment.id);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const hasNoSchedule = !isLoading && loadError === null && schedule !== null && schedule.times.length === 0;
 
   useEffect(() => {
     if (focusOnOpen) headingRef.current?.focus();
@@ -49,10 +50,23 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
               <Alert tone="error" title="No pudimos cargar los horarios"><p>{loadError}</p></Alert>
               <Button appearance="brand" variant="secondary" onClick={reload}>Reintentar horarios</Button>
             </div>
+          ) : hasNoSchedule ? (
+            <div className="treatment-schedule-empty" data-active={treatment.status === 'active'}>
+              <Clock size={26} className="shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <h3 className="text-xl font-semibold">Sin horarios configurados</h3>
+                {treatment.status === 'active' ? (
+                  <>
+                    <p className="mt-2">Configurá los horarios de las tomas de este tratamiento.</p>
+                    <Button appearance="brand" asChild className="mt-4">
+                      <Link to={`/tratamientos/${treatment.id}/horarios`}>Configurar horarios</Link>
+                    </Button>
+                  </>
+                ) : null}
+              </div>
+            </div>
           ) : schedule ? (
-            <p className="font-semibold">
-              {schedule.times.length > 0 ? `Horarios: ${schedule.times.map((time) => time.slice(0, 5)).join(' · ')}` : 'Sin horarios configurados'}
-            </p>
+            <p className="font-semibold">Horarios: {schedule.times.map((time) => time.slice(0, 5)).join(' · ')}</p>
           ) : null}
         </div>
         <dl className="mt-5 space-y-2 text-muted">
@@ -61,10 +75,15 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
         </dl>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           {treatment.status === 'active' ? (
+            <Button appearance="brand" variant="secondary" asChild>
+              <Link to={`/tratamientos/${treatment.id}/editar`}><Pencil size={19} aria-hidden="true" />Editar tratamiento</Link>
+            </Button>
+          ) : null}
+          {treatment.status === 'active' && !hasNoSchedule ? (
             <Button appearance="brand" asChild>
               <Link to={`/tratamientos/${treatment.id}/horarios`}><Clock size={19} aria-hidden="true" />Configurar horarios</Link>
             </Button>
-          ) : <p className="text-sm text-muted">Este tratamiento finalizó. Podés consultar sus datos y horarios.</p>}
+          ) : treatment.status === 'finished' ? <p className="text-sm text-muted">Este tratamiento finalizó. Podés consultar sus datos y horarios.</p> : null}
           <Link className="treatment-text-link" to={`/tratamientos/${treatment.id}`}>Abrir detalle completo</Link>
         </div>
       </div>
@@ -72,7 +91,7 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
         <Info size={21} className="mt-0.5 shrink-0" aria-hidden="true" />
         <div>
           <h3 className="font-semibold">Funciones en progreso</h3>
-          <p className="mt-1 text-sm">La edición del tratamiento, la indicación transcripta y el registro de tomas según necesidad todavía no están disponibles.</p>
+          <p className="mt-1 text-sm">La indicación transcripta y el registro de tomas según necesidad todavía no están disponibles.</p>
         </div>
       </div>
     </section>

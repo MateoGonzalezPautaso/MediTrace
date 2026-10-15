@@ -1,13 +1,15 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Construction, Package, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Construction, Package, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/Button';
 import { useDayDoses } from '../../hooks/useDayDoses';
 import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
+import { AgendaDaySummary } from './AgendaDaySummary';
 import { AgendaDoseList } from './AgendaDoseList';
+import { AgendaPeriodPicker } from './AgendaPeriodPicker';
 import { AgendaWeek } from './AgendaWeek';
-import { formatFullDate, formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
-import { DOSE_STATUS_ORDER, DOSE_STATUS_STYLES } from './doseStatus';
+import { AgendaWeekSupport } from './AgendaWeekSupport';
+import { clampAgendaDate, formatFullDate, formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
 import { useAgendaView } from './useAgendaView';
 
 export function AgendaPage() {
@@ -15,13 +17,13 @@ export function AgendaPage() {
   const [selectedDate, setSelectedDate] = useState(today);
   const { view, changeView } = useAgendaView();
   const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses, replaceDose } = useDayDoses(selectedDate);
-  const doseCount = day?.doses.length ?? null;
+  const dayIsAvailable = day !== null && day.date <= day.available_until;
+  const doseCount = dayIsAvailable ? day.doses.length : null;
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusDayOnOpen = useRef(false);
   const date = parseLocalDate(selectedDate);
   const isToday = selectedDate === today;
   const dateLabel = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
-  const shortDate = new Intl.DateTimeFormat('es-AR').format(date);
   const weekDates = getWeekDates(selectedDate);
   const isWeekView = view === 'week';
   const previousDisabled = (isWeekView ? weekDates[0] : selectedDate) <= MIN_AGENDA_DATE;
@@ -36,7 +38,7 @@ export function AgendaPage() {
 
   function moveDate(offset: number) {
     const nextValue = shiftDate(selectedDate, offset);
-    setSelectedDate(nextValue < MIN_AGENDA_DATE ? MIN_AGENDA_DATE : nextValue > MAX_AGENDA_DATE ? MAX_AGENDA_DATE : nextValue);
+    setSelectedDate(clampAgendaDate(nextValue));
   }
 
   function openDay(value: string) {
@@ -50,48 +52,40 @@ export function AgendaPage() {
       <div className="agenda-page-heading">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{isWeekView ? 'Tu agenda semanal' : isToday ? 'Tu agenda de hoy' : 'Tu agenda diaria'}</h1>
-          <p className="mt-2 text-muted">{isWeekView ? 'Una mirada a tu semana, con el detalle de cada día.' : <><span className="agenda-date-label">{dateLabel}</span> · organizá tu día.</>}</p>
-        </div>
-        <div className="agenda-date-picker">
-          <label htmlFor="agenda-date" className="inline-flex items-center gap-2 text-sm font-semibold">
-            <CalendarDays size={18} aria-hidden="true" /> Elegir fecha
-          </label>
-          <input id="agenda-date" type="date" value={selectedDate} min={MIN_AGENDA_DATE} max={MAX_AGENDA_DATE}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value && value >= MIN_AGENDA_DATE && value <= MAX_AGENDA_DATE) setSelectedDate(value);
-            }} />
+          {!isWeekView && <p className="mt-2 text-muted"><span className="agenda-date-label">{dateLabel}</span> · organizá tu día.</p>}
         </div>
       </div>
 
-      <div className="agenda-toolbar">
+      <div className="agenda-toolbar" data-view={view}>
         <div className="agenda-view-switch" role="group" aria-label="Vista de la agenda">
           <Button appearance="brand" className="transition-none" variant={isWeekView ? 'secondary' : 'primary'} aria-pressed={!isWeekView} onClick={() => changeView('day')}>Día</Button>
           <Button appearance="brand" className="transition-none" variant={isWeekView ? 'primary' : 'secondary'} aria-pressed={isWeekView} onClick={() => changeView('week')}>Semana</Button>
         </div>
         <div className="agenda-period-navigation" role="group" aria-label={isWeekView ? 'Navegar por semanas' : 'Navegar por días'}>
-          <Button appearance="brand" variant="secondary" className="agenda-day-button px-2" aria-label={isWeekView ? 'Semana anterior' : 'Día anterior'}
+          <Button appearance="brand" variant="secondary" className="agenda-day-button min-w-11 px-2" aria-label={isWeekView ? 'Semana anterior' : 'Día anterior'}
             disabled={previousDisabled} onClick={() => moveDate(isWeekView ? -7 : -1)}><ChevronLeft size={20} aria-hidden="true" /></Button>
-          <Button appearance="brand" variant="secondary" className="px-3" onClick={() => setSelectedDate(today)}>Hoy</Button>
-          <Button appearance="brand" variant="secondary" className="agenda-day-button px-2" aria-label={isWeekView ? 'Semana siguiente' : 'Día siguiente'}
+          <AgendaPeriodPicker selectedDate={selectedDate} today={today} view={view} onSelect={setSelectedDate} />
+          <Button appearance="brand" variant="secondary" className="agenda-day-button min-w-11 px-2" aria-label={isWeekView ? 'Semana siguiente' : 'Día siguiente'}
             disabled={nextDisabled} onClick={() => moveDate(isWeekView ? 7 : 1)}><ChevronRight size={20} aria-hidden="true" /></Button>
         </div>
-        <p id="agenda-period-title" className="agenda-period-label" aria-live="polite" aria-atomic="true">
-          {isWeekView ? <><span className="sr-only">Semana del </span>{formatWeekRange(weekDates)}</> : <>{isToday ? 'Hoy · ' : ''}<time dateTime={selectedDate}>{shortDate}</time></>}
-        </p>
+        <Button appearance="brand" variant="secondary" className="px-3" onClick={() => setSelectedDate(today)}>{isWeekView ? 'Esta semana' : 'Hoy'}</Button>
       </div>
+      <p id="agenda-period-title" className="sr-only" aria-live="polite" aria-atomic="true">
+        {isWeekView ? `Semana del ${formatWeekRange(weekDates)}. Día seleccionado: ${formatFullDate(selectedDate)}.` : formatFullDate(selectedDate)}
+      </p>
 
-      <section className="agenda-progress-notice" aria-labelledby="agenda-progress-title">
+      {!isWeekView && <section className="agenda-progress-notice" aria-labelledby="agenda-progress-title">
         <Construction size={22} aria-hidden="true" className="shrink-0" />
         <div>
           <h2 id="agenda-progress-title" className="font-semibold">Trabajo en progreso</h2>
           <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos y registrar si las tomaste o las omitiste. Posponer, los recordatorios y el stock todavía no están disponibles.</p>
         </div>
-      </section>
+      </section>}
 
-      {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today} onOpenDay={openDay} />}
+      {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today}
+        selectedDay={{ day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses }} onSelectDay={setSelectedDate} onOpenDay={openDay} />}
 
-      <div className={`agenda-columns${isWeekView ? ' agenda-columns-week' : ''}`}>
+      {!isWeekView && <div className="agenda-columns">
         <div className="min-w-0">
           <section className="agenda-reminder" aria-labelledby="agenda-reminder-title">
             <p className="agenda-eyebrow">Próximo recordatorio</p>
@@ -100,7 +94,7 @@ export function AgendaPage() {
             <p className="mt-5 text-sm text-on-brand-muted">Posponer solo cambia el recordatorio, no tu tratamiento.</p>
           </section>
 
-          {!isWeekView && <section className="agenda-card agenda-dose-list mt-6" aria-labelledby="agenda-doses-title">
+          <section className="agenda-card agenda-dose-list mt-6" aria-labelledby="agenda-doses-title">
             <h2 id="agenda-doses-title" ref={dayHeadingRef} tabIndex={-1} aria-describedby="agenda-period-title" className="agenda-eyebrow text-focus focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
               {doseCount === null || doseCount === 0 ? 'Tomas programadas' : `${doseCount} ${doseCount === 1 ? 'toma programada' : 'tomas programadas'}`}
             </h2>
@@ -114,9 +108,9 @@ export function AgendaPage() {
                 <Button appearance="brand" variant="secondary" disabled>Posponer</Button>
               </div>
             </div>
-          </section>}
+          </section>
 
-          <section className={isWeekView ? '' : 'mt-6'} aria-labelledby="agenda-as-needed-title">
+          <section className="mt-6" aria-labelledby="agenda-as-needed-title">
             <h2 id="agenda-as-needed-title" className="text-xl font-semibold">Según necesidad</h2>
             <p id="agenda-as-needed-help" className="mt-2 text-sm text-muted">Las tomas sin horario fijo no generan pendientes. Su consulta y registro están en progreso.</p>
             <Button appearance="brand" variant="secondary" disabled className="mt-3" aria-describedby="agenda-as-needed-help">
@@ -126,27 +120,7 @@ export function AgendaPage() {
         </div>
 
         <aside className="agenda-summary" aria-label="Resumen del día y ayuda">
-          <section className="agenda-card" aria-labelledby="agenda-summary-title">
-            <h2 id="agenda-summary-title" className="text-xl font-semibold">El día en registros</h2>
-            <p className="mt-2 text-sm text-muted"><time dateTime={selectedDate}>{formatFullDate(selectedDate)}</time></p>
-            <p className="mt-3 text-sm text-muted">{doseCount === null ? 'Cargando el recuento…' : `${doseCount} ${doseCount === 1 ? 'programada' : 'programadas'}`}</p>
-            <dl className="mt-5 space-y-5">
-              {DOSE_STATUS_ORDER.map((status) => {
-                const { label, Icon, className } = DOSE_STATUS_STYLES[status];
-                return (
-                  <div key={status} className="flex items-center justify-between gap-3">
-                    <dt className={`agenda-status ${className}`}><Icon size={17} aria-hidden="true" /> {label}</dt>
-                    <dd className="text-xl font-semibold">
-                      {day === null
-                        ? <><span aria-hidden="true">—</span><span className="sr-only">No disponible</span></>
-                        : day.doses.filter((dose) => dose.status === status).length}
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
-            <p className="mt-6 text-sm text-muted">Sin registro no significa omitida. Incluye también las tomas futuras del día.</p>
-          </section>
+          <AgendaDaySummary selectedDate={selectedDate} day={day} loadError={dosesError} />
 
           <div className="agenda-stock">
             <section className="agenda-stock-panel" aria-labelledby="agenda-stock-title">
@@ -165,7 +139,8 @@ export function AgendaPage() {
             <p className="mt-4 text-sm font-semibold text-focus">Historial · en progreso</p>
           </section>
         </aside>
-      </div>
+      </div>}
+      {isWeekView && <AgendaWeekSupport selectedDate={selectedDate} day={day} loadError={dosesError} />}
       <footer className="agenda-footer">
         Los registros son autorreportes: no verifican la ingesta. MediTrace no realiza diagnósticos ni ajusta dosis; no sustituye la consulta profesional ni los canales de urgencia.
       </footer>

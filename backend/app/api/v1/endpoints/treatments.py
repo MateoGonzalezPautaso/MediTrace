@@ -8,6 +8,7 @@ from app.schemas.treatment import (
     TreatmentCreate,
     TreatmentDetailRead,
     TreatmentStatusFilter,
+    TreatmentUpdate,
 )
 from app.services import treatment_service
 
@@ -58,4 +59,29 @@ async def get_treatment(
     treatment_id: int, db: DbSession, current_user: CurrentUser
 ) -> TreatmentDetailRead:
     treatment = await treatment_service.get_owned_treatment(db, current_user, treatment_id)
+    return TreatmentDetailRead.from_treatment(treatment, account_today(current_user.timezone))
+
+
+@router.patch(
+    "/{treatment_id}",
+    response_model=TreatmentDetailRead,
+    responses={
+        401: {"description": "Falta el token de acceso."},
+        403: {"description": "Falta el consentimiento vigente (code: consent_required)."},
+        404: {"description": "Tratamiento no encontrado, o medicamento inválido o ajeno."},
+        409: {"description": "El tratamiento ya finalizó."},
+    },
+)
+async def update_treatment(
+    treatment_id: int,
+    data: TreatmentUpdate,
+    db: DbSession,
+    current_user: ConsentedUser,
+) -> TreatmentDetailRead:
+    """Modifica el tratamiento configurado (HU09).
+
+    Solo se cambian los campos enviados. La modificación alcanza a las tomas
+    futuras que nadie registró; las ya registradas no se tocan.
+    """
+    treatment = await treatment_service.update_treatment(db, current_user, treatment_id, data)
     return TreatmentDetailRead.from_treatment(treatment, account_today(current_user.timezone))

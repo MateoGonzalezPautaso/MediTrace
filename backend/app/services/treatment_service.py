@@ -1,14 +1,20 @@
+from datetime import time
+
 from fastapi import HTTPException, status
-from sqlalchemy import case, select
+from sqlalchemy import case, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
+from app.api.errors import validation_error
 from app.core.timezone import account_today
 from app.models.audit import AuditAction
 from app.models.medication import Medication
 from app.models.treatment import Treatment, active_treatment_clause
+from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
-from app.schemas.treatment import TreatmentCreate, TreatmentStatusFilter
+from app.schemas.schedule import required_times_per_day, spacing_error, times_count_message
+from app.schemas.treatment import TreatmentCreate, TreatmentStatusFilter, TreatmentUpdate
+from app.services import dose_service
 from app.services.audit_service import record_audit
 from app.services.medication_service import get_owned_medication
 
@@ -85,3 +91,105 @@ async def get_owned_treatment(db: AsyncSession, user: User, treatment_id: int) -
             detail="Tratamiento no encontrado.",
         )
     return treatment
+
+
+# Fields that decide WHEN the doses fall due. The others (medication and quantity)
+# are read from the treatment every time the agenda is served, so changing them
+# needs no rebuild of the future doses. A change of ``times`` also rebuilds them.
+_DOSE_FIELDS = ("frequency_hours", "start_date", "end_date")
+
+
+async def _replace_times(
+    db: AsyncSession, treatment_id: int, times: list[time]
+) -> None:
+    """Swap the stored times of a treatment for ``times``."""
+    await db.execute(
+        delete(TreatmentSchedule).where(TreatmentSchedule.treatment_id == treatment_id)
+    )
+    db.add_all(TreatmentSchedule(treatment_id=treatment_id, time_of_day=value) for value in times)
+
+
+async def update_treatment(
+    db: AsyncSession, user: User, treatment_id: int, data: TreatmentUpdate
+) -> Treatment:
+    """Modify the configuration of a treatment (HU09).
+
+    Only the fields sent are changed. When the frequency or the times change they
+    are checked together against the resulting frequency, and the future doses
+    nobody registered yet are rebuilt (``dose_service.regenerate_doses``); the ones
+    already recorded and the past ones are kept exactly as they were. Nothing
+    clinical is decided here: the backend only checks that the result is coherent.
+
+    Raises:
+        HTTPException: 404 when the treatment is missing or belongs to another
+            account, or when the new medication is missing, foreign or deleted;
+            409 when the treatment already finished.
+    """
+    treatment = await get_owned_treatment(db, user, treatment_id)
+    if not treatment.is_active_on(account_today(user.timezone)):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="El tratamiento ya finalizó: no se puede modificar.",
+        )
+
+    changes = data.model_dump(exclude_unset=True)
+
+    if "medication_id" in changes and changes["medication_id"] != treatment.medication_id:
+        new_medication_id = changes["medication_id"]
+        assert new_medication_id is not None
+        await get_owned_medication(db, user, new_medication_id)
+
+    # The duration rules are checked against the resulting state, so a partial
+    # payload is valid as long as the treatment stays coherent.
+    start_date = changes.get("start_date", treatment.start_date)
+    end_date = changes.get("end_date", treatment.end_date)
+    is_continuous = changes.get("is_continuous", treatment.is_continuous)
+    if is_continuous and end_date is not None:
+        raise validation_error(
+            ("end_date",), "Un tratamiento continuo no puede tener fecha de finalización."
+        )
+    if not is_continuous and end_date is None:
+        raise validation_error(
+            ("end_date",), "Indicá una fecha de finalización o establecé que es continuo."
+        )
+    if end_date is not None and end_date < start_date:
+        raise validation_error(
+            ("end_date",), "La fecha de finalización no puede ser anterior a la de inicio."
+        )
+
+    # The times are checked against the resulting frequency (not the stored one),
+    # so changing the frequency and the times together is valid in one step.
+    frequency_hours = changes.get("frequency_hours", treatment.frequency_hours)
+    previous_times = await dose_service.list_times(db, treatment.id)
+    times = changes.get("times", previous_times)
+    if times and ("times" in changes or "frequency_hours" in changes):
+        required = required_times_per_day(frequency_hours)
+        if len(times) != required:
+            raise validation_error(("times",), times_count_message(frequency_hours))
+        spacing_problem = spacing_error(frequency_hours, times)
+        if spacing_problem is not None:
+            raise validation_error(("times",), spacing_problem)
+
+    for field, value in changes.items():
+        if field != "times":
+            setattr(treatment, field, value)
+
+    if "times" in changes:
+        await _replace_times(db, treatment.id, times)
+
+    # Rebuild only when something that decides the due instants changed and there
+    # are times to schedule; without a schedule there is nothing to regenerate.
+    if times and ("times" in changes or any(field in changes for field in _DOSE_FIELDS)):
+        await dose_service.regenerate_doses(
+            db, user, treatment, previous_times=previous_times, times=times
+        )
+
+    record_audit(
+        db,
+        AuditAction.TREATMENT_UPDATED,
+        user_id=user.id,
+        resource_type="treatment",
+        resource_id=treatment.id,
+    )
+    await db.commit()
+    return await get_owned_treatment(db, user, treatment.id)

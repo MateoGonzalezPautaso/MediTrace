@@ -63,12 +63,110 @@ beforeEach(() => {
   fetchConsentHistory.mockReset().mockResolvedValue(HISTORY);
   grantConsent.mockReset();
   revokeConsent.mockReset();
+  window.localStorage.clear();
+  document.documentElement.style.fontSize = '';
+  delete document.documentElement.dataset.highContrast;
 });
 
 describe('PrivacyPage', () => {
+  it('shows the current conditions without fabricating historical versions or actions', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByRole('button', { name: 'Revocar el consentimiento' });
+    expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('aria-current', 'page');
+    await user.click(screen.getByText('Leer las condiciones vigentes'));
+    expect(screen.getByText('Aviso sintético.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Solicitar exportación|Eliminar cuenta|Guardar recordatorios|Solicitar permiso/ })).not.toBeInTheDocument();
+  });
+
+  it('loads and retries consent independently from the current notice', async () => {
+    const user = userEvent.setup();
+    fetchConsentState.mockRejectedValueOnce(new Error('offline'));
+    renderPage();
+    await screen.findByText('No pudimos leer tu consentimiento');
+    expect(screen.getByText('Aviso sintético.')).toBeVisible();
+    fetchConsentState.mockResolvedValue(GRANTED);
+    await user.click(screen.getByRole('button', { name: 'Volver a intentar' }));
+    expect(await screen.findByText('Tu consentimiento está vigente')).toBeInTheDocument();
+  });
+
   it('uses voseo in the introduction', async () => {
     renderPage();
     expect(await screen.findByText(/cambiá tu decisión cuando quieras/)).toBeInTheDocument();
+  });
+
+  it('keeps consent available when the history fails and retries only the history', async () => {
+    const user = userEvent.setup();
+    fetchConsentHistory.mockRejectedValueOnce(new Error('synthetic history failure'));
+    const { container } = renderPage();
+
+    expect(await screen.findByText('Tu consentimiento está vigente')).toBeInTheDocument();
+    await screen.findByText('No pudimos actualizar tu historial');
+    expect(screen.queryByText('No pudimos leer tu consentimiento')).not.toBeInTheDocument();
+    expect(screen.queryByText('Todavía no hay decisiones registradas.')).not.toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Reintentar historial' }));
+    expect(await screen.findByRole('table')).toBeInTheDocument();
+    expect(fetchConsentHistory).toHaveBeenCalledTimes(2);
+    expect(fetchConsentState).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('No pudimos actualizar tu historial')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Historial de decisiones' })).toHaveFocus();
+  });
+
+  it('shows a successful revocation when reloading the history fails', async () => {
+    const user = userEvent.setup();
+    revokeConsent.mockResolvedValue(REVOCATION);
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
+    fetchConsentState.mockResolvedValue(REVOKED);
+    fetchConsentHistory.mockRejectedValue(new Error('synthetic history failure'));
+    await user.click(screen.getByRole('button', { name: 'Confirmar revocación' }));
+
+    await screen.findByText('No pudimos actualizar tu historial');
+    expect(screen.getByText(REVOCATION.message)).toBeInTheDocument();
+    expect(screen.getByText('No tenés un consentimiento vigente')).toBeInTheDocument();
+    expect(screen.queryByText('Tu consentimiento está vigente')).not.toBeInTheDocument();
+    expect(screen.queryByText('No pudimos leer tu consentimiento')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Revocar el consentimiento' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Qué pasa ahora' })).toHaveFocus();
+  });
+
+  it('preserves the confirmed revocation and reason when both background reads fail', async () => {
+    const user = userEvent.setup();
+    revokeConsent.mockResolvedValue(REVOCATION);
+    renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
+    await user.type(screen.getByLabelText('Motivo (opcional)'), 'Motivo sintético');
+    fetchConsentState.mockRejectedValue(new Error('synthetic state failure'));
+    fetchConsentHistory.mockRejectedValue(new Error('synthetic history failure'));
+    await user.click(screen.getByRole('button', { name: 'Confirmar revocación' }));
+
+    await screen.findByText('No pudimos leer tu consentimiento');
+    await screen.findByText('No pudimos actualizar tu historial');
+    expect(revokeConsent).toHaveBeenCalledExactlyOnceWith({ reason: 'Motivo sintético' });
+    expect(screen.getByText(/La revocación ya fue confirmada/)).toBeInTheDocument();
+    expect(screen.getByText('No tenés un consentimiento vigente')).toBeInTheDocument();
+    expect(screen.getByText(/Lo revocaste el/)).toHaveTextContent('Motivo: Motivo sintético.');
+    expect(screen.queryByText('Tu consentimiento está vigente')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Qué pasa ahora' })).toHaveFocus();
+  });
+
+  it('preserves the confirmed acceptance when the history cannot be refreshed', async () => {
+    const user = userEvent.setup();
+    fetchConsentState.mockResolvedValue(REVOKED);
+    grantConsent.mockResolvedValue(GRANTED);
+    renderPage();
+    const accept = await screen.findByRole('button', { name: 'Aceptar las condiciones (versión 1.1)' });
+    fetchConsentState.mockResolvedValue(GRANTED);
+    fetchConsentHistory.mockRejectedValue(new Error('synthetic history failure'));
+    await user.click(accept);
+
+    await screen.findByText('No pudimos actualizar tu historial');
+    expect(grantConsent).toHaveBeenCalledExactlyOnceWith({ granted: true, policy_version: '1.1' });
+    expect(screen.getByText('Tu consentimiento está vigente')).toBeInTheDocument();
+    expect(screen.queryByText('No tenés un consentimiento vigente')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tu consentimiento' })).toHaveFocus();
   });
 
   it('keeps the revocation result mounted while it reloads and focuses its heading', async () => {
@@ -175,6 +273,7 @@ describe('PrivacyPage', () => {
     await waitFor(() => expect(alert).toHaveFocus());
     // The step stays open so the person can try again.
     expect(screen.getByRole('button', { name: 'Confirmar revocación' })).toBeEnabled();
+    expect(screen.getByText('Tu consentimiento está vigente')).toBeInTheDocument();
   });
 
   it('moves the focus to the error when accepting fails', async () => {
@@ -196,10 +295,12 @@ describe('PrivacyPage', () => {
     const region = await screen.findByRole('region', { name: 'Historial de decisiones (desplazable)' });
     expect(region).toHaveAttribute('tabindex', '0');
     expect(within(region).getByRole('table')).toBeInTheDocument();
-    // Tab reaches the region after the revoke button.
+    // Tab reaches the history through the conditions and reading controls.
     await user.click(screen.getByRole('button', { name: 'Revocar el consentimiento' }));
     await user.keyboard('{Escape}');
-    await user.tab();
+    for (let step = 0; step < 8 && document.activeElement !== region; step += 1) {
+      await user.tab();
+    }
     expect(region).toHaveFocus();
     const results = await axe(container, { rules: { 'scrollable-region-focusable': { enabled: true } } });
     expect(results.violations).toEqual([]);

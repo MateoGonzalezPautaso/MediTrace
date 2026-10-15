@@ -34,7 +34,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
 
   useEffect(() => {
     if (mode === 'confirm-delete') {
-      // El foco arranca en la opción segura.
+      // Start on the safe option when confirming a deletion.
       itemRef.current
         ?.querySelector<HTMLButtonElement>('[data-action="cancel-delete"]')
         ?.focus();
@@ -81,8 +81,8 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
 
   if (mode === 'edit') {
     return (
-      <li className="rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-300">
-        <h3 className="mb-4 text-lg font-semibold text-slate-900">
+      <li ref={itemRef} className="medication-item medication-item-editing">
+        <h3 className="mb-5 text-lg font-semibold">
           Editar {medication.name}
         </h3>
         <MedicationForm
@@ -101,17 +101,17 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
   return (
     <li
       ref={itemRef}
-      className="flex flex-col gap-4 rounded-xl bg-white p-6 shadow-sm ring-1 ring-slate-300"
+      className="medication-item"
     >
       <div className="flex items-start gap-3">
-        <Pill className="mt-1 size-5 shrink-0 text-blue-800" aria-hidden="true" />
+        <span className="medication-item-icon"><Pill className="size-5 shrink-0" aria-hidden="true" /></span>
         <div className="min-w-0">
-          <h3 className="text-lg font-semibold text-slate-900 break-words">{medication.name}</h3>
-          <p className="text-slate-700 break-words">{medication.presentation}</p>
+          <h3 className="text-lg font-semibold break-words">{medication.name}</h3>
+          <p className="mt-1 text-muted break-words">{medication.presentation}</p>
         </div>
       </div>
 
-      <div aria-live="assertive">
+      <div aria-live="assertive" className="medication-item-feedback">
         {actionError !== null ? (
           <Alert tone="error" title={actionError} focusRef={actionErrorRef}>
             {requiresConsent ? <ConsentRequiredLink /> : null}
@@ -130,24 +130,17 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
               backToView('delete');
             }
           }}
-          className="flex flex-col gap-3 rounded-lg bg-red-50 p-4 ring-1 ring-red-300"
+          className="medication-delete-confirmation"
         >
-          <p className="font-semibold text-red-900">
+          <p className="font-semibold">
             ¿Querés eliminar «{medication.name}»? Esta acción no se puede deshacer.
           </p>
-          <p className="text-sm text-red-900">
+          <p className="text-sm">
             Si lo usaste en tratamientos finalizados, ese historial se conserva.
           </p>
           <div className="flex flex-wrap gap-3">
             <Button
-              type="button"
-              className="bg-red-700 hover:bg-red-800"
-              disabled={isDeleting}
-              onClick={() => void handleDelete()}
-            >
-              {isDeleting ? 'Eliminando…' : 'Sí, eliminar'}
-            </Button>
-            <Button
+              appearance="brand"
               data-action="cancel-delete"
               type="button"
               variant="secondary"
@@ -156,11 +149,21 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
             >
               Cancelar
             </Button>
+            <Button
+              appearance="brand"
+              type="button"
+              className="bg-danger hover:bg-danger"
+              disabled={isDeleting}
+              onClick={() => void handleDelete()}
+            >
+              {isDeleting ? 'Eliminando…' : 'Sí, eliminar'}
+            </Button>
           </div>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-3">
+        <div className="medication-item-actions">
           <Button
+            appearance="brand"
             data-action="edit"
             type="button"
             variant="secondary"
@@ -170,10 +173,11 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
               setMode('edit');
             }}
           >
-            <Pencil className="size-5" aria-hidden="true" />
+            <Pencil className="size-4 shrink-0" aria-hidden="true" />
             Editar
           </Button>
           <Button
+            appearance="brand"
             data-action="delete"
             type="button"
             variant="secondary"
@@ -183,7 +187,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
               setMode('confirm-delete');
             }}
           >
-            <Trash2 className="size-5" aria-hidden="true" />
+            <Trash2 className="size-4 shrink-0" aria-hidden="true" />
             Eliminar
           </Button>
         </div>

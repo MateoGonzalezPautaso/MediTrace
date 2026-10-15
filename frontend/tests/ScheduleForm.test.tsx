@@ -188,5 +188,6 @@ describe('ScheduleForm', () => {
       'Los horarios tienen que estar separados cada 12 horas (con hasta 60 minutos de diferencia).',
     )).toBeInTheDocument();
     expect(submit).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText('Los horarios tienen que estar separados cada 12 horas (con hasta 60 minutos de diferencia).').closest('[tabindex]')).toHaveFocus());
   });
 });

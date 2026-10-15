@@ -65,6 +65,15 @@ export function repeatsDaily(frequencyHours: number): boolean {
   return frequencyHours <= 24 && 24 % frequencyHours === 0;
 }
 
+/**
+ * Cuántos horarios pide una frecuencia, con la misma regla que el backend
+ * (`required_times_per_day`): uno por toma del día si se repite todos los días
+ * igual, o uno solo (el de la primera toma) si no.
+ */
+export function requiredTimesFor(frequencyHours: number): number {
+  return repeatsDaily(frequencyHours) ? 24 / frequencyHours : 1;
+}
+
 /** Misma regla y mismo texto que el backend (`schedule_service`). */
 export function timesCountMessage(frequencyHours: number, requiredTimes: number): string {
   if (!repeatsDaily(frequencyHours)) {
@@ -152,7 +161,7 @@ export function useScheduleForm(
   const [errors, setErrors] = useState<ScheduleFormErrors>({ times: [] });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitAttempt, setSubmitAttempt] = useState(0);
-  // Grows each time the server rejects a submit without pointing at a time.
+  // Grows when a failed submit has no individual time to focus.
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [firstInvalidIndex, setFirstInvalidIndex] = useState<number | null>(null);
   // Índice del horario recién agregado, para llevarle el foco.
@@ -189,6 +198,7 @@ export function useScheduleForm(
     const invalidIndex = validation.times.findIndex((message) => message !== undefined);
     setFirstInvalidIndex(invalidIndex === -1 ? null : invalidIndex);
     if (hasScheduleErrors(validation)) {
+      if (invalidIndex === -1) setFailedSubmitCount((current) => current + 1);
       setErrors({
         ...validation,
         form: validation.form ?? 'Revisá los horarios marcados para poder continuar.',

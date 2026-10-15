@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
@@ -13,6 +13,12 @@ import { TreatmentForm } from './TreatmentForm';
 export function TreatmentPage() {
   const { medications, isLoading, loadError, reload } = useMedications();
   const [created, setCreated] = useState<TreatmentDetail | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  function handleReload() {
+    headingRef.current?.focus();
+    reload();
+  }
 
   async function handleCreate(payload: TreatmentPayload): Promise<void> {
     setCreated(null);
@@ -20,27 +26,51 @@ export function TreatmentPage() {
   }
 
   return (
-    <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-10">
-      <h1 className="text-2xl font-bold text-slate-900">Crear tratamiento</h1>
-      <p className="mt-2 text-slate-700">
+    <main id="contenido-principal" tabIndex={-1} className="agenda-content treatment-create-page focus:outline-none">
+      <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-semibold tracking-tight focus:outline-none sm:text-4xl">Crear tratamiento</h1>
+      <p className="mt-2 max-w-2xl text-muted">
         Cargá el tratamiento según tu indicación profesional. Los campos marcados con
         {' '}<span aria-hidden="true">*</span> son obligatorios.
       </p>
-      <div className="mt-8">
+      <div aria-live="polite" aria-atomic="true">
+        {created ? (
+          <div className="mt-6">
+            <Alert tone="success" title="Tratamiento creado correctamente">
+              <p>
+                {created.medication.name}: {formatQuantity(created.quantity)} por toma,{' '}
+                {formatFrequency(created.frequency_hours).toLowerCase()}.
+              </p>
+              <p>
+                Inicio: {formatEffectiveDate(created.start_date)}. {created.end_date === null
+                  ? 'Tratamiento continuo, sin fecha de finalización.'
+                  : `Finalización: ${formatEffectiveDate(created.end_date)}.`}
+              </p>
+              <Link to={`/tratamientos/${created.id}/horarios`} className="treatment-text-link mt-2 underline">
+                Configurar los horarios de las tomas
+              </Link>
+            </Alert>
+          </div>
+        ) : null}
+      </div>
+      <div className="treatment-create-card mt-6">
         {isLoading ? (
-          <p aria-live="polite">Cargando tus medicamentos…</p>
+          <p role="status" className="text-muted">Cargando tus medicamentos…</p>
         ) : loadError ? (
-          <div className="flex flex-col items-start gap-4">
+          <div className="flex flex-col items-start gap-4" role="alert">
             <Alert tone="error" title="No pudimos cargar tus medicamentos">
               <p>{loadError}</p>
             </Alert>
-            <Button type="button" variant="secondary" onClick={reload}>
+            <Button appearance="brand" type="button" variant="secondary" onClick={handleReload}>
               Reintentar
             </Button>
           </div>
         ) : medications.length === 0 ? (
-          <Alert tone="info" title="Primero registrá un medicamento">
-            <Link to="/medicamentos" className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
+          <Alert
+            tone="info"
+            title="Primero registrá un medicamento"
+            className="bg-agenda-soft text-ink ring-0 [&>svg]:text-focus"
+          >
+            <Link to="/medicamentos" className="treatment-text-link underline">
               Ir a mis medicamentos
             </Link>
           </Alert>
@@ -48,24 +78,9 @@ export function TreatmentPage() {
           <TreatmentForm medications={medications} onSubmit={handleCreate} />
         )}
       </div>
-      <div aria-live="polite" className="mt-6">
-        {created ? (
-          <Alert tone="success" title="Tratamiento creado correctamente">
-            <p>
-              {created.medication.name}: {formatQuantity(created.quantity)} por toma,{' '}
-              {formatFrequency(created.frequency_hours).toLowerCase()}.
-            </p>
-            <p>
-              Inicio: {formatEffectiveDate(created.start_date)}. {created.end_date === null
-                ? 'Tratamiento continuo, sin fecha de finalización.'
-                : `Finalización: ${formatEffectiveDate(created.end_date)}.`}
-            </p>
-            <Link to={`/tratamientos/${created.id}/horarios`} className="inline-flex min-h-11 items-center rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
-              Configurar los horarios de las tomas
-            </Link>
-          </Alert>
-        ) : null}
-      </div>
+      <footer className="agenda-footer">
+        <p>MediTrace no realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de salud.</p>
+      </footer>
     </main>
   );
 }

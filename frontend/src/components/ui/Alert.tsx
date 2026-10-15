@@ -51,7 +51,7 @@ export function Alert({ tone, title, children, className, focusRef }: AlertProps
       )}
     >
       <Icon className={cn('mt-0.5 size-5 shrink-0', TONE_ICON_CLASSES[tone])} aria-hidden="true" />
-      <div className="flex flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
         <p className="font-semibold">{title}</p>
         {children ? <div className="text-sm">{children}</div> : null}
       </div>

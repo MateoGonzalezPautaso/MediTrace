@@ -97,6 +97,53 @@ describe('validateMedicationForm', () => {
 });
 
 describe('MedicationsPage', () => {
+  it.each(['/medicamentos', '/medicamentos/', '/MEDICAMENTOS'])('uses the shared workspace and an explicit form navigation link from %s', async (path) => {
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+    await waitForList();
+
+    expect(screen.getByRole('link', { name: 'Medicamentos' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    const main = screen.getByRole('main');
+    expect(main).toHaveAttribute('tabindex', '-1');
+    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
+    expect(within(main).getAllByRole('button', { name: 'Agregar medicamento' })).toEqual([within(form).getByRole('button', { name: 'Agregar medicamento' })]);
+    const formLink = screen.getByRole('link', { name: 'Ir al formulario' });
+    expect(formLink).toHaveAttribute('href', '#medication-create');
+    await user.click(formLink);
+    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveFocus();
+    expect(within(form).getByLabelText(/^presentación/i)).toHaveAccessibleDescription(expect.stringContaining('no es la cantidad indicada para cada toma'));
+  });
+
+  it('lets the empty state navigate to the form without a duplicate add action', async () => {
+    const user = userEvent.setup();
+    listMedications.mockResolvedValue([]);
+    const { container } = renderPage();
+    await screen.findByRole('heading', { name: 'Todavía no registraste medicamentos' });
+    await user.click(screen.getByRole('link', { name: 'Ir al formulario' }));
+    expect(screen.getByRole('heading', { name: 'Todavía no registraste medicamentos' })).toBeInTheDocument();
+    expect(screen.getByLabelText(/^nombre del medicamento/i)).toHaveFocus();
+    expect(screen.getAllByRole('button', { name: 'Agregar medicamento' })).toHaveLength(1);
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it.each([false, true])('keeps a newly created medication when a late list response arrives (includes creation: %s)', async (includesCreated) => {
+    const user = userEvent.setup();
+    let resolveList: (items: Medication[]) => void = () => { throw new Error('List request has not started.'); };
+    listMedications.mockImplementation(() => new Promise<Medication[]>((resolve) => { resolveList = resolve; }));
+    createMedication.mockResolvedValue(medication(3, 'Nuevo sintético', 'Gotas 20 ml'));
+    renderPage();
+    const form = await screen.findByRole('form', { name: 'Agregar medicamento' });
+    await user.type(within(form).getByLabelText(/^nombre del medicamento/i), 'Nuevo sintético');
+    await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
+    await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
+    expect(await screen.findByText('Se agregó «Nuevo sintético» a tus medicamentos.')).toBeInTheDocument();
+    resolveList([medication(1, 'Ácido sintético'), ...(includesCreated ? [medication(3, 'Nuevo sintético', 'Gotas 20 ml')] : [])]);
+    const list = await waitForList();
+    expect(within(list).getByRole('heading', { name: 'Nuevo sintético' })).toBeInTheDocument();
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+  });
+
   it('lists the medications sorted by name and has no axe violations', async () => {
     const { container } = renderPage();
     const list = await waitForList();
@@ -308,6 +355,7 @@ describe('MedicationsPage', () => {
     expect(await screen.findByText(/No pudimos conectar con el servidor/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await waitForList()).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Medicamentos registrados' })).toHaveFocus();
     expect(listMedications).toHaveBeenCalledTimes(2);
   });
 });

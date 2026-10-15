@@ -47,10 +47,33 @@ function renderPage(path = '/tratamientos/3/horarios') {
 beforeEach(() => {
   refreshSession.mockReset().mockResolvedValue(SESSION);
   getSchedule.mockReset().mockResolvedValue(SCHEDULE);
+  getTreatment.mockReset().mockResolvedValue(TREATMENT);
   updateSchedule.mockReset();
 });
 
 describe('SchedulePage', () => {
+  it.each(['/tratamientos/3/horarios', '/tratamientos/3/horarios/', '/TRATAMIENTOS/3/HORARIOS'])('uses the workspace shell and identifies the treatment at %s', async (path) => {
+    renderPage(path);
+    expect(await screen.findByRole('heading', { name: TREATMENT.medication.name })).toBeInTheDocument();
+    expect(screen.getByText(TREATMENT.medication.presentation)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Tratamientos' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'MediTrace, inicio' })).toBeInTheDocument();
+    expect(document.title).toBe('Configurar horarios | MediTrace');
+  });
+
+  it('retries treatment identity independently without discarding edited times', async () => {
+    getTreatment.mockRejectedValueOnce(new Error('Synthetic detail failure'));
+    const user = userEvent.setup();
+    renderPage();
+    fireEvent.change(await screen.findByLabelText(/^horario 1/i), { target: { value: '08:00' } });
+    await user.click(await screen.findByRole('button', { name: 'Reintentar tratamiento' }));
+    expect(await screen.findByRole('heading', { name: TREATMENT.medication.name })).toHaveFocus();
+    expect(screen.getByLabelText(/^horario 1/i)).toHaveValue('08:00');
+    expect(getSchedule).toHaveBeenCalledTimes(1);
+    expect(getTreatment).toHaveBeenCalledTimes(2);
+  });
+
   it('loads the treatment schedule and saves it with the session token', async () => {
     const user = userEvent.setup();
     updateSchedule.mockResolvedValue({ ...SCHEDULE, times: ['08:00', '20:00'] });
@@ -60,6 +83,9 @@ describe('SchedulePage', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
     expect(await screen.findByText('Horarios guardados correctamente')).toBeInTheDocument();
     expect(screen.getByText('Tomas a las 08:00, 20:00.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('Horarios guardados correctamente').closest('[tabindex]')).toHaveFocus());
+    fireEvent.change(screen.getByLabelText(/^horario 1/i), { target: { value: '09:00' } });
+    expect(screen.queryByText('Horarios guardados correctamente')).not.toBeInTheDocument();
     expect(getSchedule).toHaveBeenCalledWith(3);
     expect(updateSchedule).toHaveBeenCalledExactlyOnceWith(3, { times: ['08:00', '20:00'] });
     expect(document.title).toBe('Configurar horarios | MediTrace');
@@ -92,6 +118,7 @@ describe('SchedulePage', () => {
     await user.click(await screen.findByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByLabelText(/^horario 1/i)).toBeInTheDocument();
     expect(getSchedule).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveFocus();
   });
 
   it('redirects an invalid treatment id to the treatment list', async () => {

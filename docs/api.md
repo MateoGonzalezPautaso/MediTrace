@@ -60,8 +60,11 @@ Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos fi
 | POST | `/treatments` | Sí | Sí | `201` `TreatmentDetailRead` | `403` · `404` medicamento inexistente, ajeno o eliminado · `422` |
 | GET | `/treatments` | Sí | No | `200` lista, activos primero y luego por nombre de medicamento | `422` filtro o paginación inválidos |
 | GET | `/treatments/{id}` | Sí | No | `200` `TreatmentDetailRead` | `404` |
+| PATCH | `/treatments/{id}` | Sí | Sí | `200` `TreatmentDetailRead` | `403` · `404` tratamiento o medicamento inexistente/ajeno · `409` tratamiento finalizado · `422` sin cambios, valores nulos, duración incoherente, u horarios que no cierran con la frecuencia |
 
-`GET /treatments` acepta `status=all|active|finished` (por defecto `all`). `TreatmentDetailRead` incluye el medicamento embebido, `is_active`, `status` (`active`/`finished`) y `status_label` («Activo»/«Finalizado»). Todavía no hay modificación de tratamientos (HU09).
+`GET /treatments` acepta `status=all|active|finished` (por defecto `all`). `TreatmentDetailRead` incluye el medicamento embebido, `is_active`, `status` (`active`/`finished`) y `status_label` («Activo»/«Finalizado»).
+
+`PATCH /treatments/{id}` (HU09) modifica solo los campos enviados: `medication_id`, `quantity`, `frequency_hours`, `start_date`, `end_date`, `is_continuous` y, opcionalmente, `times`. Las reglas de duración (continuo vs. con fecha, orden de las fechas) se validan contra el estado resultante, no solo contra lo enviado, y se reportan en `["body", "end_date"]`. Enviar `times` (mismo formato que el horario) edita los horarios en el mismo paso; se validan contra la frecuencia resultante, así que se puede cambiar frecuencia y horarios juntos. Si cambia la frecuencia o los horarios sin mandar `times`, y la cantidad de horarios guardados ya no corresponde, responde `422` en `["body", "times"]`. La modificación alcanza a las tomas futuras que nadie registró; las pasadas y las registradas quedan intactas (ver Horarios).
 
 ### Horarios (`/treatments/{treatment_id}/schedule`)
 

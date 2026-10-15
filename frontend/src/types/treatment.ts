@@ -24,3 +24,12 @@ export interface TreatmentPayload {
   end_date: string | null;
   is_continuous: boolean;
 }
+
+/**
+ * `PATCH /treatments/{id}` changes only the fields it receives. `times` is sent
+ * together with the rest when the treatment already has a schedule, so the new
+ * frequency and the new times are validated as a whole in one step.
+ */
+export interface TreatmentUpdatePayload extends TreatmentPayload {
+  times?: string[];
+}

@@ -1,17 +1,19 @@
 import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useTreatmentSchedule } from '../../hooks/useTreatmentSchedule';
+import { useTreatment } from '../../hooks/useTreatments';
 import type { SchedulePayload } from '../../types/schedule';
+import { formatQuantity } from '../../utils/treatment';
 import { ScheduleForm } from './ScheduleForm';
 
 export function SchedulePage() {
   const { treatmentId } = useParams();
   const id = Number(treatmentId);
-  if (!/^[1-9]\d*$/.test(treatmentId ?? '')) {
+  if (!/^[1-9]\d*$/.test(treatmentId ?? '') || !Number.isSafeInteger(id)) {
     return <Navigate to="/tratamientos" replace />;
   }
   return <ScheduleContent key={id} treatmentId={id} />;
@@ -19,7 +21,25 @@ export function SchedulePage() {
 
 function ScheduleContent({ treatmentId }: { treatmentId: number }) {
   const { schedule, isLoading, loadError, reload, saveSchedule } = useTreatmentSchedule(treatmentId);
+  const { treatment, isLoading: isTreatmentLoading, loadError: treatmentError, reload: reloadTreatment } = useTreatment(treatmentId);
   const [saved, setSaved] = useState<string[] | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const treatmentHeadingRef = useRef<HTMLHeadingElement>(null);
+  const successRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (saved !== null) successRef.current?.focus();
+  }, [saved]);
+
+  function handleReload() {
+    headingRef.current?.focus();
+    reload();
+  }
+
+  function handleTreatmentReload() {
+    treatmentHeadingRef.current?.focus();
+    reloadTreatment();
+  }
 
   async function handleSave(payload: SchedulePayload): Promise<void> {
     setSaved(null);
@@ -28,40 +48,60 @@ function ScheduleContent({ treatmentId }: { treatmentId: number }) {
   }
 
   return (
-    <main id="contenido-principal" className="mx-auto w-full max-w-3xl px-4 py-10">
-      <Link to={`/tratamientos/${treatmentId}`} className="inline-flex min-h-11 items-center gap-2 rounded font-semibold text-blue-800 underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-800">
-        <ArrowLeft className="size-5" aria-hidden="true" />
+    <main id="contenido-principal" tabIndex={-1} className="agenda-content treatment-schedule-page focus:outline-none">
+      <Link to={`/tratamientos/${treatmentId}`} className="treatment-text-link">
+        <ArrowLeft className="size-5 shrink-0" aria-hidden="true" />
         Volver al tratamiento
       </Link>
-      <h1 className="mt-6 text-2xl font-bold text-slate-900">Configurar horarios</h1>
-      <p className="mt-2 text-slate-700">
+      <h1 ref={headingRef} tabIndex={-1} className="mt-6 rounded text-3xl font-semibold tracking-tight sm:text-4xl">Configurar horarios</h1>
+      <p className="mt-2 max-w-2xl text-muted">
         Definí a qué hora corresponde cada toma, según tu indicación profesional. Los campos
         marcados con <span aria-hidden="true">*</span> son obligatorios.
       </p>
-      <div className="mt-8">
-        {isLoading ? (
-          <p aria-live="polite">Cargando los horarios del tratamiento…</p>
-        ) : loadError || schedule === null ? (
-          <div className="flex flex-col items-start gap-4">
-            <Alert tone="error" title="No pudimos cargar los horarios">
-              <p>{loadError}</p>
-            </Alert>
-            <Button type="button" variant="secondary" onClick={reload}>
-              Reintentar
-            </Button>
-          </div>
-        ) : (
-          <ScheduleForm savedTimes={schedule.times} requiredTimes={schedule.required_times}
-            frequencyHours={schedule.frequency_hours} onSubmit={handleSave} />
-        )}
-      </div>
-      <div aria-live="polite" className="mt-6">
+      <section aria-labelledby="schedule-treatment-title" className="treatment-schedule-context">
+        <h2 id="schedule-treatment-title" ref={treatmentHeadingRef} tabIndex={-1} className="rounded text-xl font-semibold">
+          {treatment ? treatment.medication.name : 'Tratamiento'}
+        </h2>
+        {isTreatmentLoading ? <p role="status" className="mt-2 text-muted">Cargando los datos del tratamiento…</p>
+          : treatmentError || treatment === null ? (
+            <div role="alert" className="mt-3 flex flex-col items-start gap-3">
+              <Alert tone="error" title="No pudimos cargar los datos del tratamiento">
+                <p>{treatmentError ?? 'Volvé a intentar la consulta.'}</p>
+              </Alert>
+              <Button appearance="brand" variant="secondary" onClick={handleTreatmentReload}>Reintentar tratamiento</Button>
+            </div>
+          ) : (
+            <dl className="treatment-schedule-facts">
+              <div><dt className="text-sm font-medium text-muted">Presentación</dt><dd className="mt-1">{treatment.medication.presentation}</dd></div>
+              <div><dt className="text-sm font-medium text-muted">Cantidad por toma</dt><dd className="mt-1 font-semibold">{formatQuantity(treatment.quantity)}</dd></div>
+            </dl>
+          )}
+      </section>
+      <div aria-live="polite" aria-atomic="true" className="treatment-schedule-success">
         {saved ? (
-          <Alert tone="success" title="Horarios guardados correctamente">
+          <Alert tone="success" title="Horarios guardados correctamente" focusRef={successRef}>
             <p>Tomas a las {saved.join(', ')}.</p>
           </Alert>
         ) : null}
       </div>
+      <div className="treatment-schedule-card">
+        {isLoading ? (
+          <p role="status" className="text-muted">Cargando los horarios del tratamiento…</p>
+        ) : loadError || schedule === null ? (
+          <div className="flex flex-col items-start gap-4" role="alert">
+            <Alert tone="error" title="No pudimos cargar los horarios">
+              <p>{loadError ?? 'Volvé a intentar la consulta.'}</p>
+            </Alert>
+            <Button appearance="brand" type="button" variant="secondary" onClick={handleReload}>Reintentar</Button>
+          </div>
+        ) : (
+          <ScheduleForm savedTimes={schedule.times} requiredTimes={schedule.required_times}
+            frequencyHours={schedule.frequency_hours} onSubmit={handleSave} onEdit={() => setSaved(null)} />
+        )}
+      </div>
+      <footer className="agenda-footer">
+        <p>MediTrace no realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de salud.</p>
+      </footer>
     </main>
   );
 }

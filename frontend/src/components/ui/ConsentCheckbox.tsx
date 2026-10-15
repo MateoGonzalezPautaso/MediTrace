@@ -43,7 +43,7 @@ export function ConsentCheckbox({
           className="mt-1 size-6 shrink-0 cursor-pointer accent-focus focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus disabled:cursor-not-allowed"
         />
 
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]">
           <label htmlFor={inputId} className="min-h-11 cursor-pointer content-center font-semibold text-ink">
             Acepto las condiciones de privacidad y el tratamiento de mis datos con los
             fines descritos arriba.

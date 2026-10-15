@@ -19,8 +19,8 @@ interface DoseSkipFormProps {
 }
 
 /**
- * Registro de una omisión con motivo opcional (HU14). Sin motivo es una opción
- * más: la persona decide qué contar.
+ * Registers an omission with an optional reason (HU14). Giving no reason is one
+ * more option: the person decides what to tell.
  */
 export function DoseSkipForm({ dose, isSubmitting, noteError, onSubmit, onCancel }: DoseSkipFormProps) {
   const id = useId();

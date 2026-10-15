@@ -159,7 +159,7 @@ async function renderAuthenticatedPrivacyPage() {
   fetchConsentHistoryMock.mockReset().mockResolvedValue(CONSENT_HISTORY);
   const { container } = renderApp('/privacidad');
 
-  await screen.findByRole('heading', { level: 1, name: /privacidad y consentimiento/i });
+  await screen.findByRole('heading', { level: 1, name: /Tu configuración y privacidad/i });
   await screen.findByText(/tu consentimiento está vigente/i);
 
   return container;
@@ -309,7 +309,7 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     fetchConsentHistoryMock.mockReset().mockResolvedValue(CONSENT_HISTORY);
     const { container } = renderApp('/privacidad');
 
-    await screen.findByRole('heading', { level: 1, name: /privacidad y consentimiento/i });
+    await screen.findByRole('heading', { level: 1, name: /Tu configuración y privacidad/i });
     await screen.findByText(/no tenés un consentimiento vigente/i);
 
     await audit(container);
