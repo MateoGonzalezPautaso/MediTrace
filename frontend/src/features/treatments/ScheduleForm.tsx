@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef } from 'react';
-import { AlertCircle, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, Plus, Trash2, Calculator } from 'lucide-react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
-import { MAX_TIMES_PER_DAY, timesCountMessage, useScheduleForm } from '../../hooks/useScheduleForm';
+import { canFillFromFirst, MAX_TIMES_PER_DAY, timesCountMessage, useScheduleForm } from '../../hooks/useScheduleForm';
 import type { SchedulePayload } from '../../types/schedule';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
@@ -22,8 +22,8 @@ function timeFieldName(index: number): string {
 }
 
 export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubmit, onEdit }: ScheduleFormProps) {
-  const { times, errors, isSubmitting, submitAttempt, failedSubmitCount, firstInvalidIndex, addedIndex,
-    handleChange, addTime, removeTime, handleSubmit } =
+  const { times, errors, isSubmitting, submitAttempt, failedSubmitCount, firstInvalidIndex, addedIndex, fillMessage,
+    handleChange, fillFromFirst, addTime, removeTime, handleSubmit } =
     useScheduleForm(savedTimes, requiredTimes, frequencyHours, onSubmit);
   const formErrorRef = useFocusOnFailure(failedSubmitCount);
   const formRef = useRef<HTMLFormElement>(null);
@@ -51,6 +51,7 @@ export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubm
   }
 
   const hint = timesCountMessage(frequencyHours, requiredTimes);
+  const canFill = canFillFromFirst(frequencyHours);
 
   return (
     <form ref={formRef} noValidate aria-label="Configurar horarios"
@@ -58,6 +59,7 @@ export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubm
       <fieldset className="min-w-0">
         <legend className="text-xl font-semibold">Horarios de las tomas</legend>
         <p className="mt-2 text-muted">{hint}</p>
+        {canFill ? <p className="mt-1 text-sm text-muted">Cargá el horario 1 y completamos los demás cada {frequencyHours} horas.</p> : null}
         {savedTimes.length === 0 ? <p className="mt-3 text-sm text-muted">Todavía no hay horarios guardados para este tratamiento.</p> : null}
         {errors.group ? (
           // Applies to every time at once, so each field is described by it too.
@@ -85,7 +87,15 @@ export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubm
             </li>
           ))}
         </ul>
-        <div className="mt-5">
+        <p role="status" className="mt-3 text-sm text-muted empty:mt-0">{fillMessage}</p>
+        <div className="mt-5 flex flex-wrap gap-3">
+          {canFill ? (
+            <Button appearance="brand" type="button" variant="secondary" onClick={() => { onEdit?.(); fillFromFirst(); }}
+              disabled={isSubmitting}>
+              <Calculator className="size-5" aria-hidden="true" />
+              Calcular desde el horario 1
+            </Button>
+          ) : null}
           <Button appearance="brand" type="button" variant="secondary" onClick={() => { onEdit?.(); addTime(); }}
             disabled={isSubmitting || times.length >= MAX_TIMES_PER_DAY}>
             <Plus className="size-5" aria-hidden="true" />

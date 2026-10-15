@@ -84,6 +84,62 @@ export function timesCountMessage(frequencyHours: number, requiredTimes: number)
   } por día.`;
 }
 
+function fromMinutes(total: number): string {
+  const minutes = ((total % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** Si se pueden calcular los horarios desde el primero: la frecuencia reparte el día en más de una toma. */
+export function canFillFromFirst(frequencyHours: number): boolean {
+  return repeatsDaily(frequencyHours) && frequencyHours < 24;
+}
+
+/**
+ * Los horarios del día a partir del primero, sumando la frecuencia y pasando la
+ * medianoche: 08:00 cada 8 horas da 08:00, 16:00 y 00:00. `null` si el primero
+ * no es un horario válido.
+ */
+export function timesFromFirst(first: string, frequencyHours: number, count: number): string[] | null {
+  if (!TIME_PATTERN.test(first)) return null;
+  const start = toMinutes(first);
+  return Array.from({ length: count }, (_, index) => fromMinutes(start + index * frequencyHours * 60));
+}
+
+export function filledMessage(first: string, frequencyHours: number): string {
+  return `Completamos los demás horarios cada ${frequencyHours} horas a partir de las ${first}. Podés cambiarlos.`;
+}
+
+export const FIRST_TIME_REQUIRED = 'Ingresá el primer horario para calcular los demás.';
+
+/**
+ * Cambia un horario y, si es el primero, completa los vacíos y los que el
+ * formulario ya había calculado. Los que escribió la persona no se tocan.
+ */
+export function changeTime(
+  times: string[],
+  autoFilled: boolean[],
+  index: number,
+  value: string,
+  frequencyHours: number,
+): { times: string[]; autoFilled: boolean[]; filled: boolean } {
+  const nextTimes = times.map((item, position) => (position === index ? value : item));
+  const nextAuto = times.map((_, position) => (position === index ? false : (autoFilled[position] ?? false)));
+  const computed = index === 0 && canFillFromFirst(frequencyHours)
+    ? timesFromFirst(value, frequencyHours, requiredTimesFor(frequencyHours))
+    : null;
+  let filled = false;
+  if (computed !== null) {
+    for (let position = 1; position < Math.min(nextTimes.length, computed.length); position += 1) {
+      if (nextTimes[position] === '' || nextAuto[position]) {
+        nextTimes[position] = computed[position];
+        nextAuto[position] = true;
+        filled = true;
+      }
+    }
+  }
+  return { times: nextTimes, autoFilled: nextAuto, filled };
+}
+
 function initialTimes(times: string[], requiredTimes: number): string[] {
   if (times.length > 0) return times;
   return Array.from({ length: requiredTimes }, () => '');
@@ -166,13 +222,37 @@ export function useScheduleForm(
   const [firstInvalidIndex, setFirstInvalidIndex] = useState<number | null>(null);
   // Índice del horario recién agregado, para llevarle el foco.
   const [addedIndex, setAddedIndex] = useState<number | null>(null);
+  // Horarios que calculó el formulario: se recalculan si cambia el primero; los que escribió la persona, no.
+  const [autoFilled, setAutoFilled] = useState<boolean[]>(() => initialTimes(savedTimes, requiredTimes).map(() => false));
+  // Aviso de lo que se completó solo, para quien no ve los campos cambiar.
+  const [fillMessage, setFillMessage] = useState('');
 
   function clearErrors() {
     setErrors({ times: [] });
   }
 
   function handleChange(index: number, value: string) {
-    setTimes((current) => current.map((item, position) => (position === index ? value : item)));
+    const next = changeTime(times, autoFilled, index, value, frequencyHours);
+    setTimes(next.times);
+    setAutoFilled(next.autoFilled);
+    setFillMessage(next.filled ? filledMessage(value, frequencyHours) : '');
+    clearErrors();
+  }
+
+  /** Recalcula todos los horarios desde el primero, también los que se escribieron a mano. */
+  function fillFromFirst() {
+    const computed = timesFromFirst(times[0] ?? '', frequencyHours, requiredTimes);
+    if (computed === null) {
+      setFillMessage('');
+      setErrors({ times: times.map((_, position) => (position === 0 ? FIRST_TIME_REQUIRED : undefined)) });
+      setFirstInvalidIndex(0);
+      setSubmitAttempt((current) => current + 1);
+      return;
+    }
+    setAddedIndex(null);
+    setTimes(computed);
+    setAutoFilled(computed.map((_, position) => position > 0));
+    setFillMessage(filledMessage(computed[0], frequencyHours));
     clearErrors();
   }
 
@@ -180,6 +260,8 @@ export function useScheduleForm(
     if (times.length >= MAX_TIMES_PER_DAY) return;
     setAddedIndex(times.length);
     setTimes((current) => [...current, '']);
+    setAutoFilled((current) => [...current, false]);
+    setFillMessage('');
     clearErrors();
   }
 
@@ -187,6 +269,8 @@ export function useScheduleForm(
     if (times.length <= 1) return;
     setAddedIndex(null);
     setTimes((current) => current.filter((_, position) => position !== index));
+    setAutoFilled((current) => current.filter((_, position) => position !== index));
+    setFillMessage('');
     clearErrors();
   }
 
@@ -211,6 +295,8 @@ export function useScheduleForm(
     try {
       await onSubmit({ times: sentTimes });
       setTimes((current) => [...current].sort());
+      setAutoFilled((current) => current.map(() => false));
+      setFillMessage('');
     } catch (error) {
       const placed = scheduleErrorsFromIssues(extractValidationIssues(error), sentTimes, times);
       const invalidTime = placed.times.findIndex((message) => message !== undefined);
@@ -239,7 +325,9 @@ export function useScheduleForm(
     failedSubmitCount,
     firstInvalidIndex,
     addedIndex,
+    fillMessage,
     handleChange,
+    fillFromFirst,
     addTime,
     removeTime,
     handleSubmit,

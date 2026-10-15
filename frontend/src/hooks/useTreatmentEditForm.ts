@@ -9,10 +9,14 @@ import {
 } from '../services/errors';
 import type { TreatmentUpdatePayload } from '../types/treatment';
 import {
+  FIRST_TIME_REQUIRED,
   MAX_TIMES_PER_DAY,
+  changeTime,
+  filledMessage,
   hasScheduleErrors,
   requiredTimesFor,
   scheduleErrorsFromIssues,
+  timesFromFirst,
   validateScheduleForm,
 } from './useScheduleForm';
 import type { ScheduleFormErrors } from './useScheduleForm';
@@ -57,6 +61,9 @@ export function useTreatmentEditForm(
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [focusTarget, setFocusTarget] = useState<TreatmentEditFocus>(null);
   const [addedTimeIndex, setAddedTimeIndex] = useState<number | null>(null);
+  // Horarios que calculó el formulario a partir del primero (ver `changeTime`).
+  const [autoFilled, setAutoFilled] = useState<boolean[]>(() => initialTimes.map(() => false));
+  const [fillMessage, setFillMessage] = useState('');
 
   const frequencyHours = Number(values.frequency_hours);
   const requiredTimes = requiredTimesFor(frequencyHours);
@@ -83,7 +90,29 @@ export function useTreatmentEditForm(
 
   function handleTimeChange(index: number, value: string) {
     onEdit?.();
-    setTimes((current) => current.map((item, position) => (position === index ? value : item)));
+    const next = changeTime(times, autoFilled, index, value, frequencyHours);
+    setTimes(next.times);
+    setAutoFilled(next.autoFilled);
+    setFillMessage(next.filled ? filledMessage(value, frequencyHours) : '');
+    setTimeErrors({ times: [] });
+    clearFormError();
+  }
+
+  /** Recalcula todos los horarios desde el primero con la frecuencia elegida, también la cantidad. */
+  function fillTimesFromFirst() {
+    onEdit?.();
+    const computed = timesFromFirst(times[0] ?? '', frequencyHours, requiredTimes);
+    if (computed === null) {
+      setFillMessage('');
+      setTimeErrors({ times: times.map((_, position) => (position === 0 ? FIRST_TIME_REQUIRED : undefined)) });
+      setFocusTarget({ time: 0 });
+      setSubmitAttempt((current) => current + 1);
+      return;
+    }
+    setAddedTimeIndex(null);
+    setTimes(computed);
+    setAutoFilled(computed.map((_, position) => position > 0));
+    setFillMessage(filledMessage(computed[0], frequencyHours));
     setTimeErrors({ times: [] });
     clearFormError();
   }
@@ -93,6 +122,8 @@ export function useTreatmentEditForm(
     onEdit?.();
     setAddedTimeIndex(times.length);
     setTimes((current) => [...current, '']);
+    setAutoFilled((current) => [...current, false]);
+    setFillMessage('');
     setTimeErrors({ times: [] });
     clearFormError();
   }
@@ -102,6 +133,8 @@ export function useTreatmentEditForm(
     onEdit?.();
     setAddedTimeIndex(null);
     setTimes((current) => current.filter((_, position) => position !== index));
+    setAutoFilled((current) => current.filter((_, position) => position !== index));
+    setFillMessage('');
     setTimeErrors({ times: [] });
     clearFormError();
   }
@@ -201,10 +234,12 @@ export function useTreatmentEditForm(
     failedSubmitCount,
     focusTarget,
     addedTimeIndex,
+    fillMessage,
     frequencyHours,
     requiredTimes,
     handleChange,
     handleTimeChange,
+    fillTimesFromFirst,
     addTime,
     removeTime,
     handleSubmit,
