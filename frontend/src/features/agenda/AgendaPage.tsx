@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronLeft, ChevronRight, Construction, Package, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Construction, Package, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/Button';
@@ -6,9 +6,10 @@ import { useDayDoses } from '../../hooks/useDayDoses';
 import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
 import { AgendaDaySummary } from './AgendaDaySummary';
 import { AgendaDoseList } from './AgendaDoseList';
+import { AgendaPeriodPicker } from './AgendaPeriodPicker';
 import { AgendaWeek } from './AgendaWeek';
 import { AgendaWeekSupport } from './AgendaWeekSupport';
-import { formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
+import { clampAgendaDate, formatFullDate, formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
 import { useAgendaView } from './useAgendaView';
 
 export function AgendaPage() {
@@ -23,7 +24,6 @@ export function AgendaPage() {
   const date = parseLocalDate(selectedDate);
   const isToday = selectedDate === today;
   const dateLabel = new Intl.DateTimeFormat('es-AR', { weekday: 'long', day: 'numeric', month: 'long' }).format(date);
-  const shortDate = new Intl.DateTimeFormat('es-AR').format(date);
   const weekDates = getWeekDates(selectedDate);
   const isWeekView = view === 'week';
   const previousDisabled = (isWeekView ? weekDates[0] : selectedDate) <= MIN_AGENDA_DATE;
@@ -38,7 +38,7 @@ export function AgendaPage() {
 
   function moveDate(offset: number) {
     const nextValue = shiftDate(selectedDate, offset);
-    setSelectedDate(nextValue < MIN_AGENDA_DATE ? MIN_AGENDA_DATE : nextValue > MAX_AGENDA_DATE ? MAX_AGENDA_DATE : nextValue);
+    setSelectedDate(clampAgendaDate(nextValue));
   }
 
   function openDay(value: string) {
@@ -47,28 +47,12 @@ export function AgendaPage() {
     changeView('day');
   }
 
-  const periodLabel = (
-    <p id="agenda-period-title" className={isWeekView ? 'agenda-week-period-label' : 'agenda-period-label'} aria-live="polite" aria-atomic="true">
-      {isWeekView ? <><span className="sr-only">Semana del </span>{formatWeekRange(weekDates)}</> : <>{isToday ? 'Hoy · ' : ''}<time dateTime={selectedDate}>{shortDate}</time></>}
-    </p>
-  );
-
   return (
     <main id="contenido-principal" tabIndex={-1} className="agenda-content focus:outline-none">
       <div className="agenda-page-heading">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{isWeekView ? 'Tu agenda semanal' : isToday ? 'Tu agenda de hoy' : 'Tu agenda diaria'}</h1>
           {!isWeekView && <p className="mt-2 text-muted"><span className="agenda-date-label">{dateLabel}</span> · organizá tu día.</p>}
-        </div>
-        <div className="agenda-date-picker">
-          <label htmlFor="agenda-date" className="inline-flex items-center gap-2 text-sm font-semibold">
-            <CalendarDays size={18} aria-hidden="true" /> Elegir fecha
-          </label>
-          <input id="agenda-date" type="date" value={selectedDate} min={MIN_AGENDA_DATE} max={MAX_AGENDA_DATE}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value && value >= MIN_AGENDA_DATE && value <= MAX_AGENDA_DATE) setSelectedDate(value);
-            }} />
         </div>
       </div>
 
@@ -78,15 +62,17 @@ export function AgendaPage() {
           <Button appearance="brand" className="transition-none" variant={isWeekView ? 'primary' : 'secondary'} aria-pressed={isWeekView} onClick={() => changeView('week')}>Semana</Button>
         </div>
         <div className="agenda-period-navigation" role="group" aria-label={isWeekView ? 'Navegar por semanas' : 'Navegar por días'}>
-          <Button appearance="brand" variant="secondary" className="agenda-day-button px-2" aria-label={isWeekView ? 'Semana anterior' : 'Día anterior'}
+          <Button appearance="brand" variant="secondary" className="agenda-day-button min-w-11 px-2" aria-label={isWeekView ? 'Semana anterior' : 'Día anterior'}
             disabled={previousDisabled} onClick={() => moveDate(isWeekView ? -7 : -1)}><ChevronLeft size={20} aria-hidden="true" /></Button>
-          {isWeekView ? periodLabel : <Button appearance="brand" variant="secondary" className="px-3" onClick={() => setSelectedDate(today)}>Hoy</Button>}
-          <Button appearance="brand" variant="secondary" className="agenda-day-button px-2" aria-label={isWeekView ? 'Semana siguiente' : 'Día siguiente'}
+          <AgendaPeriodPicker selectedDate={selectedDate} today={today} view={view} onSelect={setSelectedDate} />
+          <Button appearance="brand" variant="secondary" className="agenda-day-button min-w-11 px-2" aria-label={isWeekView ? 'Semana siguiente' : 'Día siguiente'}
             disabled={nextDisabled} onClick={() => moveDate(isWeekView ? 7 : 1)}><ChevronRight size={20} aria-hidden="true" /></Button>
-          {isWeekView && <Button appearance="brand" variant="secondary" className="px-3" onClick={() => setSelectedDate(today)}>Hoy</Button>}
         </div>
-        {!isWeekView && periodLabel}
+        <Button appearance="brand" variant="secondary" className="px-3" onClick={() => setSelectedDate(today)}>{isWeekView ? 'Esta semana' : 'Hoy'}</Button>
       </div>
+      <p id="agenda-period-title" className="sr-only" aria-live="polite" aria-atomic="true">
+        {isWeekView ? `Semana del ${formatWeekRange(weekDates)}. Día seleccionado: ${formatFullDate(selectedDate)}.` : formatFullDate(selectedDate)}
+      </p>
 
       {!isWeekView && <section className="agenda-progress-notice" aria-labelledby="agenda-progress-title">
         <Construction size={22} aria-hidden="true" className="shrink-0" />

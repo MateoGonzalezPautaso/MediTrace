@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import { axe } from 'jest-axe';
@@ -31,6 +31,22 @@ function dose(id: number, localTime: string, name: string, overrides: Partial<Do
 
 function renderAgenda() {
   return render(<MemoryRouter><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>);
+}
+
+async function chooseDate(value: string) {
+  const user = userEvent.setup();
+  const wasWeek = screen.getByRole('button', { name: 'Semana' }).getAttribute('aria-pressed') === 'true';
+  if (wasWeek) await user.click(screen.getByRole('button', { name: 'Día' }));
+  await user.click(screen.getByRole('button', { name: /^Cambiar día:/ }));
+  const dialog = within(screen.getByRole('dialog'));
+  await user.selectOptions(dialog.getByLabelText('Año'), value.slice(0, 4));
+  await user.selectOptions(dialog.getByLabelText('Mes'), String(Number(value.slice(5, 7)) - 1));
+  await user.click(dialog.getByRole('button', { name: formatFullDate(value) }));
+  if (wasWeek) await user.click(screen.getByRole('button', { name: 'Semana' }));
+}
+
+function expectSelectedDate(value: string) {
+  expect(screen.getByRole('region', { name: 'El día en registros' }).querySelector('time')).toHaveAttribute('datetime', value);
 }
 
 function httpError(status: number, detail: string): Error {
@@ -73,31 +89,30 @@ describe('Daily agenda in progress', () => {
   ])('moves between calendar dates and returns to today (%s)', async (start, next) => {
     const user = userEvent.setup();
     renderAgenda();
-    const input = screen.getByLabelText('Elegir fecha');
-    const initialDate = (input as HTMLInputElement).value;
-    fireEvent.change(input, { target: { value: start } });
+    const initialDate = localDateValue(new Date());
+    await chooseDate(start);
     expect(screen.getByRole('heading', { level: 1, name: 'Tu agenda diaria' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Día siguiente' }));
-    expect(input).toHaveValue(next);
+    expectSelectedDate(next);
     await user.click(screen.getByRole('button', { name: 'Día anterior' }));
-    expect(input).toHaveValue(start);
+    expectSelectedDate(start);
     await user.click(screen.getByRole('button', { name: 'Hoy' }));
-    expect(input).toHaveValue(initialDate);
+    expectSelectedDate(initialDate);
     expect(screen.getByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
   });
 
-  it('retains a valid date after clearing and respects calendar boundaries', async () => {
+  it('retains the selected date after cancelling and respects calendar boundaries', async () => {
     const user = userEvent.setup();
     renderAgenda();
-    const input = screen.getByLabelText('Elegir fecha');
-    fireEvent.change(input, { target: { value: '1900-01-01' } });
+    await chooseDate('1900-01-01');
     expect(screen.getByRole('button', { name: 'Día anterior' })).toBeDisabled();
-    fireEvent.change(input, { target: { value: '' } });
-    expect(input).toHaveValue('1900-01-01');
-    fireEvent.change(input, { target: { value: '2100-12-31' } });
+    await user.click(screen.getByRole('button', { name: /^Cambiar día:/ }));
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expectSelectedDate('1900-01-01');
+    await chooseDate('2100-12-31');
     expect(screen.getByRole('button', { name: 'Día siguiente' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Día anterior' }));
-    expect(input).toHaveValue('2100-12-30');
+    expectSelectedDate('2100-12-30');
   });
 
   it('has one main, an active navigation item and no axe violations', async () => {
@@ -115,7 +130,7 @@ describe('Day and week views', () => {
     getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, doses)));
     const user = userEvent.setup();
     renderAgenda();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-10-13' } });
+    await chooseDate('2026-10-13');
     await screen.findByRole('heading', { name: '10 tomas programadas' });
     await user.click(screen.getByRole('button', { name: 'Semana' }));
     const selected = within(screen.getByRole('region', { name: formatFullDate('2026-10-13') }));
@@ -165,11 +180,12 @@ describe('Day and week views', () => {
     }
     expect(getDayDoses.mock.calls.filter(([date]) => date === selectedDate)).toHaveLength(1);
 
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-10-12' === selectedDate ? '2026-10-13' : '2026-10-12' } });
-    expect(await summary.findByText('1 programada')).toBeInTheDocument();
-    expect(summary.queryByText('5 programadas')).not.toBeInTheDocument();
-    expect(summary.getAllByText('0')).toHaveLength(3);
-    expect(summary.getByText('No registrada').closest('div')).toHaveTextContent('1');
+    await chooseDate('2026-10-12' === selectedDate ? '2026-10-13' : '2026-10-12');
+    const updatedSummary = within(screen.getByRole('region', { name: 'El día en registros' }));
+    expect(await updatedSummary.findByText('1 programada')).toBeInTheDocument();
+    expect(updatedSummary.queryByText('5 programadas')).not.toBeInTheDocument();
+    expect(updatedSummary.getAllByText('0')).toHaveLength(3);
+    expect(updatedSummary.getByText('No registrada').closest('div')).toHaveTextContent('1');
   });
 
   it.each(['loading', 'error', 'unavailable', 'empty'])('keeps the weekly day summary honest when its state is %s', async (state) => {
@@ -210,9 +226,9 @@ describe('Day and week views', () => {
   it('retains the date when changing views and remembers the chosen view across visits', async () => {
     const user = userEvent.setup();
     const visit = renderAgenda();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-12-31' } });
+    await chooseDate('2026-12-31');
     await user.click(screen.getByRole('button', { name: 'Semana' }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue('2026-12-31');
+    expectSelectedDate('2026-12-31');
     expect(screen.getByRole('button', { name: 'Semana' })).toHaveFocus();
     expect(localStorage.getItem(AGENDA_VIEW_STORAGE_KEY)).toBe('week');
     visit.unmount();
@@ -228,15 +244,15 @@ describe('Day and week views', () => {
   ])('shows a Monday to Sunday week across calendar boundaries (%s)', async (start, next, monday, sunday) => {
     const user = userEvent.setup();
     renderAgenda();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: start } });
+    await chooseDate(start);
     await user.click(screen.getByRole('button', { name: 'Semana' }));
     expect(screen.getByRole('heading', { name: monday })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: sunday })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Semana siguiente' }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue(next);
+    expectSelectedDate(next);
     await user.click(screen.getByRole('button', { name: 'Semana anterior' }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue(start);
-    await user.click(screen.getByRole('button', { name: 'Hoy' }));
+    expectSelectedDate(start);
+    await user.click(screen.getByRole('button', { name: 'Esta semana' }));
     expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
     expect(screen.getByText('Seleccionado')).toBeInTheDocument();
   });
@@ -244,14 +260,14 @@ describe('Day and week views', () => {
   it('opens the requested day, focuses its details and keeps that date when returning to the week', async () => {
     const user = userEvent.setup();
     renderAgenda();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-10-12' } });
+    await chooseDate('2026-10-12');
     await user.click(screen.getByRole('button', { name: 'Semana' }));
     await user.click(screen.getByRole('button', { name: /Ver día: viernes.*16.*octubre.*2026/i }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue('2026-10-16');
+    expectSelectedDate('2026-10-16');
     expect(screen.getByRole('button', { name: 'Día', pressed: true })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Tomas programadas' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Semana' }));
-    expect(screen.getByLabelText('Elegir fecha')).toHaveValue('2026-10-16');
+    expectSelectedDate('2026-10-16');
     expect(screen.getAllByText('Seleccionado')).toHaveLength(1);
   });
 
@@ -259,9 +275,9 @@ describe('Day and week views', () => {
     const user = userEvent.setup();
     renderAgenda();
     await user.click(screen.getByRole('button', { name: 'Semana' }));
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '1900-01-01' } });
+    await chooseDate('1900-01-01');
     expect(screen.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2100-12-31' } });
+    await chooseDate('2100-12-31');
     expect(screen.getByRole('button', { name: 'Semana siguiente' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Ver día: sábado.*1.*enero.*2101/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Ver día: domingo.*2.*enero.*2101/i })).toBeDisabled();
@@ -322,7 +338,7 @@ describe('Generated doses (HU08)', () => {
   it('asks for the doses of the date being shown', async () => {
     const user = userEvent.setup();
     renderAgenda();
-    fireEvent.change(screen.getByLabelText('Elegir fecha'), { target: { value: '2026-10-12' } });
+    await chooseDate('2026-10-12');
     await user.click(screen.getByRole('button', { name: 'Día siguiente' }));
     await waitFor(() => expect(getDayDoses).toHaveBeenLastCalledWith('2026-10-13'));
   });

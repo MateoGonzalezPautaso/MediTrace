@@ -594,8 +594,6 @@ body {
   .agenda-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; min-height: 4.75rem; padding: 1rem 2.5rem; border-bottom: 1px solid var(--color-agenda-border); background: var(--color-surface); color: var(--color-muted); font-size: .875rem; }
   .agenda-content { max-width: 88rem; padding: 2.5rem; margin-inline: auto; container-type: inline-size; container-name: agenda-content; }
   .agenda-page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1.5rem; }
-  .agenda-date-picker { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-  .agenda-date-picker input { min-height: 3rem; min-width: 0; max-width: 100%; padding: .5rem .75rem; border: 1px solid var(--color-control-border); border-radius: .375rem; background: var(--color-surface); font: inherit; }
   .agenda-progress-notice { display: flex; align-items: flex-start; gap: .875rem; padding: 1rem 1.25rem; margin-block: 1.75rem; border-left: 3px solid var(--color-focus); border-radius: .375rem; background: var(--color-landing-soft); }
   .agenda-columns { display: grid; grid-template-columns: minmax(0, 1fr) 18.75rem; gap: 1.75rem; align-items: start; }
   .agenda-reminder { padding: 1.5rem; border-radius: .625rem; background: var(--color-brand); color: var(--color-on-brand); }
@@ -603,11 +601,39 @@ body {
   .agenda-reminder .agenda-eyebrow { color: var(--color-accent); }
   .agenda-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 1.75rem; }
   .agenda-view-switch { display: inline-flex; align-items: center; gap: .5rem; }
-  .agenda-period-navigation { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-left: auto; }
-  .agenda-period-label { flex-basis: 100%; font-size: 1.125rem; font-weight: 600; }
-  .agenda-toolbar[data-view="week"] .agenda-period-navigation { margin-left: 0; }
-  .agenda-week-period-label { flex: 1 1 10rem; max-width: 16rem; font-size: 1rem; font-weight: 600; text-align: center; }
+  .agenda-period-navigation { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5rem; min-width: 0; }
+  .agenda-period-trigger { min-width: 0; }
+  .agenda-period-trigger svg { flex-shrink: 0; }
   .agenda-day-button { flex-shrink: 0; min-width: 2.75rem; padding: .75rem .5rem; }
+  .agenda-calendar-dialog { width: min(28rem, calc(100% - 1rem)); max-width: none; max-height: calc(100dvh - 1.5rem); margin: auto; padding: min(1.5rem, 4vw); overflow-y: auto; border: 1px solid var(--color-control-border); border-radius: .75rem; background: var(--color-surface); color: var(--color-ink); box-shadow: 0 1rem 3rem #1b3e5026; }
+  .agenda-calendar-dialog::backdrop { background: #1b3e5066; }
+  .agenda-calendar-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+  .agenda-calendar-icon { flex-shrink: 0; }
+  .agenda-calendar-month-controls { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, .8fr) auto; align-items: end; gap: .5rem; margin-block: 1.25rem; }
+  .agenda-calendar-field { min-width: 0; }
+  .agenda-calendar-month-controls label { font-size: .875rem; font-weight: 600; }
+  .agenda-calendar-month-controls select { display: block; width: 100%; min-width: 0; min-height: 2.75rem; margin-top: .25rem; padding: .375rem .25rem; border: 1px solid var(--color-control-border); border-radius: .375rem; background: var(--color-surface); color: var(--color-ink); font: inherit; }
+  .agenda-calendar-dialog :is(button, select):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .agenda-calendar-weekdays, .agenda-calendar-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); align-items: center; text-align: center; }
+  .agenda-calendar-weekdays span { white-space: nowrap; }
+  .agenda-calendar-weekdays { padding-block: .5rem; color: var(--color-muted); font-size: .875rem; font-weight: 600; }
+  .agenda-calendar-week { width: 100%; min-height: 2.75rem; margin-block: .25rem; border: 1px solid transparent; border-radius: .375rem; font-size: .875rem; cursor: pointer; }
+  .agenda-calendar-week:hover, .agenda-calendar-day:hover:not(:disabled) { background: var(--color-landing-soft); }
+  .agenda-calendar-week[aria-pressed="true"], .agenda-calendar-day[data-selected="true"] { border-color: var(--color-focus); background: var(--color-landing-soft); font-weight: 700; }
+  .agenda-calendar-week span[data-outside="true"], .agenda-calendar-day[data-outside="true"] { color: var(--color-muted); }
+  .agenda-calendar-week span[data-today="true"], .agenda-calendar-day[aria-current="date"] { text-decoration: underline; text-underline-offset: .25em; }
+  .agenda-calendar-days { table-layout: fixed; width: 100%; border-collapse: collapse; text-align: center; font-size: .875rem; }
+  .agenda-calendar-days th { padding-block: .5rem; color: var(--color-muted); font-weight: 600; }
+  .agenda-calendar-day { display: block; width: 100%; min-height: 2.75rem; padding: .125rem; border: 1px solid transparent; border-radius: .375rem; font: inherit; white-space: nowrap; cursor: pointer; }
+  .agenda-calendar-day:disabled { color: var(--color-muted); cursor: not-allowed; }
+  .agenda-calendar-actions { display: flex; justify-content: flex-end; margin-top: 1rem; }
+  @media (max-width: 27.99rem) {
+    .agenda-calendar-month-controls { grid-template-columns: auto minmax(0, 1fr) auto; }
+    .agenda-calendar-month-controls .agenda-calendar-field:first-of-type { grid-column: 2; grid-row: 1; }
+    .agenda-calendar-month-controls .agenda-calendar-field:last-of-type { grid-column: 2; grid-row: 2; }
+    .agenda-calendar-month-controls > button:first-child { grid-column: 1; grid-row: 1 / 3; align-self: center; }
+    .agenda-calendar-month-controls > button:last-child { grid-column: 3; grid-row: 1 / 3; align-self: center; }
+  }
   .agenda-week { margin-block: 1.75rem 2rem; }
   .agenda-week-heading { margin-bottom: 1rem; }
   .agenda-week-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
@@ -720,11 +746,9 @@ body {
     .agenda-content { padding: 1.75rem min(1rem, 4vw); }
     .agenda-columns { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
     .agenda-page-heading { align-items: flex-start; gap: 1rem; }
-    .agenda-date-picker { width: 100%; justify-content: space-between; }
     .agenda-card, .agenda-reminder { padding: min(1.25rem, 5vw); }
     .agenda-progress-notice { padding: 1rem; }
     .agenda-toolbar { gap: .75rem; }
-    .agenda-period-navigation { margin-left: 0; }
     .agenda-dose-placeholder { padding-block: 1.5rem; }
     .agenda-registration-preview { padding: min(.875rem, 4vw); }
     .agenda-registration-preview button { width: 100%; }
