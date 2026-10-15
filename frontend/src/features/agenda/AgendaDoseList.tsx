@@ -1,4 +1,4 @@
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Clock3 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -10,6 +10,7 @@ import type { DayDoses, Dose } from '../../types/dose';
 import { formatQuantity } from '../../utils/treatment';
 import { formatFullDate } from './agendaCalendar';
 import { DOSE_STATUS_STYLES } from './doseStatus';
+import { PostponeForm } from './PostponeForm';
 
 interface AgendaDoseListProps {
   day: DayDoses | null;
@@ -17,6 +18,8 @@ interface AgendaDoseListProps {
   loadError: string | null;
   onRetry: () => void;
   onDoseRegistered: (dose: Dose) => void;
+  /** Una toma pospuesta (HU13): se muestra con su nuevo recordatorio sin recargar el día. */
+  onDosePostponed: (dose: Dose) => void;
 }
 
 function EmptyDay({ title, children }: { title: string; children: string }) {
@@ -49,12 +52,20 @@ function registeredText(registeredAt: string, day: DayDoses) {
   return local.date === day.date ? `Registrada a las ${local.time}.` : `Registrada el ${local.shortDate} a las ${local.time}.`;
 }
 
+/** «Te lo recordamos a las 21:30», con la fecha si el recordatorio cae otro día. */
+function reminderText(remindAt: string, day: DayDoses) {
+  const local = localParts(remindAt, day.timezone);
+  return local.date === day.date ? `Te lo recordamos a las ${local.time}.` : `Te lo recordamos el ${local.shortDate} a las ${local.time}.`;
+}
+
 /**
- * Tomas generadas del día (HU08) y su registro como realizada (HU12).
- * Solo se registran tomas de hoy o de días anteriores: el resto todavía no ocurrió.
+ * Tomas generadas del día (HU08), su registro como realizada (HU12) y posponerlas (HU13).
+ * Solo se registran tomas de hoy o de días anteriores; posponer se puede también con
+ * antelación, siempre que la toma no esté realizada ni omitida.
  */
-export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegistered }: AgendaDoseListProps) {
+export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegistered, onDosePostponed }: AgendaDoseListProps) {
   const [registeringId, setRegisteringId] = useState<number | null>(null);
+  const [postponingId, setPostponingId] = useState<number | null>(null);
   const [failure, setFailure] = useState<{ doseId: number; message: string } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const headings = useRef(new Map<number, HTMLHeadingElement>());
@@ -62,6 +73,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
   async function registerTaken(dose: Dose) {
     if (registeringId !== null) return;
     setRegisteringId(dose.id);
+    setPostponingId(null);
     setFailure(null);
     setAnnouncement('');
     try {
@@ -75,6 +87,20 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
     } finally {
       setRegisteringId(null);
     }
+  }
+
+  function postponed(dose: Dose, updated: Dose) {
+    setPostponingId(null);
+    onDosePostponed(updated);
+    const until = updated.remind_at !== null ? ` Te lo recordamos a las ${localParts(updated.remind_at, day?.timezone ?? '').time}.` : '';
+    setAnnouncement(`Pospusiste la toma de las ${dose.local_time} de ${dose.medication.name}. Sigue sin registrarse como realizada.${until}`);
+    headings.current.get(dose.id)?.focus();
+  }
+
+  function cancelPostpone(doseId: number) {
+    setPostponingId(null);
+    // Back to the button that opened the form.
+    requestAnimationFrame(() => document.getElementById(`agenda-dose-postpone-${doseId}`)?.focus());
   }
 
   if (loadError !== null) {
@@ -125,15 +151,28 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                 <p className="mt-1 text-sm text-muted">
                   Cantidad: {formatQuantity(dose.quantity)}
                   {dose.status === 'not_registered' ? ' · Todavía no registraste qué ocurrió.' : ''}
-                  {dose.registered_at != null ? ` · ${registeredText(dose.registered_at, day)}` : ''}
+                  {dose.status === 'taken' && dose.registered_at != null ? ` · ${registeredText(dose.registered_at, day)}` : ''}
+                  {dose.status === 'postponed' && dose.remind_at != null ? ` · ${reminderText(dose.remind_at, day)} Todavía no la registraste como realizada.` : ''}
                   {deleted ? ' · Medicamento eliminado de tu lista.' : ''}
                 </p>
-                {canRegister && dose.status !== 'taken' && (
-                  <Button appearance="brand" className="mt-3" aria-disabled={registering || undefined}
-                    aria-label={`${registering ? 'Registrando' : 'Registrar realizada'} la toma de las ${dose.local_time} de ${dose.medication.name}`}
-                    aria-describedby={hasError ? errorId : undefined} onClick={() => void registerTaken(dose)}>
-                    {registering ? 'Registrando…' : 'Registrar realizada'}
-                  </Button>
+                <div className="mt-3 flex flex-wrap gap-3">
+                  {canRegister && dose.status !== 'taken' && (
+                    <Button appearance="brand" aria-disabled={registering || undefined}
+                      aria-label={`${registering ? 'Registrando' : 'Registrar realizada'} la toma de las ${dose.local_time} de ${dose.medication.name}`}
+                      aria-describedby={hasError ? errorId : undefined} onClick={() => void registerTaken(dose)}>
+                      {registering ? 'Registrando…' : 'Registrar realizada'}
+                    </Button>
+                  )}
+                  {(dose.status === 'not_registered' || dose.status === 'postponed') && postponingId !== dose.id && (
+                    <Button id={`agenda-dose-postpone-${dose.id}`} appearance="brand" variant="secondary" aria-expanded={false}
+                      aria-label={`${dose.status === 'postponed' ? 'Cambiar el recordatorio de' : 'Posponer'} la toma de las ${dose.local_time} de ${dose.medication.name}`}
+                      onClick={() => { setFailure(null); setPostponingId(dose.id); }}>
+                      <Clock3 size={18} aria-hidden="true" /> {dose.status === 'postponed' ? 'Cambiar recordatorio' : 'Posponer'}
+                    </Button>
+                  )}
+                </div>
+                {postponingId === dose.id && (
+                  <PostponeForm dose={dose} timeZone={day.timezone} onPostponed={(updated) => postponed(dose, updated)} onCancel={() => cancelPostpone(dose.id)} />
                 )}
                 {hasError && <p id={errorId} role="alert" className="mt-2 text-sm font-medium text-danger">{failure.message}</p>}
               </div>
@@ -143,7 +182,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
         })}
       </ol>
       <p role="status" className="sr-only">{announcement}</p>
-      {!canRegister && <p className="text-sm text-muted">Vas a poder registrar estas tomas a partir de su día.</p>}
+      {!canRegister && <p className="text-sm text-muted">Vas a poder registrar estas tomas a partir de su día. Mientras tanto, podés posponerlas.</p>}
     </>
   );
 }
