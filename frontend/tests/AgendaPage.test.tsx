@@ -23,7 +23,7 @@ function dayOf(date: string, doses: Dose[] = []): DayDoses {
 function dose(id: number, localTime: string, name: string, overrides: Partial<Dose> = {}): Dose {
   return {
     id, treatment_id: 1, scheduled_at: `2026-10-13T${localTime}:00Z`, local_time: localTime,
-    status: 'not_registered', status_label: 'No registrada', registered_at: null, quantity: '1.000',
+    status: 'not_registered', status_label: 'No registrada', registered_at: null, remind_at: null, quantity: '1.000',
     medication: { id, name, presentation: 'Comprimidos 500 mg', created_at: '2026-10-01T00:00:00Z', deleted_at: null },
     ...overrides,
   };
@@ -74,7 +74,7 @@ describe('Daily agenda in progress', () => {
     expect(screen.getByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
     expect(screen.getAllByText('No disponible')).toHaveLength(4);
     expect(await screen.findByRole('heading', { name: 'No hay tomas programadas para este día' })).toBeInTheDocument();
-    for (const name of ['Posponer', 'Omitida', 'Registrar toma según necesidad', 'Gestionar reposición']) {
+    for (const name of ['Omitida', 'Registrar toma según necesidad', 'Gestionar reposición']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
     expect(screen.getByRole('link', { name: 'Ver mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
@@ -535,11 +535,17 @@ describe('Registering a dose as taken (HU12)', () => {
     expect(within(screen.getByRole('listitem')).getByText('No registrada')).toBeInTheDocument();
   });
 
-  it('does not offer to register doses of a later day', async () => {
+  it('does not offer to register doses of a later day, but lets the person postpone them', async () => {
     getDayDoses.mockImplementation((date: string) => Promise.resolve({ ...dayOf(date, [dose(1, '08:00', 'Medicamento Demo A')]), today: '2026-01-01' }));
     renderAgenda();
 
-    expect(await screen.findByText('Vas a poder registrar estas tomas a partir de su día.')).toBeInTheDocument();
-    expect(within(screen.getByRole('listitem')).queryByRole('button')).not.toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Vas a poder registrar estas tomas a partir de su día. Mientras tanto, podés posponerlas.',
+      ),
+    ).toBeInTheDocument();
+    const item = within(screen.getByRole('listitem'));
+    expect(item.queryByRole('button', { name: /^Registrar realizada/ })).not.toBeInTheDocument();
+    expect(item.getByRole('button', { name: 'Posponer la toma de las 08:00 de Medicamento Demo A' })).toBeInTheDocument();
   });
 });

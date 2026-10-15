@@ -6,7 +6,7 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import ConsentedUser, CurrentUser, DbSession
 from app.core.timezone import account_today, account_zone, as_utc
-from app.schemas.dose import DayDosesRead, DoseRead
+from app.schemas.dose import DayDosesRead, DosePostpone, DoseRead
 from app.schemas.medication import MedicationRead
 from app.services import dose_service
 
@@ -28,6 +28,7 @@ def _to_read(item: dose_service.AgendaDose, zone: ZoneInfo) -> DoseRead:
         registered_at=as_utc(item.dose.registered_at) if item.dose.registered_at else None,
         medication=MedicationRead.model_validate(item.medication),
         quantity=item.treatment.quantity,
+        remind_at=as_utc(item.dose.postponed_until) if item.dose.postponed_until else None,
     )
 
 
@@ -79,4 +80,27 @@ async def register_taken(dose_id: int, db: DbSession, current_user: ConsentedUse
     Es un autorreporte: la app no verifica la ingesta.
     """
     item = await dose_service.register_taken(db, current_user, dose_id)
+    return _to_read(item, account_zone(current_user.timezone))
+
+@router.post(
+    "/{dose_id}/postpone",
+    response_model=DoseRead,
+    responses={
+        401: {"description": "Falta el token de acceso."},
+        403: {"description": "Falta el consentimiento vigente (code: consent_required)."},
+        404: {"description": "La toma no existe o es de otra cuenta."},
+        409: {"description": "La toma ya está registrada como realizada u omitida."},
+        422: {"description": "El recordatorio no es posterior a la toma o pasa de 24 horas."},
+    },
+)
+async def postpone_dose(
+    dose_id: int, payload: DosePostpone, db: DbSession, current_user: ConsentedUser
+) -> DoseRead:
+    """Pospone una toma y fija cuándo volver a recordarla (HU13).
+
+    La toma queda «pospuesta» y **no** se registra como realizada. Se puede
+    posponer antes de la hora o después de recibir el recordatorio, y volver a
+    posponer para mover el aviso.
+    """
+    item = await dose_service.postpone_dose(db, current_user, dose_id, payload)
     return _to_read(item, account_zone(current_user.timezone))

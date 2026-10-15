@@ -21,7 +21,7 @@ function day(date: string, doses: Dose[] = []): DayDoses {
 function dose(id: number, localTime: string, name: string, overrides: Partial<Dose> = {}): Dose {
   return {
     id, treatment_id: 1, scheduled_at: `2026-10-13T${localTime}:00Z`, local_time: localTime,
-    status: 'not_registered', status_label: 'No registrada', registered_at: null, quantity: '0.500',
+    status: 'not_registered', status_label: 'No registrada', registered_at: null, remind_at: null, quantity: '0.500',
     medication: { id: 1, name, presentation: 'Presentación de prueba', created_at: '2026-10-01T00:00:00Z' },
     ...overrides,
   };

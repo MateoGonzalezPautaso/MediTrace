@@ -27,6 +27,7 @@ from sqlalchemy import and_, delete, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.errors import validation_error
 from app.core.timezone import (
     account_zone,
     as_utc,
@@ -41,6 +42,7 @@ from app.models.medication import Medication
 from app.models.treatment import Treatment
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
+from app.schemas.dose import MAX_POSTPONE_MINUTES, DosePostpone
 from app.services.audit_service import record_audit
 from app.services.consent_service import get_consent_status
 from app.tasks.dose_calculator import dose_instants
@@ -54,7 +56,11 @@ DOSE_LOOKAHEAD_DAYS = 90
 DOSE_NOT_FOUND_DETAIL = "Toma no encontrada."
 FUTURE_DOSE_DETAIL = "Solo podés registrar tomas de hoy o de días anteriores."
 ALREADY_TAKEN_DETAIL = "Esta toma ya está registrada como realizada."
-
+ALREADY_REGISTERED_DETAIL = "Esta toma ya está registrada, no se puede posponer."
+REMIND_AT_TOO_EARLY_DETAIL = (
+    "El nuevo recordatorio tiene que ser posterior al horario de la toma y a este momento."
+)
+REMIND_AT_TOO_LATE_DETAIL = "Solo se puede posponer hasta 24 horas."
 
 @dataclass(frozen=True)
 class AgendaDose:
@@ -277,9 +283,51 @@ async def register_taken(db: AsyncSession, user: User, dose_id: int) -> AgendaDo
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALREADY_TAKEN_DETAIL)
     _ensure_not_a_later_day(user, item.dose)
     item.dose.status = DoseStatus.TAKEN.value
+    item.dose.postponed_until = None
     item.dose.registered_at = utc_now()
     record_audit(
         db, AuditAction.DOSE_TAKEN, user_id=user.id, resource_type="dose", resource_id=item.dose.id
+    )
+    await db.commit()
+    return item
+
+
+async def postpone_dose(
+    db: AsyncSession, user: User, dose_id: int, payload: DosePostpone
+) -> AgendaDose:
+    """Postpone a dose (HU13): it is not registered as taken, and gets a new reminder.
+
+    Works before the dose is due and after the notification, and can be repeated to
+    move the reminder. The dose is never registered as taken.
+
+    Raises:
+        HTTPException: 404 for a missing or foreign dose; 409 when it is already
+            taken or skipped.
+        BusinessValidationError: 422 at ``remind_at`` when the reminder is not after
+            the dose or is more than 24 hours away.
+    """
+    item = await get_owned_dose(db, user, dose_id)
+    dose = item.dose
+    if dose.status not in (DoseStatus.NOT_REGISTERED, DoseStatus.POSTPONED):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALREADY_REGISTERED_DETAIL)
+
+    now = utc_now()
+    base = max(now, as_utc(dose.scheduled_at))
+    if payload.remind_at is not None:
+        remind_at = as_utc(payload.remind_at)
+        if remind_at <= base:
+            raise validation_error(("remind_at",), REMIND_AT_TOO_EARLY_DETAIL)
+        if remind_at - base > timedelta(minutes=MAX_POSTPONE_MINUTES):
+            raise validation_error(("remind_at",), REMIND_AT_TOO_LATE_DETAIL)
+    else:
+        assert payload.minutes is not None  # the schema requires one of the two
+        remind_at = base + timedelta(minutes=payload.minutes)
+
+    dose.status = DoseStatus.POSTPONED.value
+    dose.postponed_until = remind_at
+    dose.registered_at = now
+    record_audit(
+        db, AuditAction.DOSE_POSTPONED, user_id=user.id, resource_type="dose", resource_id=dose.id
     )
     await db.commit()
     return item
