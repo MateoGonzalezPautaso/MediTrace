@@ -3,7 +3,7 @@ import { AlertCircle, Plus, Trash2, Calculator } from 'lucide-react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { TextField } from '../../components/ui/TextField';
+import { TimeField } from '../../components/ui/TimeField';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { canFillFromFirst, MAX_TIMES_PER_DAY, timesCountMessage, useScheduleForm } from '../../hooks/useScheduleForm';
 import type { SchedulePayload } from '../../types/schedule';
@@ -28,7 +28,9 @@ export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubm
   const formErrorRef = useFocusOnFailure(failedSubmitCount);
   const formRef = useRef<HTMLFormElement>(null);
   const groupErrorId = `times-error-${useId()}`;
-  const groupDescription = errors.group ? groupErrorId : undefined;
+  const formatHintId = `times-format-${useId()}`;
+  // Every time is described by the 24-hour format hint and, if any, the group error.
+  const groupDescription = errors.group ? `${formatHintId} ${groupErrorId}` : formatHintId;
 
   function focusTime(index: number) {
     const control = formRef.current?.elements.namedItem(timeFieldName(index));
@@ -59,6 +61,7 @@ export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubm
       <fieldset className="min-w-0">
         <legend className="text-xl font-semibold">Horarios de las tomas</legend>
         <p className="mt-2 text-muted">{hint}</p>
+        <p id={formatHintId} className="mt-1 text-sm text-muted">Usá el formato de 24 horas, por ejemplo 08:00 o 20:30.</p>
         {canFill ? <p className="mt-1 text-sm text-muted">Cargá el horario 1 y completamos los demás cada {frequencyHours} horas.</p> : null}
         {savedTimes.length === 0 ? <p className="mt-3 text-sm text-muted">Todavía no hay horarios guardados para este tratamiento.</p> : null}
         {errors.group ? (
@@ -73,8 +76,8 @@ export function ScheduleForm({ savedTimes, requiredTimes, frequencyHours, onSubm
             // Times can be repeated during editing and have no stable ID.
             <li key={index} className="treatment-schedule-time">
               <div className="min-w-0">
-                <TextField appearance="brand" label={`Horario ${index + 1}`} name={timeFieldName(index)} type="time"
-                  autoComplete="off" value={value} onChange={(next) => { onEdit?.(); handleChange(index, next); }}
+                <TimeField label={`Horario ${index + 1}`} name={timeFieldName(index)}
+                  value={value} onChange={(next) => { onEdit?.(); handleChange(index, next); }}
                   error={errors.times[index]} describedBy={groupDescription}
                   isSubmitting={isSubmitting} />
               </div>

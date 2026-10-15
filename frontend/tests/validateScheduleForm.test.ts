@@ -14,7 +14,7 @@ describe('validateScheduleForm', () => {
     'rejects the invalid time %o',
     (value) => {
       const errors = validateScheduleForm([value], 1, 24);
-      expect(errors.times[0]).toBe('Ingresá un horario válido, por ejemplo 08:00.');
+      expect(errors.times[0]).toBe('Ingresá un horario válido en formato 24 horas, por ejemplo 08:00 o 20:30.');
     },
   );
 

@@ -1,7 +1,7 @@
 import * as Label from '@radix-ui/react-label';
 import { AlertCircle, Eye, EyeOff } from 'lucide-react';
 import { useId, useState } from 'react';
-import type { Ref } from 'react';
+import type { HTMLAttributes, Ref } from 'react';
 
 import { cn } from '../../utils/cn';
 
@@ -23,6 +23,10 @@ export interface TextFieldProps {
   passwordVisibilityLabel?: string;
   /** Id of another element that also describes the field, e.g. the error of its group. */
   describedBy?: string;
+  inputMode?: HTMLAttributes<HTMLInputElement>['inputMode'];
+  placeholder?: string;
+  maxLength?: number;
+  onBlur?: () => void;
 }
 
 const CONTROL_CLASSES =
@@ -45,6 +49,10 @@ export function TextField({
   appearance = 'default',
   passwordVisibilityLabel = 'contraseña',
   describedBy: extraDescribedBy,
+  inputMode,
+  placeholder,
+  maxLength,
+  onBlur,
 }: TextFieldProps) {
   const generatedId = useId();
   const inputId = `${name}-${generatedId}`;
@@ -85,6 +93,9 @@ export function TextField({
           min={min}
           max={max}
           step={step}
+          inputMode={inputMode}
+          placeholder={placeholder}
+          maxLength={maxLength}
           value={value}
           autoComplete={autoComplete}
           disabled={isSubmitting}
@@ -93,6 +104,7 @@ export function TextField({
           aria-invalid={hasError}
           aria-describedby={describedBy === '' ? undefined : describedBy}
           onChange={(event) => onChange(event.target.value)}
+          onBlur={onBlur}
           className={cn(
             CONTROL_CLASSES,
             hasError ? 'border-red-700' : 'border-control-border',

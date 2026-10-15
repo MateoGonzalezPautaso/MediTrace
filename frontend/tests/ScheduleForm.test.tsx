@@ -123,8 +123,8 @@ describe('ScheduleForm', () => {
     const first = screen.getByLabelText(/^horario 1/i);
     await waitFor(() => expect(first).toHaveFocus());
     // Every time is described by the message about the group…
-    expect(first).toHaveAccessibleDescription(message);
-    expect(screen.getByLabelText(/^horario 2/i)).toHaveAccessibleDescription(message);
+    expect(first).toHaveAccessibleDescription(`Usá el formato de 24 horas, por ejemplo 08:00 o 20:30. ${message}`);
+    expect(screen.getByLabelText(/^horario 2/i)).toHaveAccessibleDescription(`Usá el formato de 24 horas, por ejemplo 08:00 o 20:30. ${message}`);
     // …and the form-level alert names the field.
     expect(screen.getByText(`Horarios: ${message.charAt(0).toLowerCase()}${message.slice(1)}`)).toBeInTheDocument();
     expect((await axe(container)).violations).toEqual([]);

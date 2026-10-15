@@ -153,7 +153,7 @@ export function validateScheduleForm(
   const errors: ScheduleFormErrors = { times: times.map(() => undefined) };
   times.forEach((value, index) => {
     if (!TIME_PATTERN.test(value)) {
-      errors.times[index] = 'Ingresá un horario válido, por ejemplo 08:00.';
+      errors.times[index] = 'Ingresá un horario válido en formato 24 horas, por ejemplo 08:00 o 20:30.';
     } else if (times.indexOf(value) !== index) {
       errors.times[index] = 'Este horario ya está cargado. No repitas el mismo horario.';
     }
