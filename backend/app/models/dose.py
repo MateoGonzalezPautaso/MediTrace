@@ -55,6 +55,12 @@ class Dose(Base):
             "(status <> 'not_registered' AND registered_at IS NOT NULL)",
             name="ck_dose_registered_at",
         ),
+        # A dose has a reminder time exactly while it is postponed (HU13).
+        CheckConstraint(
+            "(status = 'postponed' AND postponed_until IS NOT NULL) OR "
+            "(status <> 'postponed' AND postponed_until IS NULL)",
+            name="ck_dose_postponed_until",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -70,5 +76,10 @@ class Dose(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     # When the person registered what happened (HU12), set by the server.
     registered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+    # When to remind the person again while the dose is postponed (HU13). The
+    # reminders (HU11) read it; it is cleared when the dose gets another status.
+    postponed_until: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
