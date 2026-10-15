@@ -1,12 +1,14 @@
-﻿import { render, screen, waitFor } from '@testing-library/react';
+﻿import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { StrictMode } from 'react';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as AuthServiceModule from '../src/services/authService';
 import type * as ConsentServiceModule from '../src/services/consentService';
 import { RegisterPage } from '../src/features/auth/RegisterPage';
+import { RegistrationCountdown } from '../src/features/auth/RegistrationCountdown';
 
 const VALID_EMAIL = 'ana.perez@example.com';
 const VALID_FIRST_NAME = 'Ana';
@@ -67,10 +69,11 @@ function buildAxiosError(status: number, data: unknown): Error {
 }
 
 async function renderRegisterPage() {
-  render(
+  const result = render(
     <MemoryRouter initialEntries={['/registro']}>
       <Routes>
         <Route path="/registro" element={<RegisterPage />} />
+        <Route path="/login" element={<h1>Iniciá sesión</h1>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -79,6 +82,20 @@ async function renderRegisterPage() {
   await waitFor(() => {
     expect(screen.getByRole('button', { name: /crear cuenta/i })).toBeEnabled();
   });
+  return result;
+}
+
+async function preparePendingRegistration() {
+  let resolveRegistration!: (value: typeof CREATED_SESSION) => void;
+  registerUserMock.mockReturnValue(new Promise<typeof CREATED_SESSION>((resolve) => {
+    resolveRegistration = resolve;
+  }));
+  const user = userEvent.setup();
+  const result = await renderRegisterPage();
+  await fillValidForm(user);
+  await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+  vi.useFakeTimers();
+  return { ...result, resolveRegistration };
 }
 
 async function fillTextFields(user: ReturnType<typeof userEvent.setup>) {
@@ -96,12 +113,101 @@ async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
 
 const consentCheckbox = () => screen.getByRole('checkbox', { name: /acepto las condiciones/i });
 
+function LoginHistoryProbe() {
+  const navigate = useNavigate();
+  return <button onClick={() => void navigate(-1)}>Volver</button>;
+}
+
 beforeEach(() => {
   registerUserMock.mockReset();
   fetchPrivacyNoticeMock.mockReset().mockResolvedValue(PRIVACY_NOTICE);
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('RegisterPage', () => {
+  it('replaces registration in history and cleans up timers under StrictMode', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    render(
+      <StrictMode>
+        <MemoryRouter initialEntries={['/anterior', '/registro']}>
+          <Routes>
+            <Route path="/anterior" element={<h1>Página anterior</h1>} />
+            <Route path="/registro" element={<RegistrationCountdown />} />
+            <Route path="/login" element={<LoginHistoryProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </StrictMode>,
+    );
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    expect(screen.getByRole('button', { name: 'Volver' })).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTimeAsync });
+    await user.click(screen.getByRole('button', { name: 'Volver' }));
+    expect(screen.getByRole('heading', { name: 'Página anterior' })).toBeInTheDocument();
+  });
+
+  it('starts the countdown only after the API confirms registration and redirects at five seconds', async () => {
+    const { resolveRegistration } = await preparePendingRegistration();
+    await act(async () => { vi.advanceTimersByTime(6000); });
+    expect(screen.getByRole('button', { name: 'Creando cuenta…' })).toBeDisabled();
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Iniciá sesión' })).not.toBeInTheDocument();
+
+    await act(async () => { resolveRegistration(CREATED_SESSION); });
+    expect(screen.getByRole('timer')).toHaveTextContent('en 5 segundos');
+    expect(screen.getByRole('timer')).toHaveAttribute('aria-live', 'off');
+    expect(screen.getByText(/tu cuenta fue creada correctamente/i).closest('[tabindex="-1"]')).toHaveFocus();
+
+    for (const seconds of [4, 3, 2, 1]) {
+      await act(async () => { vi.advanceTimersByTime(1000); });
+      expect(screen.getByRole('timer')).toHaveTextContent(`en ${seconds} ${seconds === 1 ? 'segundo.' : 'segundos.'}`);
+    }
+    await act(async () => { vi.advanceTimersByTime(999); });
+    expect(screen.getByRole('timer')).toBeInTheDocument();
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(screen.getByRole('heading', { name: 'Iniciá sesión' })).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('allows immediate keyboard navigation to login and cancels the countdown', async () => {
+    const { resolveRegistration } = await preparePendingRegistration();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await act(async () => { resolveRegistration(CREATED_SESSION); });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTimeAsync });
+    await user.tab();
+    expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveFocus();
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('heading', { name: 'Iniciá sesión' })).toBeInTheDocument();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('cancels the redirect when the registration screen unmounts', async () => {
+    const { resolveRegistration, unmount } = await preparePendingRegistration();
+    await act(async () => { resolveRegistration(CREATED_SESSION); });
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does not start a countdown or redirect after a registration rejection', async () => {
+    const user = userEvent.setup();
+    registerUserMock.mockRejectedValue(buildAxiosError(409, {
+      detail: 'Ya existe una cuenta registrada con ese correo electrónico.',
+    }));
+    await renderRegisterPage();
+    await fillValidForm(user);
+    await user.click(screen.getByRole('button', { name: /crear cuenta/i }));
+    await screen.findByText(/ya existe una cuenta registrada/i);
+    vi.useFakeTimers();
+    await act(async () => { vi.advanceTimersByTime(6000); });
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /crear cuenta/i })).toBeEnabled();
+    expect(screen.queryByRole('heading', { name: 'Iniciá sesión' })).not.toBeInTheDocument();
+  });
+
   it('keeps the summary and version visible while details never grant consent', async () => {
     const user = userEvent.setup();
     await renderRegisterPage();
