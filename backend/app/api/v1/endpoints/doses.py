@@ -6,10 +6,9 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import ConsentedUser, CurrentUser, DbSession
 from app.core.timezone import account_today, account_zone, as_utc
-from app.schemas.dose import DayDosesRead, DoseRead
+from app.schemas.dose import DayDosesRead, DosePostpone, DoseRead
 from app.schemas.medication import MedicationRead
 from app.services import dose_service
-from app.schemas.dose import DayDosesRead, DosePostpone, DoseRead
 
 router = APIRouter(prefix="/doses", tags=["Tomas"])
 
