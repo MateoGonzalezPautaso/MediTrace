@@ -123,8 +123,8 @@ describe('ScheduleForm', () => {
     const first = screen.getByLabelText(/^horario 1/i);
     await waitFor(() => expect(first).toHaveFocus());
     // Every time is described by the message about the group…
-    expect(first).toHaveAccessibleDescription(message);
-    expect(screen.getByLabelText(/^horario 2/i)).toHaveAccessibleDescription(message);
+    expect(first).toHaveAccessibleDescription(`Usá el formato de 24 horas, por ejemplo 08:00 o 20:30. ${message}`);
+    expect(screen.getByLabelText(/^horario 2/i)).toHaveAccessibleDescription(`Usá el formato de 24 horas, por ejemplo 08:00 o 20:30. ${message}`);
     // …and the form-level alert names the field.
     expect(screen.getByText(`Horarios: ${message.charAt(0).toLowerCase()}${message.slice(1)}`)).toBeInTheDocument();
     expect((await axe(container)).violations).toEqual([]);
@@ -191,3 +191,65 @@ describe('ScheduleForm', () => {
     await waitFor(() => expect(screen.getByText('Los horarios tienen que estar separados cada 12 horas (con hasta 60 minutos de diferencia).').closest('[tabindex]')).toHaveFocus());
   });
 });
+
+describe('Times calculated from the first one', () => {
+  const field = (index: number) => screen.getByLabelText(new RegExp(`^Horario ${index}`));
+
+  it('fills the other times every N hours, crossing midnight, and says so', () => {
+    render(<ScheduleForm savedTimes={[]} requiredTimes={3} frequencyHours={8} onSubmit={vi.fn()} />);
+    expect(screen.getByText('Cargá el horario 1 y completamos los demás cada 8 horas.')).toBeInTheDocument();
+
+    setTime('Horario 1', '08:00');
+
+    expect([field(1), field(2), field(3)].map((input) => (input as HTMLInputElement).value)).toEqual(['08:00', '16:00', '00:00']);
+    expect(screen.getByRole('status')).toHaveTextContent('Completamos los demás horarios cada 8 horas a partir de las 08:00. Podés cambiarlos.');
+  });
+
+  it('recalculates the times it filled but keeps the ones typed by hand', () => {
+    render(<ScheduleForm savedTimes={[]} requiredTimes={4} frequencyHours={6} onSubmit={vi.fn()} />);
+    setTime('Horario 1', '06:00');
+    setTime('Horario 3', '18:30');
+
+    setTime('Horario 1', '07:00');
+
+    expect([1, 2, 3, 4].map((index) => (field(index) as HTMLInputElement).value)).toEqual(['07:00', '13:00', '18:30', '01:00']);
+  });
+
+  it('does not change saved times when the first one changes', () => {
+    render(<ScheduleForm savedTimes={['08:00', '16:00', '00:00']} requiredTimes={3} frequencyHours={8} onSubmit={vi.fn()} />);
+    setTime('Horario 1', '09:00');
+    expect([1, 2, 3].map((index) => (field(index) as HTMLInputElement).value)).toEqual(['09:00', '16:00', '00:00']);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('recalculates every time on request, also the saved ones', async () => {
+    const user = userEvent.setup();
+    const submit = vi.fn().mockResolvedValue(undefined);
+    render(<ScheduleForm savedTimes={['08:00', '16:00', '00:00']} requiredTimes={3} frequencyHours={8} onSubmit={submit} />);
+    setTime('Horario 1', '09:30');
+
+    await user.click(screen.getByRole('button', { name: 'Calcular desde el horario 1' }));
+
+    expect([1, 2, 3].map((index) => (field(index) as HTMLInputElement).value)).toEqual(['09:30', '17:30', '01:30']);
+    await user.click(screen.getByRole('button', { name: 'Guardar horarios' }));
+    expect(submit).toHaveBeenCalledWith({ times: ['01:30', '09:30', '17:30'] });
+  });
+
+  it('asks for the first time before calculating and focuses it', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleForm savedTimes={[]} requiredTimes={2} frequencyHours={12} onSubmit={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Calcular desde el horario 1' }));
+
+    expect(field(1)).toHaveAccessibleDescription(/Ingresá el primer horario para calcular los demás\./);
+    await waitFor(() => expect(field(1)).toHaveFocus());
+    expect((field(2) as HTMLInputElement).value).toBe('');
+  });
+
+  it.each([24, 36, 5])('does not offer it when there is a single time (every %i hours)', (frequencyHours) => {
+    render(<ScheduleForm savedTimes={[]} requiredTimes={1} frequencyHours={frequencyHours} onSubmit={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Calcular desde el horario 1' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/completamos los demás/)).not.toBeInTheDocument();
+  });
+});
+

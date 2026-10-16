@@ -130,6 +130,21 @@ describe('TreatmentEditPage', () => {
     expect(screen.getAllByText('El tratamiento es cada 12 horas: indicá 2 horarios por día.').length).toBeGreaterThan(0);
   });
 
+  it('recalculates the times from the first one after a frequency change', async () => {
+    const user = userEvent.setup();
+    updateTreatment.mockResolvedValue(treatment({ frequency_hours: 12 }));
+    renderPage();
+    await screen.findByRole('form', { name: 'Editar tratamiento' });
+    fireEvent.change(screen.getByLabelText(/^frecuencia/i), { target: { value: '12' } });
+
+    await user.click(screen.getByRole('button', { name: 'Calcular desde el horario 1' }));
+
+    expect(screen.getAllByLabelText(/^horario \d/i).map((input) => (input as HTMLInputElement).value)).toEqual(['08:00', '20:00']);
+    expect(screen.getByRole('status')).toHaveTextContent('Completamos los demás horarios cada 12 horas a partir de las 08:00. Podés cambiarlos.');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(updateTreatment).toHaveBeenCalledWith(3, expect.objectContaining({ frequency_hours: 12, times: ['08:00', '20:00'] }));
+  });
+
   it('rejects an end date before the start date in the browser', async () => {
     const user = userEvent.setup();
     renderPage();
