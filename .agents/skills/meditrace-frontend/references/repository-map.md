@@ -54,6 +54,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 
 - `components/ui/Button.tsx`: variantes `primary` y `secondary`, `appearance="brand"` para las pantallas de acceso y `asChild` con Slot. No anides botones ni enlaces.
 - `components/ui/TextField.tsx`: input controlado con Label, ids, hint y error asociados, `describedBy` extra y mostrar/ocultar contraseña. Todos los campos se marcan como obligatorios; si hace falta uno opcional, ampliá el contrato de forma explícita.
+- `components/ui/TimeField.tsx`: horario en formato 24 horas (`HH:MM`) sobre `TextField`, con teclado numérico. Agrega los dos puntos al escribir y completa la hora de un dígito al salir; la lógica está en `utils/timeInput.ts`. Usarlo en lugar de `type="time"`, que en es-AR muestra a. m./p. m.
 - `components/ui/Alert.tsx`: icono y texto según el tono. La página administra las regiones `aria-live`; no sumes anuncios dobles. Con `focusRef`, el aviso puede recibir el foco: se usa con `hooks/useFocusOnFailure.ts` para llevar el foco al error cuando el servidor rechaza un envío.
 - `components/ui/ConsentCheckbox.tsx`: casilla de consentimiento del registro. Preservá su semántica y sus condiciones.
 - `components/layout/MainLayout.tsx` maneja:

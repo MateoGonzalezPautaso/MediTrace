@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  canFillFromFirst,
   hasEvenSpacing,
   hasScheduleErrors,
   spacingTolerance,
+  timesFromFirst,
   validateScheduleForm,
 } from '../src/hooks/useScheduleForm';
 
@@ -12,7 +14,7 @@ describe('validateScheduleForm', () => {
     'rejects the invalid time %o',
     (value) => {
       const errors = validateScheduleForm([value], 1, 24);
-      expect(errors.times[0]).toBe('Ingresá un horario válido, por ejemplo 08:00.');
+      expect(errors.times[0]).toBe('Ingresá un horario válido en formato 24 horas, por ejemplo 08:00 o 20:30.');
     },
   );
 
@@ -105,3 +107,33 @@ describe('validateScheduleForm', () => {
     });
   });
 });
+
+describe('timesFromFirst', () => {
+  it.each([
+    ['08:00', 8, 3, ['08:00', '16:00', '00:00']],
+    ['21:15', 6, 4, ['21:15', '03:15', '09:15', '15:15']],
+    ['00:00', 12, 2, ['00:00', '12:00']],
+    ['23:30', 1, 3, ['23:30', '00:30', '01:30']],
+  ])('from %s every %i hours', (first, frequencyHours, count, expected) => {
+    expect(timesFromFirst(first, frequencyHours, count)).toEqual(expected);
+  });
+
+  it('always gives evenly spread times', () => {
+    for (const frequencyHours of [1, 2, 3, 4, 6, 8, 12]) {
+      const times = timesFromFirst('07:45', frequencyHours, 24 / frequencyHours) ?? [];
+      expect(validateScheduleForm(times, 24 / frequencyHours, frequencyHours).form).toBeUndefined();
+    }
+  });
+
+  it.each(['', '8:00', '25:00'])('needs a valid first time (%o)', (first) => {
+    expect(timesFromFirst(first, 8, 3)).toBeNull();
+  });
+
+  it.each([[8, true], [12, true], [1, true], [24, false], [48, false], [5, false], [36, false]])(
+    'is offered every %i hours: %s',
+    (frequencyHours, expected) => {
+      expect(canFillFromFirst(frequencyHours)).toBe(expected);
+    },
+  );
+});
+

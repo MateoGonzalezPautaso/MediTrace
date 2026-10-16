@@ -1,11 +1,11 @@
-import { AlertCircle, Plus, Trash2 } from 'lucide-react';
+import { AlertCircle, Calculator, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
-import { TextField } from '../../components/ui/TextField';
-import { MAX_TIMES_PER_DAY, timesCountMessage } from '../../hooks/useScheduleForm';
+import { TimeField } from '../../components/ui/TimeField';
+import { canFillFromFirst, MAX_TIMES_PER_DAY, timesCountMessage } from '../../hooks/useScheduleForm';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { treatmentFormValues } from '../../hooks/useTreatmentForm';
 import { useTreatmentEditForm } from '../../hooks/useTreatmentEditForm';
@@ -30,8 +30,8 @@ function timeFieldName(index: number): string {
 export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, onEdit }: TreatmentEditFormProps) {
   const hasSchedule = schedule.times.length > 0;
   const { values, times, errors, timeErrors, formError, requiresConsent, isSubmitting, submitAttempt,
-    failedSubmitCount, focusTarget, addedTimeIndex, frequencyHours, requiredTimes, handleChange,
-    handleTimeChange, addTime, removeTime, handleSubmit } =
+    failedSubmitCount, focusTarget, addedTimeIndex, fillMessage, frequencyHours, requiredTimes, handleChange,
+    handleTimeChange, fillTimesFromFirst, addTime, removeTime, handleSubmit } =
     useTreatmentEditForm(
       {
         initialValues: treatmentFormValues(treatment),
@@ -65,8 +65,11 @@ export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, 
   }
 
   const hint = timesCountMessage(frequencyHours, requiredTimes);
+  const canFill = canFillFromFirst(frequencyHours);
   const groupErrorId = 'treatment-edit-times-error';
-  const groupDescription = timeErrors.group ? groupErrorId : undefined;
+  const formatHintId = 'treatment-edit-times-format';
+  // Every time is described by the 24-hour format hint and, if any, the group error.
+  const groupDescription = timeErrors.group ? `${formatHintId} ${groupErrorId}` : formatHintId;
 
   return (
     <form ref={formRef} noValidate aria-label="Editar tratamiento" aria-busy={isSubmitting}
@@ -77,6 +80,8 @@ export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, 
         <fieldset className="treatment-create-section">
           <legend className="text-xl font-semibold">Horarios de las tomas</legend>
           <p className="mt-2 text-muted">{hint}</p>
+          <p id={formatHintId} className="mt-1 text-sm text-muted">Usá el formato de 24 horas, por ejemplo 08:00 o 20:30.</p>
+          {canFill ? <p className="mt-1 text-sm text-muted">Cargá el horario 1 y completamos los demás cada {frequencyHours} horas.</p> : null}
           {timeErrors.group ? (
             <p id={groupErrorId} className="mt-4 flex items-center gap-2 text-sm font-medium text-danger">
               <AlertCircle className="size-4 shrink-0 text-danger" aria-hidden="true" />
@@ -88,8 +93,8 @@ export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, 
               // Times can be repeated during editing and have no stable ID.
               <li key={index} className="treatment-schedule-time">
                 <div className="min-w-0">
-                  <TextField appearance="brand" label={`Horario ${index + 1}`} name={timeFieldName(index)} type="time"
-                    autoComplete="off" value={value} onChange={(next) => handleTimeChange(index, next)}
+                  <TimeField label={`Horario ${index + 1}`} name={timeFieldName(index)}
+                    value={value} onChange={(next) => handleTimeChange(index, next)}
                     error={timeErrors.times[index]} describedBy={groupDescription}
                     isSubmitting={isSubmitting} />
                 </div>
@@ -102,7 +107,14 @@ export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, 
               </li>
             ))}
           </ul>
-          <div className="mt-5">
+          <p role="status" className="mt-3 text-sm text-muted empty:mt-0">{fillMessage}</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            {canFill ? (
+              <Button appearance="brand" type="button" variant="secondary" onClick={fillTimesFromFirst} disabled={isSubmitting}>
+                <Calculator className="size-5" aria-hidden="true" />
+                Calcular desde el horario 1
+              </Button>
+            ) : null}
             <Button appearance="brand" type="button" variant="secondary" onClick={addTime}
               disabled={isSubmitting || times.length >= MAX_TIMES_PER_DAY}>
               <Plus className="size-5" aria-hidden="true" />
