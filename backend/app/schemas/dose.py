@@ -1,10 +1,12 @@
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Self
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
-from app.models.dose import DoseStatus
+from app.models.dose import MAX_SKIP_NOTE_LENGTH, DoseStatus, SkipReason
 from app.schemas.medication import MedicationRead
+from app.schemas.validation import field_error
 
 # Text ready to show: a status never depends on color alone (WCAG 1.4.1).
 STATUS_LABELS: dict[DoseStatus, str] = {
@@ -12,6 +14,15 @@ STATUS_LABELS: dict[DoseStatus, str] = {
     DoseStatus.TAKEN: "Realizada",
     DoseStatus.POSTPONED: "Pospuesta",
     DoseStatus.SKIPPED: "Omitida",
+}
+
+# The reasons the person can pick when skipping a dose (HU14), in the order shown.
+SKIP_REASON_LABELS: dict[SkipReason, str] = {
+    SkipReason.FORGOT: "Me la olvidé",
+    SkipReason.NOT_AVAILABLE: "No la tenía",
+    SkipReason.UNWANTED_EFFECT: "Efecto no deseado",
+    SkipReason.PROFESSIONAL_ADVICE: "Indicación profesional",
+    SkipReason.OTHER: "Otro",
 }
 
 
@@ -62,6 +73,12 @@ class DoseRead(BaseModel):
     registered_at: datetime | None = Field(
         default=None, description="Cuándo la persona registró lo que pasó, en UTC."
     )
+    skip_reason: SkipReason | None = Field(
+        default=None, description="Motivo de la omisión, si la persona lo indicó (HU14)."
+    )
+    skip_note: str | None = Field(
+        default=None, description="Texto libre del motivo «Otro»."
+    )
     remind_at: datetime | None = Field(
         default=None,
         description="Cuándo se vuelve a recordar la toma. Solo si está pospuesta, en UTC.",
@@ -73,6 +90,43 @@ class DoseRead(BaseModel):
     @property
     def status_label(self) -> str:
         return STATUS_LABELS[self.status]
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def skip_reason_label(self) -> str | None:
+        return None if self.skip_reason is None else SKIP_REASON_LABELS[self.skip_reason]
+
+
+class DoseSkip(BaseModel):
+    """What the person tells when registering a dose as skipped (HU14). All optional."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: SkipReason | None = Field(
+        default=None,
+        title="Motivo",
+        description="Opcional. Una de las opciones preestablecidas.",
+    )
+    note: str | None = Field(
+        default=None,
+        title="Otro motivo",
+        description="Texto libre, solo con el motivo «other».",
+        max_length=MAX_SKIP_NOTE_LENGTH,
+    )
+
+    @model_validator(mode="after")
+    def validate_note(self) -> Self:
+        note = (self.note or "").strip() or None
+        if note is not None and self.reason != SkipReason.OTHER:
+            raise field_error(
+                type(self).__name__, "note", "Escribí un motivo solo si elegís «Otro».", note
+            )
+        if note is None and self.reason == SkipReason.OTHER:
+            raise field_error(
+                type(self).__name__, "note", "Contá el motivo o elegí otra opción.", note
+            )
+        self.note = note
+        return self
 
 
 class DayDosesRead(BaseModel):

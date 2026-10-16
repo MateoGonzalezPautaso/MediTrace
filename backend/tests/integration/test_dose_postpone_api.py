@@ -151,15 +151,9 @@ async def test_a_taken_dose_cannot_be_postponed(client: AsyncClient) -> None:
     assert (await dose_at(client, headers, "08:00"))["status"] == "taken"
 
 
-async def test_a_skipped_dose_cannot_be_postponed(
-    client: AsyncClient, db_session: AsyncSession
-) -> None:
-    """Skipping has no endpoint yet (HU14), so the status is set straight in the database."""
+async def test_a_skipped_dose_cannot_be_postponed(client: AsyncClient) -> None:
     headers, dose = await overdue_dose(client)
-    await db_session.execute(
-        update(Dose).where(Dose.id == dose["id"]).values(status="skipped", registered_at=FROZEN_NOW)
-    )
-    await db_session.commit()
+    await client.post(f"/api/v1/doses/{dose['id']}/skipped", headers=headers)
 
     response = await postpone(client, headers, dose["id"], minutes=15)
 

@@ -11,8 +11,8 @@ import { formatFullDate, getWeekDates, localDateValue } from '../src/features/ag
 import { AGENDA_VIEW_STORAGE_KEY } from '../src/features/agenda/useAgendaView';
 import type { DayDoses, Dose } from '../src/types/dose';
 
-const { getDayDoses, registerDoseTaken } = vi.hoisted(() => ({ getDayDoses: vi.fn(), registerDoseTaken: vi.fn() }));
-vi.mock('../src/services/doseService', () => ({ getDayDoses, registerDoseTaken }));
+const { getDayDoses, registerDoseTaken, registerDoseSkipped } = vi.hoisted(() => ({ getDayDoses: vi.fn(), registerDoseTaken: vi.fn(), registerDoseSkipped: vi.fn() }));
+vi.mock('../src/services/doseService', () => ({ getDayDoses, registerDoseTaken, registerDoseSkipped }));
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -23,7 +23,7 @@ function dayOf(date: string, doses: Dose[] = []): DayDoses {
 function dose(id: number, localTime: string, name: string, overrides: Partial<Dose> = {}): Dose {
   return {
     id, treatment_id: 1, scheduled_at: `2026-10-13T${localTime}:00Z`, local_time: localTime,
-    status: 'not_registered', status_label: 'No registrada', registered_at: null, remind_at: null, quantity: '1.000',
+    status: 'not_registered', status_label: 'No registrada', registered_at: null, skip_reason: null, skip_reason_label: null, skip_note: null, remind_at: null, quantity: '1.000',
     medication: { id, name, presentation: 'Comprimidos 500 mg', created_at: '2026-10-01T00:00:00Z', deleted_at: null },
     ...overrides,
   };
@@ -49,7 +49,7 @@ function expectSelectedDate(value: string) {
   expect(screen.getByRole('region', { name: 'El día en registros' }).querySelector('time')).toHaveAttribute('datetime', value);
 }
 
-function httpError(status: number, detail: string): Error {
+function httpError(status: number, detail: unknown): Error {
   return new axios.AxiosError('Request failed', 'ERR_BAD_RESPONSE', undefined, undefined, {
     data: { detail }, status, statusText: '', headers: {}, config: { headers: {} },
   } as never);
@@ -57,6 +57,7 @@ function httpError(status: number, detail: string): Error {
 
 beforeEach(() => {
   registerDoseTaken.mockReset();
+  registerDoseSkipped.mockReset();
   getDayDoses.mockReset().mockImplementation((date: string) => Promise.resolve(dayOf(date)));
   localStorage.removeItem(AGENDA_VIEW_STORAGE_KEY);
   vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
@@ -74,7 +75,7 @@ describe('Daily agenda in progress', () => {
     expect(screen.getByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
     expect(screen.getAllByText('No disponible')).toHaveLength(4);
     expect(await screen.findByRole('heading', { name: 'No hay tomas programadas para este día' })).toBeInTheDocument();
-    for (const name of ['Omitida', 'Registrar toma según necesidad', 'Gestionar reposición']) {
+    for (const name of ['Registrar toma según necesidad', 'Gestionar reposición']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
     expect(screen.getByRole('link', { name: 'Ver mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
@@ -238,7 +239,6 @@ describe('Day and week views', () => {
     for (const name of ['Gestionar reposición', 'Registrar toma según necesidad']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
-    expect(screen.getByText('Posponer y registrar una omisión todavía no están disponibles.')).toBeInTheDocument();
     expect(screen.getByText(/Sin registro no significa omitida/)).toBeInTheDocument();
 
     selected.getByRole('button', { name: /^Ver día:/ }).focus();
@@ -423,7 +423,8 @@ describe('Generated doses (HU08)', () => {
     expect(screen.getByText('3 programadas')).toBeInTheDocument();
     expect(screen.queryAllByText('No disponible')).toHaveLength(0);
     expect(within(items[0]).getByRole('button', { name: 'Registrar realizada la toma de las 08:00 de Medicamento Demo A' })).toBeEnabled();
-    expect(within(items[1]).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(items[1]).queryByRole('button', { name: /Registrar realizada/ })).not.toBeInTheDocument();
+    expect(within(items[1]).getByRole('button', { name: 'Registrar omitida la toma de las 13:00 de Medicamento Demo B' })).toBeEnabled();
     expect((await axe(container)).violations).toEqual([]);
   });
 
@@ -488,7 +489,7 @@ describe('Registering a dose as taken (HU12)', () => {
     const [first, second] = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(within(first).getByText('Realizada')).toBeInTheDocument();
     expect(within(first).getByText(/Registrada (el \d{2}\/\d{2}\/\d{4} )?a las \d{2}:\d{2}\./)).toBeInTheDocument();
-    expect(within(first).queryByRole('button')).not.toBeInTheDocument();
+    expect(within(first).queryByRole('button', { name: /Registrar realizada/ })).not.toBeInTheDocument();
     expect(within(first).getByRole('heading')).toHaveFocus();
     expect(screen.getByRole('status')).toHaveTextContent('Registraste como realizada la toma de las 08:00 de Medicamento Demo A.');
     expect(within(second).getByRole('button', { name: /Registrar realizada/ })).toBeEnabled();
@@ -547,5 +548,138 @@ describe('Registering a dose as taken (HU12)', () => {
     const item = within(screen.getByRole('listitem'));
     expect(item.queryByRole('button', { name: /^Registrar realizada/ })).not.toBeInTheDocument();
     expect(item.getByRole('button', { name: 'Posponer la toma de las 08:00 de Medicamento Demo A' })).toBeInTheDocument();
+  });
+});
+
+describe('Registering a dose as skipped (HU14)', () => {
+  const skipped = (item: Dose, overrides: Partial<Dose> = {}): Dose => ({
+    ...item, status: 'skipped', status_label: 'Omitida', registered_at: `${localDateValue(new Date())}T12:00:00Z`, ...overrides,
+  });
+
+  function setup(doses: Dose[]) {
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, doses)));
+    return { user: userEvent.setup(), ...renderAgenda() };
+  }
+
+  it('registers the omission with one of the preset reasons and shows it', async () => {
+    const pending = dose(1, '08:00', 'Medicamento Demo A');
+    registerDoseSkipped.mockResolvedValue(skipped(pending, { skip_reason: 'forgot', skip_reason_label: 'Me la olvidé' }));
+    const { user, container } = setup([pending]);
+
+    await user.click(await screen.findByRole('button', { name: 'Registrar omitida la toma de las 08:00 de Medicamento Demo A' }));
+    const form = screen.getByRole('form', { name: 'Registrar omitida la toma de las 08:00' });
+    expect(within(form).getByRole('heading')).toHaveFocus();
+    const reasons = within(form).getByRole('group', { name: 'Motivo (opcional)' });
+    expect(within(reasons).getAllByRole('radio').map((radio) => radio.closest('label')?.textContent)).toEqual([
+      'Prefiero no indicarlo', 'Me la olvidé', 'No la tenía', 'Efecto no deseado', 'Indicación profesional', 'Otro',
+    ]);
+    expect(within(reasons).getByRole('radio', { name: 'Prefiero no indicarlo' })).toBeChecked();
+    expect((await axe(container)).violations).toEqual([]);
+
+    await user.click(within(reasons).getByRole('radio', { name: 'Me la olvidé' }));
+    await user.click(within(form).getByRole('button', { name: 'Guardar omisión' }));
+
+    expect(registerDoseSkipped).toHaveBeenCalledWith(1, { reason: 'forgot', note: null });
+    const item = screen.getByRole('listitem');
+    expect(within(item).getByText('Omitida')).toBeInTheDocument();
+    expect(within(item).getByText(/Motivo: Me la olvidé\./)).toBeInTheDocument();
+    expect(within(item).getByRole('heading')).toHaveFocus();
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Registraste como omitida la toma de las 08:00 de Medicamento Demo A.');
+    expect(within(item).getByRole('button', { name: /Registrar realizada/ })).toBeEnabled();
+    expect(within(item).queryByRole('button', { name: /Registrar omitida/ })).not.toBeInTheDocument();
+  });
+
+  it('lets a postponed dose be registered as skipped, and a skipped one is no longer postponed', async () => {
+    const postponed = dose(1, '08:00', 'Medicamento Demo A', {
+      status: 'postponed', status_label: 'Pospuesta', registered_at: `${localDateValue(new Date())}T11:00:00Z`,
+      remind_at: `${localDateValue(new Date())}T12:00:00Z`,
+    });
+    registerDoseSkipped.mockResolvedValue(skipped(postponed, { remind_at: null }));
+    const { user } = setup([postponed]);
+
+    await user.click(await screen.findByRole('button', { name: 'Cambiar el recordatorio de la toma de las 08:00 de Medicamento Demo A' }));
+    expect(screen.getByRole('form', { name: /Posponer la toma/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Registrar omitida la toma de las 08:00 de Medicamento Demo A' }));
+    expect(screen.queryByRole('form', { name: /Posponer la toma/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Guardar omisión' }));
+
+    const item = within(screen.getByRole('listitem'));
+    expect(item.getByText('Omitida')).toBeInTheDocument();
+    expect(item.queryByText(/Te lo recordamos/)).not.toBeInTheDocument();
+    expect(item.queryByRole('button', { name: /Posponer|Cambiar el recordatorio/ })).not.toBeInTheDocument();
+  });
+
+  it('does not ask for a reason: it can be left out', async () => {
+    const pending = dose(1, '08:00', 'Medicamento Demo A');
+    registerDoseSkipped.mockResolvedValue(skipped(pending));
+    const { user } = setup([pending]);
+
+    await user.click(await screen.findByRole('button', { name: /Registrar omitida/ }));
+    await user.click(screen.getByRole('button', { name: 'Guardar omisión' }));
+
+    expect(registerDoseSkipped).toHaveBeenCalledWith(1, { reason: null, note: null });
+    expect(within(screen.getByRole('listitem')).queryByText(/Motivo:/)).not.toBeInTheDocument();
+  });
+
+  it('asks to write the reason when it is «Otro» and sends it trimmed', async () => {
+    const pending = dose(1, '08:00', 'Medicamento Demo A');
+    registerDoseSkipped.mockResolvedValue(skipped(pending, { skip_reason: 'other', skip_reason_label: 'Otro', skip_note: 'Estaba de viaje' }));
+    const { user } = setup([pending]);
+
+    await user.click(await screen.findByRole('button', { name: /Registrar omitida/ }));
+    await user.click(screen.getByRole('radio', { name: 'Otro' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar omisión' }));
+
+    const note = screen.getByRole('textbox', { name: /Contá el motivo/ });
+    expect(note).toHaveAttribute('aria-invalid', 'true');
+    expect(note).toHaveAccessibleDescription(/Contá el motivo o elegí otra opción\./);
+    expect(note).toHaveFocus();
+    expect(registerDoseSkipped).not.toHaveBeenCalled();
+
+    await user.type(note, '  Estaba de viaje ');
+    await user.click(screen.getByRole('button', { name: 'Guardar omisión' }));
+
+    expect(registerDoseSkipped).toHaveBeenCalledWith(1, { reason: 'other', note: 'Estaba de viaje' });
+    expect(await screen.findByText(/Motivo: Estaba de viaje\./)).toBeInTheDocument();
+  });
+
+  it('shows next to the field a reason the server refused', async () => {
+    registerDoseSkipped.mockRejectedValue(httpError(422, [{ loc: ['body', 'note'], msg: 'Debe tener como máximo 200 caracteres.', type: 'string_too_long' }]));
+    const { user } = setup([dose(1, '08:00', 'Medicamento Demo A')]);
+
+    await user.click(await screen.findByRole('button', { name: /Registrar omitida/ }));
+    await user.click(screen.getByRole('radio', { name: 'Otro' }));
+    await user.type(screen.getByRole('textbox', { name: /Contá el motivo/ }), 'Motivo sintético');
+    await user.click(screen.getByRole('button', { name: 'Guardar omisión' }));
+
+    expect(await screen.findByText('Debe tener como máximo 200 caracteres.')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Contá el motivo/ })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('textbox', { name: /Contá el motivo/ })).toHaveFocus();
+    expect(within(screen.getByRole('listitem')).getByText('No registrada')).toBeInTheDocument();
+  });
+
+  it.each(['Cancelar', 'Escape'])('closes the form with %s without registering and returns the focus', async (way) => {
+    const { user } = setup([dose(1, '08:00', 'Medicamento Demo A')]);
+
+    await user.click(await screen.findByRole('button', { name: /Registrar omitida/ }));
+    await user.click(screen.getByRole('radio', { name: 'No la tenía' }));
+    if (way === 'Cancelar') await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    else await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Registrar omitida/ })).toHaveFocus());
+    expect(registerDoseSkipped).not.toHaveBeenCalled();
+  });
+
+  it('counts skipped doses apart from taken ones and never shows a reason the person did not give', async () => {
+    const first = dose(1, '08:00', 'Medicamento Demo A');
+    setup([skipped(first), dose(2, '20:00', 'Medicamento Demo B')]);
+
+    const summary = (await screen.findByRole('heading', { name: 'El día en registros' })).closest('section') as HTMLElement;
+    await waitFor(() => expect(within(summary).getByText('Omitida').closest('div')).toHaveTextContent('1'));
+    expect(within(summary).getByText('Realizada').closest('div')).toHaveTextContent('0');
+    expect(within(summary).getByText('No registrada').closest('div')).toHaveTextContent('1');
+    expect(screen.queryByText(/Motivo:/)).not.toBeInTheDocument();
   });
 });

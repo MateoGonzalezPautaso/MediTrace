@@ -3,6 +3,15 @@ import type { Medication } from './medication';
 /** Lo que la persona registró de una toma. El sistema nunca la pasa sola a «omitida». */
 export type DoseStatus = 'not_registered' | 'taken' | 'postponed' | 'skipped';
 
+/** Motivo opcional de una omisión (HU14), elegido por la persona. */
+export type SkipReason = 'forgot' | 'not_available' | 'unwanted_effect' | 'professional_advice' | 'other';
+
+/** Lo que se manda al registrar una omisión. `note` solo va con el motivo `other`. */
+export interface DoseSkip {
+  reason: SkipReason | null;
+  note: string | null;
+}
+
 export interface Dose {
   id: number;
   treatment_id: number;
@@ -14,6 +23,10 @@ export interface Dose {
   status_label: string;
   /** Cuándo la persona registró lo que pasó, en UTC. `null` mientras está «No registrada». */
   registered_at: string | null;
+  skip_reason: SkipReason | null;
+  skip_reason_label: string | null;
+  /** Texto libre del motivo «Otro». */
+  skip_note: string | null;
   medication: Medication & { deleted_at?: string | null };
   quantity: string;
   remind_at: string | null;

@@ -80,7 +80,7 @@ export function AgendaPage() {
         <Construction size={22} aria-hidden="true" className="shrink-0" />
         <div>
           <h2 id="agenda-progress-title" className="font-semibold">Trabajo en progreso</h2>
-          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos y registrar las que tomaste y posponerlas. Registrar una omisión, los recordatorios y el stock todavía no están disponibles.</p>
+          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos y registrar si las tomaste, las omitiste o las pospusiste. Los recordatorios automáticos y el stock todavía no están disponibles.</p>
         </div>
       </section>}
 
@@ -111,12 +111,6 @@ export function AgendaPage() {
               <p className="mt-2 text-sm text-muted">Los horarios se muestran en la zona horaria de tu cuenta ({day.timezone}).</p>
             )}
             <AgendaDoseList day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} onDosePostponed={replaceDose} />
-            <div className="agenda-registration-preview">
-              <p id="agenda-register-help" className="text-sm text-muted">Posponer una toma y registrar una omisión todavía no están disponibles.</p>
-              <div className="mt-3 flex flex-wrap gap-3" role="group" aria-label="Otros registros, en progreso" aria-describedby="agenda-register-help">
-                <Button appearance="brand" variant="secondary" disabled>Omitida</Button>
-              </div>
-            </div>
           </section>
 
           <section className="mt-6" aria-labelledby="agenda-as-needed-title">
@@ -144,7 +138,7 @@ export function AgendaPage() {
 
           <section className="agenda-card" aria-labelledby="agenda-choice-title">
             <h2 id="agenda-choice-title" className="text-xl font-semibold">Vos decidís</h2>
-            <p className="mt-3 text-sm text-muted">Cuando el registro esté disponible, vas a poder agregar un motivo opcional al registrar una omisión. Tu historia conservará lo que informás, no supondrá lo que pasó.</p>
+            <p className="mt-3 text-sm text-muted">Al registrar una omisión podés agregar un motivo, si querés. Tu historia conserva lo que informás y no supone lo que pasó: una toma sin registro nunca se marca como omitida.</p>
             <p className="mt-4 text-sm font-semibold text-focus">Historial · en progreso</p>
           </section>
         </aside>
