@@ -43,7 +43,6 @@ export function AgendaWeekSupport(props: AgendaWeekSupportProps) {
         </div>
         <p className="text-sm text-muted">Al registrar una omisión en la vista «Día» podés agregar un motivo, si querés. Tu historia conserva lo que informás y no supone lo que pasó.</p>
       </section>
-      <p className="text-sm text-muted">Posponer una toma todavía no está disponible.</p>
     </section>
   );
 }

@@ -152,6 +152,26 @@ async def test_a_skipped_dose_is_not_taken_and_can_be_corrected(client: AsyncCli
     assert (taken["skip_reason"], taken["skip_note"]) == (None, None)
 
 
+async def test_a_postponed_dose_can_be_skipped_and_loses_its_reminder(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers = await register(client)
+    await add_treatment(client, headers, times=EVERY_8_HOURS)
+    dose = await dose_at(client, headers, "08:00")
+    postponed = await client.post(
+        f"/api/v1/doses/{dose['id']}/postpone", headers=headers, json={"minutes": 30}
+    )
+    assert postponed.json()["remind_at"] is not None
+
+    response = await skip(client, headers, dose["id"], {"reason": "forgot"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert (body["status"], body["remind_at"], body["skip_reason"]) == ("skipped", None, "forgot")
+    stored = await db_session.scalar(select(Dose).where(Dose.id == dose["id"]))
+    assert stored is not None and stored.postponed_until is None
+
+
 async def test_skipping_it_twice_is_refused(client: AsyncClient) -> None:
     headers = await register(client)
     await add_treatment(client, headers, times=EVERY_8_HOURS)

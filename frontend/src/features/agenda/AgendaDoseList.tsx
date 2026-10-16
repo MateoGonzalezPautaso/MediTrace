@@ -1,4 +1,4 @@
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Clock3 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -11,6 +11,7 @@ import { formatQuantity } from '../../utils/treatment';
 import { formatFullDate } from './agendaCalendar';
 import { DoseSkipForm } from './DoseSkipForm';
 import { DOSE_STATUS_STYLES } from './doseStatus';
+import { PostponeForm } from './PostponeForm';
 
 interface AgendaDoseListProps {
   day: DayDoses | null;
@@ -18,6 +19,8 @@ interface AgendaDoseListProps {
   loadError: string | null;
   onRetry: () => void;
   onDoseRegistered: (dose: Dose) => void;
+  /** Una toma pospuesta (HU13): se muestra con su nuevo recordatorio sin recargar el día. */
+  onDosePostponed: (dose: Dose) => void;
 }
 
 function EmptyDay({ title, children }: { title: string; children: string }) {
@@ -50,6 +53,12 @@ function registeredText(registeredAt: string, day: DayDoses) {
   return local.date === day.date ? `Registrada a las ${local.time}.` : `Registrada el ${local.shortDate} a las ${local.time}.`;
 }
 
+/** «Te lo recordamos a las 21:30», con la fecha si el recordatorio cae otro día. */
+function reminderText(remindAt: string, day: DayDoses) {
+  const local = localParts(remindAt, day.timezone);
+  return local.date === day.date ? `Te lo recordamos a las ${local.time}.` : `Te lo recordamos el ${local.shortDate} a las ${local.time}.`;
+}
+
 /** What the person said about the omission: the «Otro» text or the chosen option. */
 function skipReasonText(dose: Dose) {
   const reason = dose.skip_note ?? dose.skip_reason_label;
@@ -59,13 +68,15 @@ function skipReasonText(dose: Dose) {
 type Registration = { doseId: number; kind: 'taken' | 'skipped' };
 
 /**
- * Tomas generadas del día (HU08) y su registro como realizada (HU12) u omitida (HU14).
- * Solo se registran tomas de hoy o de días anteriores: el resto todavía no ocurrió.
+ * Tomas generadas del día (HU08), su registro como realizada (HU12) u omitida (HU14)
+ * y posponerlas (HU13). Solo se registran tomas de hoy o de días anteriores; posponer
+ * se puede también con antelación, siempre que la toma no esté realizada ni omitida.
  * Registrar el otro estado corrige el registro anterior.
  */
-export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegistered }: AgendaDoseListProps) {
+export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegistered, onDosePostponed }: AgendaDoseListProps) {
   const [registering, setRegistering] = useState<Registration | null>(null);
   const [skipFormId, setSkipFormId] = useState<number | null>(null);
+  const [postponingId, setPostponingId] = useState<number | null>(null);
   const [failure, setFailure] = useState<{ doseId: number; message: string; field?: 'note' } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const headings = useRef(new Map<number, HTMLHeadingElement>());
@@ -74,6 +85,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
     if (registering !== null) return;
     const trigger = document.activeElement;
     setRegistering({ doseId: dose.id, kind });
+    setPostponingId(null);
     setFailure(null);
     setAnnouncement('');
     try {
@@ -97,6 +109,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
 
   function openSkipForm(dose: Dose) {
     setFailure(null);
+    setPostponingId(null);
     setSkipFormId(dose.id);
   }
 
@@ -105,6 +118,20 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
     setSkipFormId(null);
     // Back to the button that opened the form, once it is rendered again.
     requestAnimationFrame(() => document.getElementById(`agenda-skip-open-${dose.id}`)?.focus());
+  }
+
+  function postponed(dose: Dose, updated: Dose) {
+    setPostponingId(null);
+    onDosePostponed(updated);
+    const until = updated.remind_at !== null ? ` Te lo recordamos a las ${localParts(updated.remind_at, day?.timezone ?? '').time}.` : '';
+    setAnnouncement(`Pospusiste la toma de las ${dose.local_time} de ${dose.medication.name}. Sigue sin registrarse como realizada.${until}`);
+    headings.current.get(dose.id)?.focus();
+  }
+
+  function cancelPostpone(doseId: number) {
+    setPostponingId(null);
+    // Back to the button that opened the form.
+    requestAnimationFrame(() => document.getElementById(`agenda-dose-postpone-${doseId}`)?.focus());
   }
 
   if (loadError !== null) {
@@ -146,6 +173,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
           const doseFailure = failure?.doseId === dose.id ? failure : null;
           const hasError = doseFailure !== null && doseFailure.field === undefined;
           const skipFormOpen = skipFormId === dose.id;
+          const canPostpone = dose.status === 'not_registered' || dose.status === 'postponed';
           const label = `la toma de las ${dose.local_time} de ${dose.medication.name}`;
           return (
             <li key={dose.id} className="agenda-dose-item">
@@ -159,25 +187,36 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                   Cantidad: {formatQuantity(dose.quantity)}
                   {dose.status === 'not_registered' ? ' · Todavía no registraste qué ocurrió.' : ''}
                   {dose.status === 'skipped' ? skipReasonText(dose) : ''}
-                  {dose.registered_at != null ? ` · ${registeredText(dose.registered_at, day)}` : ''}
+                  {(dose.status === 'taken' || dose.status === 'skipped') && dose.registered_at != null ? ` · ${registeredText(dose.registered_at, day)}` : ''}
+                  {dose.status === 'postponed' && dose.remind_at != null ? ` · ${reminderText(dose.remind_at, day)} Todavía no la registraste como realizada.` : ''}
                   {deleted ? ' · Medicamento eliminado de tu lista.' : ''}
                 </p>
-                {canRegister && !skipFormOpen && (
+                {(canRegister || canPostpone) && !skipFormOpen && (
                   <div className="mt-3 flex flex-wrap gap-3">
-                    {dose.status !== 'taken' && (
+                    {canRegister && dose.status !== 'taken' && (
                       <Button appearance="brand" aria-disabled={registeringThis === 'taken' || undefined}
                         aria-label={`${registeringThis === 'taken' ? 'Registrando' : 'Registrar realizada'} ${label}`}
                         aria-describedby={hasError ? errorId : undefined} onClick={() => void register(dose, 'taken')}>
                         {registeringThis === 'taken' ? 'Registrando…' : 'Registrar realizada'}
                       </Button>
                     )}
-                    {dose.status !== 'skipped' && (
+                    {canRegister && dose.status !== 'skipped' && (
                       <Button id={`agenda-skip-open-${dose.id}`} appearance="brand" variant="secondary" aria-label={`Registrar omitida ${label}`}
                         onClick={() => openSkipForm(dose)}>
                         Registrar omitida
                       </Button>
                     )}
+                    {canPostpone && postponingId !== dose.id && (
+                      <Button id={`agenda-dose-postpone-${dose.id}`} appearance="brand" variant="secondary" aria-expanded={false}
+                        aria-label={`${dose.status === 'postponed' ? 'Cambiar el recordatorio de' : 'Posponer'} ${label}`}
+                        onClick={() => { setFailure(null); setPostponingId(dose.id); }}>
+                        <Clock3 size={18} aria-hidden="true" /> {dose.status === 'postponed' ? 'Cambiar recordatorio' : 'Posponer'}
+                      </Button>
+                    )}
                   </div>
+                )}
+                {postponingId === dose.id && (
+                  <PostponeForm dose={dose} timeZone={day.timezone} onPostponed={(updated) => postponed(dose, updated)} onCancel={() => cancelPostpone(dose.id)} />
                 )}
                 {skipFormOpen && (
                   <DoseSkipForm dose={dose} isSubmitting={registeringThis === 'skipped'} noteError={doseFailure?.field === 'note' ? doseFailure.message : null}
@@ -191,7 +230,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
         })}
       </ol>
       <p role="status" className="sr-only">{announcement}</p>
-      {!canRegister && <p className="text-sm text-muted">Vas a poder registrar estas tomas a partir de su día.</p>}
+      {!canRegister && <p className="text-sm text-muted">Vas a poder registrar estas tomas a partir de su día. Mientras tanto, podés posponerlas.</p>}
     </>
   );
 }

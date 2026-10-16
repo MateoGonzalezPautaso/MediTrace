@@ -716,6 +716,12 @@ body {
   .agenda-registration-preview { padding: 1rem; border-radius: .625rem; background: var(--color-agenda-soft); }
   .agenda-skip-form { margin-top: .75rem; padding: 1rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-agenda-soft); }
   .agenda-skip-choice { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; cursor: pointer; }
+  .agenda-postpone { margin-top: 1rem; padding: 1rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-agenda-soft); }
+  .agenda-postpone fieldset { border: 0; padding: 0; margin: 0; }
+  .agenda-postpone-option { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; padding: .25rem .75rem; border: 1px solid var(--color-agenda-border); border-radius: .375rem; background: var(--color-surface); cursor: pointer; }
+  .agenda-postpone-option input[type='radio'] { width: 1.25rem; height: 1.25rem; accent-color: var(--color-focus); }
+  .agenda-postpone input[type='time'] { min-height: 2.5rem; padding: .25rem .5rem; border: 1px solid var(--color-control-border); border-radius: .375rem; font: inherit; }
+  .agenda-postpone input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
   .agenda-summary { display: flex; flex-direction: column; gap: 1.5rem; }
   .agenda-status { display: inline-flex; align-items: center; gap: .4rem; border-radius: .375rem; padding: .2rem .5rem; font-size: .8125rem; font-weight: 500; }
   .agenda-status-done { color: var(--color-focus); background: var(--color-landing-soft); }

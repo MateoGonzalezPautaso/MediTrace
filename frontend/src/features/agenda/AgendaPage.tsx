@@ -11,6 +11,7 @@ import { AgendaWeek } from './AgendaWeek';
 import { AgendaWeekSupport } from './AgendaWeekSupport';
 import { clampAgendaDate, formatFullDate, formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
 import { useAgendaView } from './useAgendaView';
+import { formatTimeInZone } from '../../utils/zonedTime';
 
 export function AgendaPage() {
   const today = localDateValue(new Date());
@@ -19,6 +20,7 @@ export function AgendaPage() {
   const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses, replaceDose } = useDayDoses(selectedDate);
   const dayIsAvailable = day !== null && day.date <= day.available_until;
   const doseCount = dayIsAvailable ? day.doses.length : null;
+  const nextReminder = dayIsAvailable ? day.doses.filter((dose) => dose.status === 'postponed' && dose.remind_at !== null).sort((a, b) => Date.parse(a.remind_at!) - Date.parse(b.remind_at!))[0] ?? null : null;
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusDayOnOpen = useRef(false);
   const date = parseLocalDate(selectedDate);
@@ -78,7 +80,7 @@ export function AgendaPage() {
         <Construction size={22} aria-hidden="true" className="shrink-0" />
         <div>
           <h2 id="agenda-progress-title" className="font-semibold">Trabajo en progreso</h2>
-          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos y registrar si las tomaste o las omitiste. Posponer, los recordatorios y el stock todavía no están disponibles.</p>
+          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos y registrar si las tomaste, las omitiste o las pospusiste. Los recordatorios automáticos y el stock todavía no están disponibles.</p>
         </div>
       </section>}
 
@@ -90,8 +92,15 @@ export function AgendaPage() {
           <section className="agenda-reminder" aria-labelledby="agenda-reminder-title">
             <p className="agenda-eyebrow">Próximo recordatorio</p>
             <h2 id="agenda-reminder-title" className="mt-3 text-2xl font-semibold">Tus recordatorios, en un solo lugar</h2>
-            <p className="mt-2 text-on-brand-muted">El próximo recordatorio aparecerá acá cuando esta función esté disponible.</p>
-            <p className="mt-5 text-sm text-on-brand-muted">Posponer solo cambia el recordatorio, no tu tratamiento.</p>
+            {nextReminder !== null && day !== null ? (
+              <p className="mt-2 text-on-brand-muted">
+                Pospusiste la toma de las {nextReminder.local_time} de {nextReminder.medication.name}. Te la recordamos a las{' '}
+                <time dateTime={nextReminder.remind_at!}>{formatTimeInZone(nextReminder.remind_at!, day.timezone)}</time>.
+              </p>
+            ) : (
+              <p className="mt-2 text-on-brand-muted">Cuando pospongas una toma, acá vas a ver cuándo te la recordamos. Los avisos automáticos todavía no están disponibles.</p>
+            )}
+            <p className="mt-5 text-sm text-on-brand-muted">Posponer solo cambia el recordatorio, no tu tratamiento ni el registro de la toma.</p>
           </section>
 
           <section className="agenda-card agenda-dose-list mt-6" aria-labelledby="agenda-doses-title">
@@ -101,13 +110,7 @@ export function AgendaPage() {
             {day !== null && !isSameTimeZone(day.timezone, browserTimeZone() ?? day.timezone) && (
               <p className="mt-2 text-sm text-muted">Los horarios se muestran en la zona horaria de tu cuenta ({day.timezone}).</p>
             )}
-            <AgendaDoseList day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} />
-            <div className="agenda-registration-preview">
-              <p id="agenda-register-help" className="text-sm text-muted">Posponer una toma todavía no está disponible.</p>
-              <div className="mt-3 flex flex-wrap gap-3" role="group" aria-label="Otros registros, en progreso" aria-describedby="agenda-register-help">
-                <Button appearance="brand" variant="secondary" disabled>Posponer</Button>
-              </div>
-            </div>
+            <AgendaDoseList day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} onDosePostponed={replaceDose} />
           </section>
 
           <section className="mt-6" aria-labelledby="agenda-as-needed-title">
