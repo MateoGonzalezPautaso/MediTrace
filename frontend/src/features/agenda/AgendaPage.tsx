@@ -3,9 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '../../components/ui/Button';
 import { useDayDoses } from '../../hooks/useDayDoses';
-import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
 import { AgendaDaySummary } from './AgendaDaySummary';
-import { AgendaDoseList } from './AgendaDoseList';
+import { AgendaDosesSection } from './AgendaDosesSection';
 import { AgendaPeriodPicker } from './AgendaPeriodPicker';
 import { AgendaWeek } from './AgendaWeek';
 import { AgendaWeekSupport } from './AgendaWeekSupport';
@@ -19,7 +18,6 @@ export function AgendaPage() {
   const { view, changeView } = useAgendaView();
   const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses, replaceDose } = useDayDoses(selectedDate);
   const dayIsAvailable = day !== null && day.date <= day.available_until;
-  const doseCount = dayIsAvailable ? day.doses.length : null;
   const nextReminder = dayIsAvailable ? day.doses.filter((dose) => dose.status === 'postponed' && dose.remind_at !== null).sort((a, b) => Date.parse(a.remind_at!) - Date.parse(b.remind_at!))[0] ?? null : null;
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusDayOnOpen = useRef(false);
@@ -87,6 +85,8 @@ export function AgendaPage() {
       {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today}
         selectedDay={{ day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses }} onSelectDay={setSelectedDate} onOpenDay={openDay} />}
 
+      {isWeekView && <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} onDosePostponed={replaceDose} />}
+
       {!isWeekView && <div className="agenda-columns">
         <div className="min-w-0">
           <section className="agenda-reminder" aria-labelledby="agenda-reminder-title">
@@ -103,15 +103,7 @@ export function AgendaPage() {
             <p className="mt-5 text-sm text-on-brand-muted">Posponer solo cambia el recordatorio, no tu tratamiento ni el registro de la toma.</p>
           </section>
 
-          <section className="agenda-card agenda-dose-list mt-6" aria-labelledby="agenda-doses-title">
-            <h2 id="agenda-doses-title" ref={dayHeadingRef} tabIndex={-1} aria-describedby="agenda-period-title" className="agenda-eyebrow text-focus focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
-              {doseCount === null || doseCount === 0 ? 'Tomas programadas' : `${doseCount} ${doseCount === 1 ? 'toma programada' : 'tomas programadas'}`}
-            </h2>
-            {day !== null && !isSameTimeZone(day.timezone, browserTimeZone() ?? day.timezone) && (
-              <p className="mt-2 text-sm text-muted">Los horarios se muestran en la zona horaria de tu cuenta ({day.timezone}).</p>
-            )}
-            <AgendaDoseList day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} onDosePostponed={replaceDose} />
-          </section>
+          <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} onDosePostponed={replaceDose} headingRef={dayHeadingRef} />
 
           <section className="mt-6" aria-labelledby="agenda-as-needed-title">
             <h2 id="agenda-as-needed-title" className="text-xl font-semibold">Según necesidad</h2>
