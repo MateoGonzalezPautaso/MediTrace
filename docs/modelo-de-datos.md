@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py` y `0006_dose_skip_reason.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py` y `0007_reminders.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -28,6 +28,9 @@ erDiagram
     users ||--o{ doses : "tiene"
     consent_records |o--o| consent_records : "revoca"
     users |o--o{ audit_events : "genera"
+    users ||--o| reminder_preferences : "elige"
+    users ||--o{ push_subscriptions : "activa en"
+    doses ||--o{ dose_reminders : "se recuerda"
 
     users {
         uuid id PK
@@ -159,6 +162,29 @@ Tomas generadas a partir de la frecuencia, los horarios y el período de un trat
 - `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día.
 - FK a `users` y a `treatments` con `ON DELETE CASCADE`. Si el medicamento se elimina del catálogo, sus tomas siguen en el historial (borrado lógico).
 
+### `reminder_preferences`
+
+Cómo quiere cada cuenta sus recordatorios por correo (HU11). Una fila por cuenta (`user_id` es la PK), creada al guardar los ajustes; sin fila, el correo está apagado.
+
+- `email_enabled` (por defecto `false`) y `email` (255, opcional): el correo de los recordatorios, que puede ser distinto del de la cuenta. Está apagado por defecto porque el correo lleva el nombre del medicamento fuera de la app.
+- FK a `users` con `ON DELETE CASCADE`.
+
+### `push_subscriptions`
+
+Navegadores donde la persona activó las notificaciones (Web Push, HU11).
+
+- `endpoint` (texto, `UNIQUE`): dirección del navegador en su servicio de notificaciones. Si otra cuenta suscribe el mismo navegador, la fila pasa a esa cuenta.
+- `p256dh` y `auth`: claves del navegador para cifrar el contenido; solo ese navegador puede leerlo.
+- Se borra cuando la persona la desactiva o cuando el servicio de notificaciones responde que ya no existe (404 o 410).
+- FK a `users` con `ON DELETE CASCADE`; índice por `user_id`.
+
+### `dose_reminders`
+
+Recordatorio enviado de una toma (HU11). Una toma se recuerda a su horario y, si la persona la pospone (HU13), a cada hora nueva: `remind_at` es el instante recordado. `UNIQUE (dose_id, remind_at)` es el reclamo: el proceso que inserta la fila manda el aviso, así un mismo recordatorio nunca sale dos veces aunque corran dos schedulers.
+
+- `sent_at`, `push_delivered` (navegadores que aceptaron el aviso) y `email_delivered`.
+- FK a `doses` con `ON DELETE CASCADE`. No cambia la toma: sigue `not_registered` (o `postponed`) hasta que la persona registra qué pasó.
+
 ### `audit_events` (solo agregado)
 
 Registro de los inicios de sesión y de las acciones relevantes sobre cada cuenta: lo que promete la categoría «Datos de acceso y auditoría» del aviso de privacidad. La persona lo consulta con `GET /auth/me/activity`.
@@ -169,7 +195,9 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
   - reuso de un refresh token;
   - aceptación y revocación del consentimiento;
   - alta, edición y baja de medicamentos;
-  - alta de tratamientos y cambio de horarios.
+  - alta de tratamientos y cambio de horarios;
+  - registro de tomas;
+  - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador.
 
   Los valores de `action` están en `AuditAction` (`app/models/audit.py`).
 - **Qué no se guarda nunca:** contenido (nombres de medicamentos, correos, el motivo libre de una revocación), contraseñas, tokens ni direcciones IP. Solo códigos (`action`, `outcome`, `reason`) y el id del recurso afectado (`resource_type`, `resource_id`).

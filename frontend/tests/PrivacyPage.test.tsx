@@ -14,6 +14,8 @@ const fetchConsentHistory = vi.hoisted(() => vi.fn());
 const grantConsent = vi.hoisted(() => vi.fn());
 const revokeConsent = vi.hoisted(() => vi.fn());
 
+const getReminderSettings = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/reminderService', () => ({ getReminderSettings }));
 vi.mock('../src/services/authService', async (importOriginal) => ({
   ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
 }));
@@ -57,6 +59,10 @@ function renderPage() {
 }
 
 beforeEach(() => {
+  getReminderSettings.mockReset().mockResolvedValue({
+    email_enabled: false, email: 'persona@example.invalid', push_subscriptions: 0,
+    channels: { push_available: false, push_public_key: null, email_available: false },
+  });
   refreshSession.mockReset().mockResolvedValue(SESSION);
   fetchPrivacyNotice.mockReset().mockResolvedValue(NOTICE);
   fetchConsentState.mockReset().mockResolvedValue(GRANTED);
@@ -76,7 +82,7 @@ describe('PrivacyPage', () => {
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('aria-current', 'page');
     await user.click(screen.getByText('Leer las condiciones vigentes'));
     expect(screen.getByText('Aviso sintético.')).toBeVisible();
-    expect(screen.queryByRole('button', { name: /Solicitar exportación|Eliminar cuenta|Guardar recordatorios|Solicitar permiso/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Solicitar exportación|Eliminar cuenta|Guardar correo|Solicitar permiso/ })).not.toBeInTheDocument();
   });
 
   it('loads and retries consent independently from the current notice', async () => {

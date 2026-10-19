@@ -1,16 +1,19 @@
-import { Clock3, Package, Plus } from 'lucide-react';
+import { Package, Plus } from 'lucide-react';
 
 import { Button } from '../../components/ui/Button';
+import type { useNextReminder } from '../../hooks/useNextReminder';
 import type { DayDoses } from '../../types/dose';
 import { AgendaDaySummary } from './AgendaDaySummary';
+import { AgendaNextReminder } from './AgendaNextReminder';
 
 interface AgendaWeekSupportProps {
   selectedDate: string;
   day: DayDoses | null;
   loadError: string | null;
+  nextReminder: ReturnType<typeof useNextReminder>;
 }
 
-export function AgendaWeekSupport(props: AgendaWeekSupportProps) {
+export function AgendaWeekSupport({ nextReminder, ...props }: AgendaWeekSupportProps) {
   return (
     <section className="agenda-week-support" aria-label="Resumen y herramientas de la agenda">
       <AgendaDaySummary {...props} compact />
@@ -18,11 +21,7 @@ export function AgendaWeekSupport(props: AgendaWeekSupportProps) {
       <section className="agenda-week-tools" aria-labelledby="agenda-week-tools-title">
         <h2 id="agenda-week-tools-title" className="text-base font-semibold text-muted">Herramientas de la agenda · en desarrollo</h2>
         <div className="agenda-week-tool-grid">
-          <section className="agenda-week-tool" aria-labelledby="agenda-week-reminder-title">
-            <h3 id="agenda-week-reminder-title"><Clock3 size={20} aria-hidden="true" /> Próximo recordatorio</h3>
-            <p>El próximo recordatorio aparecerá acá cuando esta función esté disponible.</p>
-            <p>Posponer solo cambia el recordatorio, no tu tratamiento.</p>
-          </section>
+          <AgendaNextReminder compact next={nextReminder.next} isLoading={nextReminder.isLoading} error={nextReminder.error} onRetry={nextReminder.reload} />
           <section className="agenda-week-tool" aria-labelledby="agenda-week-stock-title">
             <h3 id="agenda-week-stock-title"><Package size={20} aria-hidden="true" /> Stock y reposición</h3>
             <p id="agenda-week-stock-help">Los avisos de stock y la gestión de reposición todavía no están disponibles.</p>

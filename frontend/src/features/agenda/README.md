@@ -22,12 +22,17 @@ Los nombres ocupan como máximo dos líneas en la vista previa, o una cuando el 
 
 Cada fecha tiene carga, error y reintento propios; un fallo no oculta los días que respondieron. Reintentar enfoca el encabezado del día antes de retirar su botón. El hook descarta respuestas tardías después de cambiar de semana. Fuera de `available_until` se informa «Tomas aún no generadas» y el límite de generación, distinguiéndolo de «Sin tomas programadas». Las fechas fuera de 1900–2100 no se consultan. «Ver día» conserva la apertura y el foco existentes; registrar una toma como realizada u omitida sigue haciéndose en Día, y el resultado actualizado aparece al volver a Semana.
 
+## Recordatorios (HU11)
+
+`AgendaNextReminder` muestra la próxima toma sin registrar o pospuesta que se va a recordar (`GET /reminders/next`, `hooks/useNextReminder.ts`): día (Hoy, Mañana o la fecha), horario de la cuenta, medicamento, presentación y cantidad, y por qué canales llega el aviso. En Día es el panel destacado; en Semana, el bloque compacto de herramientas. Sin canales activos ofrece «Activar recordatorios» hacia `/privacidad`; sin tomas en los próximos 7 días lo dice, sin inventar un horario. Una toma pospuesta (HU13) aparece a la hora del nuevo recordatorio, con «Pospusiste la toma de las HH:MM.». Registrar o posponer una toma vuelve a consultarla. Un error tiene su propio «Reintentar recordatorio».
+
+El aviso enlaza a `/agenda?fecha=AAAA-MM-DD&toma=ID`. `AgendaPage` lee el enlace una vez: abre ese día en la vista Día sin cambiar la preferencia guardada, `AgendaDoseList` destaca la toma con «Toma del recordatorio» (ícono y texto, además del borde) y le pasa el foco; después se limpian los parámetros para que recargar no vuelva a saltar. Un enlace mal formado se ignora. El recordatorio no registra nada: la toma sigue «No registrada».
+
 ## Integraciones pendientes
 
 | Función | Evidencia actual | Comportamiento visible |
 | --- | --- | --- |
 | Posponer e historial | HU13 y HU15 sin endpoints. | Acciones deshabilitadas en Día; explicación visible en ambas vistas, historial sin enlace ficticio. |
-| Próximo recordatorio | `backend/app/services/notifications.py` y `backend/app/tasks/scheduler.py` son placeholders. | Panel informativo en Día y bloque compacto en Semana, sin horario ni medicamento inventados. |
 | Según necesidad | El modelo actual de tratamiento requiere `frequency_hours`; ver `docs/decisiones/0001-hu17-segun-necesidad.md`. | Registro deshabilitado y aviso de función en progreso. |
 | Stock y reposición | `backend/app/services/stock_service.py` es un placeholder. | Panel en Día y bloque compacto en Semana; sin cantidades ni alertas de faltantes ficticias, gestión deshabilitada. |
 

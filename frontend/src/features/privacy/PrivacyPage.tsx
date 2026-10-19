@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
-import { Bell, Download, Info, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, ShieldCheck, Trash2 } from 'lucide-react';
 
 import { PrivacyNotice } from './PrivacyNotice';
 import { ReadingPreferences } from './ReadingPreferences';
+import { ReminderSettings } from './ReminderSettings';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { extractErrorMessage } from '../../services/errors';
@@ -542,19 +543,7 @@ export function PrivacyPage() {
       </div>
 
       <div className="privacy-grid mt-6">
-        <section className="privacy-card" aria-labelledby="reminders-title">
-          <h2 id="reminders-title" className="privacy-card-title">Recordatorios</h2>
-          <div className="privacy-info mt-4">
-            <Info size={20} className="shrink-0" aria-hidden="true" />
-            <div><h3 className="font-semibold">La agenda es tu referencia principal</h3>
-              <p className="mt-1 text-sm">Los avisos complementan la agenda y nunca registran una toma automáticamente.</p>
-            </div>
-          </div>
-          <p className="privacy-pending mt-5"><Bell size={18} aria-hidden="true" /> En progreso</p>
-          <h3 className="mt-4 font-semibold">Notificaciones y correo de respaldo</h3>
-          <p className="mt-2 text-sm text-muted">Las notificaciones del navegador, el correo de respaldo y la espera para alertar a un cuidador todavía no están disponibles.</p>
-          <p className="mt-3 text-sm text-muted">Por ahora no se solicita permiso al navegador ni se guardan ajustes de recordatorios.</p>
-        </section>
+        <ReminderSettings />
         <ReadingPreferences />
       </div>
 

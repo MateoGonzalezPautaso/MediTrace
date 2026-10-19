@@ -8,8 +8,10 @@ import {
   storeAccessToken,
 } from '../services/accessTokenStore';
 import { loginUser, logoutUser, refreshSession } from '../services/authService';
+import { removePushSubscription } from '../services/reminderService';
 import { withRefreshLock } from '../services/refreshLock';
 import type { AuthResponse, LoginPayload, User } from '../types/user';
+import { rememberPushEndpoint, unsubscribeThisBrowser } from '../utils/pushNotifications';
 import type { AuthStatus } from './AuthContext';
 
 // Margen antes de la expiracion para renovar el token sin que el usuario vea un 401.
@@ -22,6 +24,22 @@ export const REFRESH_RETRY_MAX_MS = 60_000;
  * them the app shows the public screens instead of waiting forever.
  */
 export const MAX_RESTORE_RETRIES = 2;
+
+/**
+ * Turn off the reminder notifications of this browser (HU11) while the session
+ * still works: after logout, a shared computer must not keep showing someone's
+ * medications. Unsubscribing in the browser is what matters; if the server call
+ * fails, the push service rejects the next reminder and the backend forgets it.
+ */
+async function forgetThisBrowser(): Promise<void> {
+  try {
+    const endpoint = await unsubscribeThisBrowser();
+    if (endpoint !== null) await removePushSubscription(endpoint);
+    rememberPushEndpoint(null);
+  } catch {
+    // Logging out never fails because of the notifications.
+  }
+}
 
 export interface SessionSnapshot {
   status: AuthStatus;
@@ -139,6 +157,7 @@ export class SessionController {
 
   async logout(): Promise<void> {
     this.beginEpoch();
+    await forgetThisBrowser();
     try {
       await logoutUser();
     } catch {

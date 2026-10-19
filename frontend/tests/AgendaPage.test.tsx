@@ -13,6 +13,8 @@ import type { DayDoses, Dose } from '../src/types/dose';
 
 const { getDayDoses, registerDoseTaken, registerDoseSkipped } = vi.hoisted(() => ({ getDayDoses: vi.fn(), registerDoseTaken: vi.fn(), registerDoseSkipped: vi.fn() }));
 vi.mock('../src/services/doseService', () => ({ getDayDoses, registerDoseTaken, registerDoseSkipped }));
+const { getNextReminder } = vi.hoisted(() => ({ getNextReminder: vi.fn() }));
+vi.mock('../src/services/reminderService', () => ({ getNextReminder }));
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -55,7 +57,10 @@ function httpError(status: number, detail: unknown): Error {
   } as never);
 }
 
+const NO_NEXT_REMINDER = { dose: null, date: null, push_subscriptions: 0, email_enabled: false };
+
 beforeEach(() => {
+  getNextReminder.mockReset().mockResolvedValue(NO_NEXT_REMINDER);
   registerDoseTaken.mockReset();
   registerDoseSkipped.mockReset();
   getDayDoses.mockReset().mockImplementation((date: string) => Promise.resolve(dayOf(date)));
@@ -683,3 +688,97 @@ describe('Registering a dose as skipped (HU14)', () => {
     expect(screen.queryByText(/Motivo:/)).not.toBeInTheDocument();
   });
 });
+
+describe('Reminders in the agenda (HU11)', () => {
+  const NEXT = {
+    dose: {
+      id: 41, scheduled_at: '2026-10-13T11:00:00Z', local_time: '08:00', remind_at: '2026-10-13T11:00:00Z', remind_time: '08:00', postponed: false,
+      medication_name: 'Medicamento Sintético', presentation: 'Comprimidos 500 mg', quantity: '0.500',
+    },
+    date: '2100-01-05', push_subscriptions: 1, email_enabled: true,
+  };
+
+  function renderAt(path: string) {
+    return render(<MemoryRouter initialEntries={[path]}><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>);
+  }
+
+  it('shows the next dose to remind and the active channels', async () => {
+    getNextReminder.mockResolvedValue(NEXT);
+    renderAgenda();
+    await user().click(screen.getByRole('button', { name: 'Día' }));
+
+    const panel = screen.getByRole('region', { name: 'Próximo recordatorio' });
+    expect(await within(panel).findByText('Medicamento Sintético · Comprimidos 500 mg')).toBeInTheDocument();
+    expect(within(panel).getByText(/· 08:00/)).toBeInTheDocument();
+    expect(within(panel).getByText('Cantidad: 0,5')).toBeInTheDocument();
+    expect(within(panel).getByText('Te avisamos por notificación del navegador y por correo.')).toBeInTheDocument();
+    expect(within(panel).getByText(/no registra la toma/)).toBeInTheDocument();
+  });
+
+  it('shows when a postponed dose is reminded', async () => {
+    getNextReminder.mockResolvedValue({ ...NEXT, dose: { ...NEXT.dose, remind_at: '2026-10-13T11:30:00Z', remind_time: '08:30', postponed: true } });
+    renderAgenda();
+    await user().click(screen.getByRole('button', { name: 'Día' }));
+
+    const panel = screen.getByRole('region', { name: 'Próximo recordatorio' });
+    expect(await within(panel).findByText(/· 08:30/)).toBeInTheDocument();
+    expect(within(panel).getByText('Pospusiste la toma de las 08:00.')).toBeInTheDocument();
+    expect(within(panel).getByText(/Posponer solo cambia el recordatorio/)).toBeInTheDocument();
+  });
+
+  it('links to the settings when no channel is on', async () => {
+    renderAgenda();
+    await user().click(screen.getByRole('button', { name: 'Día' }));
+
+    const panel = screen.getByRole('region', { name: 'Próximo recordatorio' });
+    expect(await within(panel).findByText(/No hay tomas para recordar/)).toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: 'Activar recordatorios' })).toHaveAttribute('href', '/privacidad');
+  });
+
+  it('shows the next reminder in the weekly view too', async () => {
+    getNextReminder.mockResolvedValue(NEXT);
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+    renderAgenda();
+
+    const block = await screen.findByRole('region', { name: 'Próximo recordatorio' });
+    expect(await within(block).findByText('Medicamento Sintético · Comprimidos 500 mg')).toBeInTheDocument();
+  });
+
+  it('opens the day of the reminder in the daily view and focuses its dose', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })));
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, [dose(40, '07:00', 'Otro Medicamento'), dose(41, '08:00', 'Medicamento Sintético')])));
+    renderAt('/agenda?fecha=2026-10-20&toma=41');
+
+    const heading = await screen.findByRole('heading', { name: 'Medicamento Sintético · Comprimidos 500 mg' });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(getDayDoses).toHaveBeenCalledWith('2026-10-20');
+    expect(screen.getByRole('button', { name: 'Día' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Toma del recordatorio')).toBeInTheDocument();
+    // Opening from a reminder does not change the saved view preference.
+    expect(localStorage.getItem(AGENDA_VIEW_STORAGE_KEY)).toBeNull();
+  });
+
+  it('ignores a malformed reminder link', async () => {
+    renderAt('/agenda?fecha=no-es-fecha&toma=41');
+
+    await screen.findByRole('heading', { name: 'No hay tomas programadas para este día' });
+    expect(getDayDoses).toHaveBeenCalledWith(localDateValue(new Date()));
+    expect(screen.queryByText('Toma del recordatorio')).not.toBeInTheDocument();
+  });
+
+  it('asks for the next reminder again after registering a dose', async () => {
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, [dose(41, '08:00', 'Medicamento Sintético')])));
+    registerDoseTaken.mockResolvedValue(dose(41, '08:00', 'Medicamento Sintético', { status: 'taken', status_label: 'Realizada', registered_at: '2026-10-13T11:05:00Z' }));
+    renderAgenda();
+    await user().click(screen.getByRole('button', { name: 'Día' }));
+    await waitFor(() => expect(getNextReminder).toHaveBeenCalledTimes(1));
+
+    await user().click(await screen.findByRole('button', { name: /Registrar realizada la toma de las 08:00/ }));
+
+    await waitFor(() => expect(getNextReminder).toHaveBeenCalledTimes(2));
+  });
+});
+
+function user() {
+  return userEvent.setup();
+}
