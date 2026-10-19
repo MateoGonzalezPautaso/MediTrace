@@ -90,7 +90,7 @@ jobs:
       # mismo CLI que usa el contenedor, sobre un SQLite descartable (sin servicio de
       # PostgreSQL), y falla si un modelo cambió sin su migración (alembic check).
       # SQLite no puede comparar el índice por expresión de medications: ese caso
-      # lo cubre tests/integration/test_migrations.py con TEST_DATABASE_URL.
+      # lo cubre el job de PostgreSQL (alembic check y test_migrations.py).
       - name: Migraciones sincronizadas con los modelos
         env:
           DATABASE_URL: sqlite+aiosqlite:///${{ runner.temp }}/migrations.db
@@ -114,11 +114,11 @@ jobs:
 
   # La misma suite contra PostgreSQL 15, la versión del docker-compose. SQLite
   # deja pasar cosas que PostgreSQL rechaza (tipos, booleanos, restricciones),
-  # así que este job las detecta antes del merge. Corre solo en los PR hacia
-  # main y no en cada push, porque tarda más que el job de SQLite.
+  # así que este job las detecta antes del merge. Corre en los mismos eventos que
+  # el resto (PR, push a main y a mano), así main también queda probado contra
+  # PostgreSQL después de cada merge.
   backend-postgres:
     name: Backend contra PostgreSQL
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -152,6 +152,17 @@ jobs:
 
       - name: Instalar dependencias
         run: pip install -r requirements-dev.txt
+
+      # Lo mismo que el job de SQLite, pero sobre PostgreSQL: acá alembic check
+      # compara también el índice por expresión de medications. downgrade base
+      # deja la base vacía para los tests (solo queda la tabla alembic_version).
+      - name: Migraciones sincronizadas con los modelos
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
 
       # Con TEST_DATABASE_URL definida también corre test_migrations.py, que sube,
       # compara y baja las migraciones sobre esta misma base.
