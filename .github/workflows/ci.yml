@@ -8,10 +8,12 @@ on:
   workflow_dispatch:
 
 # Si se empuja otra vez al mismo PR, se cancela la corrida anterior: no aporta
-# nada esperar el resultado de un commit que ya fue reemplazado.
+# nada esperar el resultado de un commit que ya fue reemplazado. En main no se
+# cancela: cada merge tiene que terminar su corrida, y si entran dos seguidos la
+# segunda espera a la primera.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
