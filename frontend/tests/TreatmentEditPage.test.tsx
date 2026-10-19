@@ -9,6 +9,7 @@ import { App } from '../src/App';
 import type * as AuthServiceModule from '../src/services/authService';
 
 const refreshSession = vi.hoisted(() => vi.fn());
+const loginUser = vi.hoisted(() => vi.fn());
 const listMedications = vi.hoisted(() => vi.fn());
 const getTreatment = vi.hoisted(() => vi.fn());
 const listTreatments = vi.hoisted(() => vi.fn());
@@ -16,7 +17,7 @@ const updateTreatment = vi.hoisted(() => vi.fn());
 const getSchedule = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/services/authService', async (importOriginal) => ({
-  ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
+  ...await importOriginal<typeof AuthServiceModule>(), refreshSession, loginUser,
 }));
 vi.mock('../src/services/medicationService', () => ({ listMedications }));
 vi.mock('../src/services/treatmentService', () => ({ getTreatment, listTreatments, updateTreatment }));
@@ -58,6 +59,7 @@ function renderPage(path = '/tratamientos/3/editar') {
 
 beforeEach(() => {
   refreshSession.mockReset().mockResolvedValue(SESSION);
+  loginUser.mockReset();
   listMedications.mockReset().mockResolvedValue(MEDICATIONS);
   listTreatments.mockReset().mockResolvedValue([]);
   getTreatment.mockReset().mockResolvedValue(treatment());
@@ -264,5 +266,18 @@ describe('TreatmentEditPage', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Iniciá sesión' })).toBeInTheDocument());
     expect(getTreatment).not.toHaveBeenCalled();
     expect(updateTreatment).not.toHaveBeenCalled();
+  });
+
+  it('comes back to the edit page after signing in again', async () => {
+    const user = userEvent.setup();
+    refreshSession.mockRejectedValue(new Error('no session'));
+    loginUser.mockResolvedValue(SESSION);
+    renderPage();
+    await user.type(await screen.findByLabelText(/^correo electrónico/i), SESSION.user.email);
+    await user.type(screen.getByLabelText(/^contraseña/i), 'Synthetic#2026');
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+
+    expect(await screen.findByRole('form', { name: 'Editar tratamiento' })).toBeInTheDocument();
+    expect(getTreatment).toHaveBeenCalledWith(3);
   });
 });
