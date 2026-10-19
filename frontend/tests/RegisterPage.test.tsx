@@ -1,6 +1,7 @@
 ﻿import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
+import { axe } from 'jest-axe';
 import { StrictMode } from 'react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -178,10 +179,33 @@ describe('RegisterPage', () => {
     await act(async () => { resolveRegistration(CREATED_SESSION); });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTimeAsync });
     await user.tab();
+    expect(screen.getByRole('button', { name: 'Quedarme en esta página' })).toHaveFocus();
+    await user.tab();
     expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(screen.getByRole('heading', { name: 'Iniciá sesión' })).toBeInTheDocument();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('lets the person stop the redirect and stay to read', async () => {
+    const { resolveRegistration, container } = await preparePendingRegistration();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await act(async () => { resolveRegistration(CREATED_SESSION); });
+    await act(async () => { vi.advanceTimersByTime(2000); });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTimeAsync });
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+    await user.click(screen.getByRole('button', { name: 'Quedarme en esta página' }));
+
+    expect(vi.getTimerCount()).toBe(0);
+    expect(screen.queryByRole('timer')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quedarme en esta página' })).not.toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Te quedás en esta página. Entrá cuando quieras con «Iniciar sesión».');
+    expect(screen.getByRole('link', { name: 'Iniciar sesión' })).toHaveFocus();
+    await act(async () => { vi.advanceTimersByTime(10000); });
+    expect(screen.getByRole('heading', { name: 'Tu cuenta está lista' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Iniciá sesión' })).not.toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
   });
 
   it('cancels the redirect when the registration screen unmounts', async () => {
