@@ -18,10 +18,14 @@ concurrency:
 permissions:
   contents: read
 
+# Cada job tiene un tiempo máximo (timeout-minutes) bastante por encima de lo que
+# tarda normalmente: si algo se cuelga, falla a los pocos minutos en vez de
+# ocupar el runner hasta el límite de 6 horas de GitHub.
 jobs:
   hygiene:
     name: Higiene del repo
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
 
@@ -68,6 +72,7 @@ jobs:
   backend:
     name: Backend (ruff + pytest)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
@@ -122,6 +127,7 @@ jobs:
   backend-postgres:
     name: Backend contra PostgreSQL
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
@@ -174,6 +180,7 @@ jobs:
   frontend:
     name: Frontend (tipos + lint + tests + build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
@@ -205,6 +212,7 @@ jobs:
   accessibility:
     name: Accesibilidad automática (axe)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
@@ -230,6 +238,7 @@ jobs:
   docker:
     name: Docker Compose (config valida)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
