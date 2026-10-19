@@ -36,10 +36,14 @@ jobs:
           set -uo pipefail
           failed=0
 
+          # El tercer argumento, opcional, es un patrón de excepciones permitidas.
           check() {
-            local label="$1" pattern="$2"
+            local label="$1" pattern="$2" allowed="${3:-}"
             local matches
             matches=$(git ls-files | grep -E "$pattern" || true)
+            if [ -n "$allowed" ] && [ -n "$matches" ]; then
+              matches=$(echo "$matches" | grep -vE "$allowed" || true)
+            fi
             if [ -n "$matches" ]; then
               echo "::error::$label no deberían estar versionados:"
               echo "$matches" | sed 's/^/  /'
@@ -50,7 +54,9 @@ jobs:
           check "Compiled Python" '(__pycache__/|\.py[co]$)'
           check "Dependencias de Node" '^frontend/node_modules/'
           check "Build de Vite" '^frontend/dist/'
-          check "Secretos" '(^|/)\.env$'
+          # .env y sus variantes (.env.local, .env.production, …); las plantillas
+          # .env.example sí se versionan.
+          check "Secretos" '(^|/)\.env(\.[^/]+)?$' '(^|/)\.env\.example$'
 
           if [ "$failed" -eq 0 ]; then
             echo "Repo limpio: sin artefactos ni secretos versionados."
@@ -61,7 +67,7 @@ jobs:
         run: |
           set -uo pipefail
           missing=0
-          for pattern in '__pycache__/' 'node_modules/' 'dist/' '.env'; do
+          for pattern in '__pycache__/' 'node_modules/' 'dist/' '.env' '.env.*' '!.env.example'; do
             if ! grep -qxF "$pattern" .gitignore; then
               echo "::error::.gitignore no incluye '$pattern'"
               missing=1
