@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,5 +45,66 @@ describe('Exact reminder time in the 24-hour format', () => {
     expect(postponeDose).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('Ingresá una hora válida en formato 24 horas, por ejemplo 08:00 o 20:30.');
     expect(field).toHaveFocus();
+  });
+});
+
+describe('Focus and keyboard in the postpone form', () => {
+  it('moves the focus to the time field when the exact time is chosen with a pointer', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole('radio', { name: 'A una hora exacta' }));
+    expect(screen.getByLabelText('Hora del recordatorio, en formato 24 horas')).toHaveFocus();
+  });
+
+  it('keeps the focus on the options while moving with the arrows', async () => {
+    const user = userEvent.setup();
+    renderForm();
+    expect(screen.getByRole('radio', { name: 'En 15 minutos' })).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    const exact = screen.getByRole('radio', { name: 'A una hora exacta' });
+    expect(exact).toBeChecked();
+    expect(exact).toHaveFocus();
+    expect(screen.getByLabelText('Hora del recordatorio, en formato 24 horas')).toBeEnabled();
+  });
+
+  it('closes with Escape, but not while it is saving', async () => {
+    const user = userEvent.setup();
+    let finish: (dose: Dose) => void = () => undefined;
+    postponeDose.mockReturnValue(new Promise<Dose>((resolve) => { finish = resolve; }));
+    const onCancel = vi.fn();
+    const onPostponed = vi.fn();
+    render(<PostponeForm dose={DOSE} timeZone="UTC" onPostponed={onPostponed} onCancel={onCancel} />);
+
+    await user.click(screen.getByRole('button', { name: 'Posponer toma' }));
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'En 15 minutos' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(onCancel).not.toHaveBeenCalled();
+
+    finish({ ...DOSE, status: 'postponed' });
+    await vi.waitFor(() => expect(onPostponed).toHaveBeenCalledTimes(1));
+  });
+
+  it('closes with Escape when nothing is being saved', async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(<PostponeForm dose={DOSE} timeZone="UTC" onPostponed={vi.fn()} onCancel={onCancel} />);
+    await user.keyboard('{Escape}');
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('focuses the error alert when the server refuses, and keeps the form open', async () => {
+    const user = userEvent.setup();
+    postponeDose.mockRejectedValue(new Error('Synthetic failure'));
+    const onSavingChange = vi.fn();
+    render(<PostponeForm dose={DOSE} timeZone="UTC" onPostponed={vi.fn()} onCancel={vi.fn()} onSavingChange={onSavingChange} />);
+
+    await user.click(screen.getByRole('button', { name: 'Posponer toma' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('No pudimos completar la operación. Intentá de nuevo en unos instantes.');
+    await vi.waitFor(() => expect(within(alert).getByText(/No pudimos completar/).closest('[tabindex="-1"]')).toHaveFocus());
+    expect(onSavingChange.mock.calls).toEqual([[true], [false]]);
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeEnabled();
   });
 });
