@@ -58,13 +58,13 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 - `components/ui/Alert.tsx`: icono y texto según el tono. La página administra las regiones `aria-live`; no sumes anuncios dobles. Con `focusRef`, el aviso puede recibir el foco: se usa con `hooks/useFocusOnFailure.ts` para llevar el foco al error cuando el servidor rechaza un envío.
 - `components/ui/ConsentCheckbox.tsx`: casilla de consentimiento del registro. Preservá su semántica y sus condiciones.
 - `components/layout/MainLayout.tsx` maneja:
-  - el título del documento, el salto al contenido y el anuncio de navegación;
+  - el título del documento, el salto al contenido y el anuncio de navegación, a partir de una tabla de rutas que acepta barra final y mayúsculas;
   - el foco en `contenido-principal` después de navegar;
-  - la navegación autenticada con «Cerrar sesión» y el pie con los límites del producto.
+  - el cierre de sesión que usa `AgendaShell`.
 
-  `/agenda`, `/tratamientos`, `/tratamientos/nuevo`, `/medicamentos` y `/privacidad` usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado y cierre de sesión existente. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido. Las otras pantallas privadas agregan el enlace «Agenda», sin adoptar ese encuadre.
+  Todas las rutas privadas usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado, acceso a privacidad y cierre de sesión. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido.
 
-  `/`, `/login` y `/registro` no usan el encabezado ni el pie: tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing).
+  `/`, `/login` y `/registro` tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing). Ya no hay encabezado ni pie heredados.
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
 - Hooks de formularios: `useLoginForm`, `useRegisterForm`, `useMedicationForm`, `useTreatmentForm` y `useScheduleForm`. Cada uno valida en el cliente, marca los campos que señala un 422 y expone `firstInvalidField` (o `firstInvalidIndex`) y `failedSubmitCount` para manejar el foco. Leé los consumidores y los tests antes de cambiar sus firmas.
 - `features/privacy/PrivacyNotice.tsx` y `features/auth/LoginPrivacyNotice.tsx` muestran el aviso público de `GET /consent/notice` (`services/consentService.ts`). El aviso incluye `revocation_consequences` y `revocation_options`, y `/privacidad` los muestra antes de confirmar una revocación (HU03).
