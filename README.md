@@ -49,7 +49,9 @@ Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Inform
 
    - **Frontend (React + Vite):** http://localhost:5173
    - **Documentación interactiva de la API (Swagger):** http://localhost:8000/docs
-   - **PostgreSQL:** `127.0.0.1:5432` (usuario `postgres`, contraseña `postgrespassword`, base `meditrace_db`). El puerto queda publicado solo en la interfaz local de tu máquina, no en la red.
+   - **PostgreSQL:** `127.0.0.1:5432` (usuario `postgres`, contraseña `postgrespassword`, base `meditrace_db`).
+
+   Los tres puertos quedan publicados solo en la interfaz local de tu máquina (`127.0.0.1`), no en la red: desde otro dispositivo, como un celular, no se llega a la app.
 
 Las migraciones se aplican solas: después de traer cambios con migraciones nuevas, alcanza con `docker compose up --build`. El contenedor del backend corre `scripts/start.sh`, que ejecuta `alembic upgrade head` y después levanta la API.
 

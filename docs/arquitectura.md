@@ -10,8 +10,8 @@ En desarrollo todo corre con `docker compose` (ver [`docker-compose.yml`](../doc
 flowchart LR
     browser["Navegador<br/>(SPA React)"]
     subgraph compose["docker compose (desarrollo)"]
-        frontend["frontend<br/>Vite dev server<br/>:5173"]
-        backend["backend<br/>FastAPI + uvicorn --reload<br/>:8000"]
+        frontend["frontend<br/>Vite dev server<br/>127.0.0.1:5173"]
+        backend["backend<br/>FastAPI + uvicorn --reload<br/>127.0.0.1:8000"]
         db[("db<br/>PostgreSQL 15<br/>127.0.0.1:5432")]
     end
     browser -- "HTML/JS" --> frontend
@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 - El navegador llama directo al backend (`VITE_API_URL=http://localhost:8000/api/v1`); Vite no hace de proxy. CORS habilita solo `http://localhost:5173` con credenciales.
-- La base publica el puerto solo en `127.0.0.1` y el backend espera a que esté sana (`pg_isready`).
+- Los tres servicios publican sus puertos solo en `127.0.0.1`. El backend espera a que la base esté sana (`pg_isready`).
 - El esquema lo manejan las migraciones de Alembic (`backend/alembic/versions/`). Al arrancar, el contenedor corre `scripts/start.sh`, que aplica `alembic upgrade head` y después levanta uvicorn. `app/db/all_models.py` registra todos los modelos en `Base.metadata`, que es lo que comparan autogenerate y `alembic check`. `create_all` solo se usa en los tests.
 - La imagen del backend corre sin root y sin `--reload`; Compose agrega `--reload` e instala las dependencias de desarrollo (`INSTALL_DEV=true`).
 
