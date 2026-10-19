@@ -29,7 +29,7 @@ def _to_read(item: dose_service.AgendaDose, zone: ZoneInfo) -> DoseRead:
         skip_reason=item.dose.skip_reason,
         skip_note=item.dose.skip_note,
         medication=MedicationRead.model_validate(item.medication),
-        quantity=item.treatment.quantity,
+        quantity=item.quantity,
         remind_at=as_utc(item.dose.postponed_until) if item.dose.postponed_until else None,
     )
 

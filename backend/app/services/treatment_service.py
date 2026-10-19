@@ -77,13 +77,26 @@ async def list_treatments(
     return list(result.unique())
 
 
-async def get_owned_treatment(db: AsyncSession, user: User, treatment_id: int) -> Treatment:
-    treatment = await db.scalar(
+async def get_owned_treatment(
+    db: AsyncSession, user: User, treatment_id: int, *, for_update: bool = False
+) -> Treatment:
+    """Return a treatment of the account, with its medication loaded.
+
+    ``for_update`` locks the treatment row until the transaction ends (PostgreSQL;
+    SQLite ignores it). Use it before changing what ``doses_generated_until``
+    describes, so a concurrent change or agenda read waits instead of working on
+    the old value.
+    """
+    query = (
         select(Treatment)
         .options(joinedload(Treatment.medication))
         .where(Treatment.id == treatment_id, Treatment.user_id == user.id)
         .execution_options(populate_existing=True)
     )
+    if for_update:
+        # Only the treatment: the medication is joined, not changed.
+        query = query.with_for_update(of=Treatment)
+    treatment = await db.scalar(query)
     if treatment is None:
         # 404 (no 403) para no revelar que existe en la cuenta de otra persona
         raise HTTPException(
@@ -93,10 +106,11 @@ async def get_owned_treatment(db: AsyncSession, user: User, treatment_id: int) -
     return treatment
 
 
-# Fields that decide WHEN the doses fall due. The others (medication and quantity)
-# are read from the treatment every time the agenda is served, so changing them
-# needs no rebuild of the future doses. A change of ``times`` also rebuilds them.
+# Fields that decide WHEN the doses fall due. A change of ``times`` also rebuilds them.
 _DOSE_FIELDS = ("frequency_hours", "start_date", "end_date")
+# Fields a dose shows. The future doses read them from the treatment, so changing
+# them needs no rebuild; the history keeps the old ones (``dose_service.fix_history``).
+_SHOWN_FIELDS = ("medication_id", "quantity")
 
 
 async def _replace_times(
@@ -117,15 +131,20 @@ async def update_treatment(
     Only the fields sent are changed. When the frequency or the times change they
     are checked together against the resulting frequency, and the future doses
     nobody registered yet are rebuilt (``dose_service.regenerate_doses``); the ones
-    already recorded and the past ones are kept exactly as they were. Nothing
-    clinical is decided here: the backend only checks that the result is coherent.
+    already recorded and the past ones are kept exactly as they were, including
+    the medication and quantity they had. Nothing clinical is decided here: the
+    backend only checks that the result is coherent.
+
+    The treatment row is locked until the commit, like a schedule change: an agenda
+    read extending the doses at the same time would otherwise add days with the
+    old configuration.
 
     Raises:
         HTTPException: 404 when the treatment is missing or belongs to another
             account, or when the new medication is missing, foreign or deleted;
             409 when the treatment already finished.
     """
-    treatment = await get_owned_treatment(db, user, treatment_id)
+    treatment = await get_owned_treatment(db, user, treatment_id, for_update=True)
     if not treatment.is_active_on(account_today(user.timezone)):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -170,6 +189,12 @@ async def update_treatment(
         if spacing_problem is not None:
             raise validation_error(("times",), spacing_problem)
 
+    if any(
+        field in changes and changes[field] != getattr(treatment, field) for field in _SHOWN_FIELDS
+    ):
+        await dose_service.fix_history(db, treatment)
+
+    previous_rule = dose_service.DoseRule.of(treatment)
     for field, value in changes.items():
         if field != "times":
             setattr(treatment, field, value)
@@ -181,7 +206,12 @@ async def update_treatment(
     # are times to schedule; without a schedule there is nothing to regenerate.
     if times and ("times" in changes or any(field in changes for field in _DOSE_FIELDS)):
         await dose_service.regenerate_doses(
-            db, user, treatment, previous_times=previous_times, times=times
+            db,
+            user,
+            treatment,
+            previous_times=previous_times,
+            times=times,
+            previous_rule=previous_rule,
         )
 
     record_audit(

@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py` y `0006_dose_skip_reason.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py` y `0007_dose_fixed_medication.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -94,6 +94,8 @@ erDiagram
         string skip_reason "opcional, solo si status = skipped"
         string skip_note "opcional, solo con skip_reason = other"
         timestamptz postponed_until "solo si status = postponed"
+        int medication_id FK "opcional, fijado al editar el tratamiento"
+        numeric quantity "opcional, junto con medication_id"
     }
     audit_events {
         uuid id PK
@@ -156,6 +158,7 @@ Tomas generadas a partir de la frecuencia, los horarios y el período de un trat
 - `registered_at`: cuándo la persona registró lo que pasó, con la hora del servidor (HU12, migración `0004_dose_registration.py`). `ck_dose_registered_at` exige que esté vacío mientras la toma es `not_registered` y cargado en cualquier otro estado.
 - `postponed_until`: cuándo volver a recordar una toma pospuesta (HU13, migración `0005_dose_postponed_until.py`). `ck_dose_postponed_until` exige que esté cargado solo mientras la toma es `postponed`; registrarla como realizada u omitida lo borra.
 - `skip_reason` y `skip_note`: el motivo opcional de una omisión que elige la persona (HU14, migración `0006_dose_skip_reason.py`). `ck_dose_skip_reason` admite los cinco motivos y solo en una toma `skipped`; `ck_dose_skip_note` admite el texto libre (hasta 200 caracteres) solo con el motivo `other`. El sistema no infiere ni interpreta el motivo.
+- `medication_id` y `quantity`: el medicamento y la cantidad que tenía la toma, fijados cuando el tratamiento los cambia (HU09, migración `0007_dose_fixed_medication.py`). Se fijan en las tomas ya vencidas y en las registradas como realizadas u omitidas, así el historial no cambia con la edición. Mientras están vacíos, la toma muestra los del tratamiento. `ck_dose_fixed_medication` exige los dos o ninguno, y `fk_doses_medication_same_user` exige un medicamento de la misma cuenta. Un medicamento que nombra el historial de una toma solo se borra lógicamente.
 - `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día.
 - FK a `users` y a `treatments` con `ON DELETE CASCADE`. Si el medicamento se elimina del catálogo, sus tomas siguen en el historial (borrado lógico).
 

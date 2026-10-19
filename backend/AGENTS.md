@@ -35,6 +35,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 
 - El servidor corre en UTC. Nunca usar `date.today()` ni `datetime.now()` sin zona para reglas de la persona: «hoy» es `account_today(user.timezone)` de `app/core/timezone.py`, y los instantes se guardan en UTC (`timestamptz`).
 - Los horarios (`time_of_day`) y las fechas de un tratamiento son de calendario, sin zona; se convierten con `local_instant` y `start_of_day` en la zona de la cuenta.
+- Antes de regenerar las tomas de un tratamiento (cambio de horarios y, con HU09, de frecuencia o período), leerlo con `get_owned_treatment(..., for_update=True)`. `dose_service.extend_doses` bloquea la misma fila: sin ese bloqueo, una consulta de la agenda en paralelo genera días con los horarios viejos. Lo cubre `tests/integration/test_dose_concurrency.py`, que corre solo con PostgreSQL.
 
 ## Errores
 
