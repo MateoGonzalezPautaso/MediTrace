@@ -725,7 +725,8 @@ body {
   .agenda-summary { display: flex; flex-direction: column; gap: 1.5rem; }
   .agenda-status { display: inline-flex; align-items: center; gap: .4rem; border-radius: .375rem; padding: .2rem .5rem; font-size: .8125rem; font-weight: 500; }
   .agenda-status-done { color: var(--color-focus); background: var(--color-landing-soft); }
-  .agenda-status-skipped { color: var(--color-danger); background: var(--color-danger-surface); }
+  /* Neutral: the person registered the omission; it is not an error or a clinical judgment. */
+  .agenda-status-skipped { color: var(--color-ink); background: color-mix(in srgb, var(--color-ink) 8%, var(--color-surface)); }
   .agenda-status-delayed { color: var(--color-agenda-warning); background: var(--color-agenda-warning-surface); }
   .agenda-status-pending { color: var(--color-muted); background: var(--color-agenda-soft); }
   .agenda-stock-panel { display: flex; gap: .75rem; align-items: flex-start; padding: 1.25rem; border-radius: .625rem; background: var(--color-landing-soft); }
