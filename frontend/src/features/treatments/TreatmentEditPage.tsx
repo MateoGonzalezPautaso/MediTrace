@@ -33,6 +33,8 @@ function TreatmentEditContent({ treatmentId }: { treatmentId: number }) {
   const { schedule, isLoading: isScheduleLoading, loadError: scheduleError, reload: reloadSchedule } = useTreatmentSchedule(treatmentId);
   const { medications, isLoading: isMedicationsLoading, loadError: medicationsError, reload: reloadMedications } = useMedications();
   const [saved, setSaved] = useState<TreatmentDetail | null>(null);
+  // The last saved version: it stays after the confirmation is cleared by a new edit.
+  const [latest, setLatest] = useState<TreatmentDetail | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const successRef = useRef<HTMLDivElement>(null);
 
@@ -46,6 +48,7 @@ function TreatmentEditContent({ treatmentId }: { treatmentId: number }) {
 
   function retryTreatment() {
     focusHeading();
+    setLatest(null);
     reloadTreatment();
   }
 
@@ -61,10 +64,14 @@ function TreatmentEditContent({ treatmentId }: { treatmentId: number }) {
 
   async function handleSubmit(payload: TreatmentUpdatePayload): Promise<void> {
     setSaved(null);
-    setSaved(await updateTreatment(treatmentId, payload));
+    const updated = await updateTreatment(treatmentId, payload);
+    setLatest(updated);
+    setSaved(updated);
   }
 
+  // Only the loaded treatment decides whether the page is read only: a save never hides the form.
   const isFinished = treatment !== null && treatment.status === 'finished';
+  const current = latest ?? treatment;
 
   return (
     <main id="contenido-principal" tabIndex={-1} className="agenda-content treatment-create-page focus:outline-none">
@@ -76,12 +83,12 @@ function TreatmentEditContent({ treatmentId }: { treatmentId: number }) {
       <p className="mt-2 max-w-2xl text-muted">
         Modificá el tratamiento según tu indicación profesional. Los cambios alcanzan a las tomas
         futuras que todavía no registraste; las pasadas y las registradas quedan intactas. Los campos
-        marcados con <span aria-hidden="true">*</span> son obligatorios.
+        marcados con <span aria-hidden="true">*</span><span className="sr-only">un asterisco</span> son obligatorios.
       </p>
 
       {isTreatmentLoading ? (
         <p role="status" className="mt-8 text-muted">Cargando el tratamiento…</p>
-      ) : treatmentError !== null || treatment === null ? (
+      ) : treatmentError !== null || treatment === null || current === null ? (
         <div role="alert" className="mt-8 flex flex-col items-start gap-4">
           <Alert tone="error" title="No pudimos cargar el tratamiento">
             <p>{treatmentError ?? 'Volvé a intentar la consulta.'}</p>
@@ -89,7 +96,7 @@ function TreatmentEditContent({ treatmentId }: { treatmentId: number }) {
           <Button appearance="brand" variant="secondary" onClick={retryTreatment}>Reintentar</Button>
         </div>
       ) : isFinished ? (
-        <div role="alert" className="mt-8 flex flex-col items-start gap-4">
+        <div className="mt-8 flex flex-col items-start gap-4">
           <Alert tone="info" title="Este tratamiento finalizó">
             <p>No se puede modificar un tratamiento que ya finalizó. Podés consultar sus datos y horarios.</p>
             <Link to={`/tratamientos/${treatmentId}`} className="treatment-text-link mt-2 underline">Volver al detalle del tratamiento</Link>
@@ -98,14 +105,15 @@ function TreatmentEditContent({ treatmentId }: { treatmentId: number }) {
       ) : (
         <>
           <section aria-labelledby="edit-treatment-identity" className="treatment-schedule-context">
-            <h2 id="edit-treatment-identity" className="text-xl font-semibold">{treatment.medication.name}</h2>
+            <h2 id="edit-treatment-identity" className="text-xl font-semibold">{current.medication.name}</h2>
             <dl className="treatment-schedule-facts">
-              <div><dt className="text-sm font-medium text-muted">Presentación</dt><dd className="mt-1">{treatment.medication.presentation}</dd></div>
-              <div><dt className="text-sm font-medium text-muted">Configuración actual</dt><dd className="mt-1 font-semibold">{formatQuantity(treatment.quantity)} · {formatFrequency(treatment.frequency_hours)}</dd></div>
+              <div><dt className="text-sm font-medium text-muted">Presentación</dt><dd className="mt-1">{current.medication.presentation}</dd></div>
+              <div><dt className="text-sm font-medium text-muted">Configuración actual</dt><dd className="mt-1 font-semibold">{formatQuantity(current.quantity)} · {formatFrequency(current.frequency_hours)}</dd></div>
             </dl>
           </section>
 
-          <div aria-live="polite" aria-atomic="true" className="treatment-schedule-success">
+          {/* The confirmation takes the focus, which already reads it: no live region on top. */}
+          <div className="treatment-schedule-success">
             {saved ? (
               <Alert tone="success" title="Tratamiento actualizado correctamente" focusRef={successRef}>
                 <p>{saved.medication.name}: {formatQuantity(saved.quantity)} por toma, {formatFrequency(saved.frequency_hours).toLowerCase()}.</p>
@@ -130,7 +138,7 @@ function TreatmentEditContent({ treatmentId }: { treatmentId: number }) {
                 <Button appearance="brand" variant="secondary" onClick={retrySchedule}>Reintentar</Button>
               </div>
             ) : (
-              <TreatmentEditForm medications={medicationOptions(medications, treatment)} treatment={treatment}
+              <TreatmentEditForm medications={medicationOptions(medications, current)} treatment={treatment}
                 schedule={schedule} onSubmit={handleSubmit} onEdit={() => setSaved(null)} />
             )}
           </div>
