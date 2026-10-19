@@ -11,8 +11,8 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 - **Con sesión activa**, `/`, `/login` y `/registro` redirigen con reemplazo a `/agenda` (o, en login, al destino privado que se había pedido). Las rutas desconocidas van a `/` y siguen la misma regla.
 - **Sin sesión**, una ruta privada lleva a `/login` guardando el destino (`returnTo`); después de iniciar sesión se vuelve ahí. Solo se aceptan destinos privados existentes.
 - **Restauración:** al cargar, la app intenta renovar la sesión con la cookie de refresh. Mientras tanto se muestra «Verificando tu sesión…»; la landing no aparece para quien ya tiene sesión. Errores de red, 5xx o 429 no cierran la sesión: se reintenta.
-- **Registro:** crea la cuenta y registra el consentimiento; la pantalla de éxito muestra una cuenta regresiva circular de cinco segundos y redirige a `/login`. Conserva el botón para iniciar sesión antes; no autentica automáticamente.
-- **Logout:** desde el encabezado de las pantallas privadas y la navegación lateral de agenda y tratamientos. Cierra la sesión local aunque falle la petición.
+- **Registro:** crea la cuenta y registra el consentimiento; la pantalla de éxito muestra una cuenta regresiva circular de cinco segundos y redirige a `/login`, salvo que la persona elija «Quedarme en esta página». Conserva el botón para iniciar sesión antes; no autentica automáticamente.
+- **Logout:** desde la navegación lateral (`AgendaShell`) de todas las pantallas privadas. Cierra la sesión local aunque falle la petición.
 - **Consentimiento:** si el backend rechaza una escritura con `consent_required`, el error muestra un enlace a `/privacidad`. La aceptación sigue siendo una acción explícita de la persona.
 - **Marca:** la landing, la agenda y la lista de tratamientos usan el logo transparente (≈79 KB); login y registro usan la variante sobre fondo oscuro recortada de la lámina completa (≈1 MB), pendiente de un asset independiente.
 
@@ -32,6 +32,14 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 La verificación de este ajuste pasó `npm run typecheck` y `npm run lint`. No se corrieron tests en este ajuste.
 
 ## Decisiones implementadas
+
+### Revisión de pantallas — 19 de octubre de 2026
+
+- **Registro:** la cuenta regresiva hacia `/login` se puede detener con «Quedarme en esta página» (WCAG 2.2.1, tiempo ajustable). Al detenerla desaparecen el anillo y el contador, una región `role="status"` dice «Te quedás en esta página. Entrá cuando quieras con «Iniciar sesión».» y el foco pasa al enlace «Iniciar sesión», que ahora vive dentro de `RegistrationCountdown`. Esta entrada modifica «Cuenta regresiva después del registro — 14 de octubre de 2026».
+- **Agenda:** «Omitida» deja el rojo de peligro y usa un estilo neutro (`--color-ink` sobre una mezcla al 8% de ink con superficie; 9,90:1). La omisión la registra la persona: no es un error ni un juicio clínico. Se distingue de «No registrada» por texto, ícono y tono. Los errores de registrar, omitir y posponer usan `Alert` con `ConsentRequiredLink` ante `consent_required`; mientras una acción de la toma se guarda, las demás quedan deshabilitadas. «Posponer» queda visible con el formulario abierto y alterna con `aria-expanded`. En el formulario de posponer, elegir «A una hora exacta» con puntero lleva el foco al campo; con las flechas el foco sigue en las opciones. Escape no lo cierra mientras guarda y el error recibe el foco.
+- **Editar tratamiento:** después de guardar, el bloque de contexto muestra los valores guardados. La confirmación recibe el foco sin región `aria-live` adicional; el aviso de tratamiento finalizado deja de ser `role="alert"`; el asterisco de obligatorios se lee como «un asterisco».
+- **Layout:** `MainLayout` pierde el encabezado y el pie heredados, que solo aparecían en variantes como `/login/` o `/LOGIN`. Una tabla de rutas da título y sección, también con barra final y mayúsculas.
+- **Verificación:** typecheck, lint, build y 551 tests en 33 archivos pasan (Vitest con jest-axe). Sin revisión en navegador, lector de pantalla ni dispositivos físicos en esta sesión; axe no certifica WCAG completa.
 
 ### Lista de tomas del día en la vista Semana — 16 de octubre de 2026
 
