@@ -258,6 +258,32 @@ describe('Day and week views', () => {
     expect(screen.getByRole('heading', { name: 'El día en registros' })).toBeInTheDocument();
   });
 
+  it('shows the daily dose list between the week grid and the day summary, and registers without leaving the week', async () => {
+    localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
+    const today = localDateValue(new Date());
+    const pending = dose(1, '08:00', 'Medicamento de prueba A');
+    const taken: Dose = { ...pending, status: 'taken', status_label: 'Realizada', registered_at: `${today}T12:00:00Z` };
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, date === today ? [pending] : [])));
+    registerDoseTaken.mockResolvedValue(taken);
+    const user = userEvent.setup();
+    const { container } = renderAgenda();
+
+    const doses = await screen.findByRole('region', { name: '1 toma programada' });
+    const weekHeading = screen.getByRole('heading', { name: 'Primeras tomas de cada día' });
+    const summaryHeading = screen.getByRole('heading', { name: 'El día en registros' });
+    expect(weekHeading.compareDocumentPosition(doses) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(doses.compareDocumentPosition(summaryHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(doses).getAllByRole('listitem')).toHaveLength(1);
+
+    await user.click(within(doses).getByRole('button', { name: 'Registrar realizada la toma de las 08:00 de Medicamento de prueba A' }));
+    expect(registerDoseTaken).toHaveBeenCalledWith(1);
+    expect(screen.getByRole('button', { name: 'Semana', pressed: true })).toBeInTheDocument();
+    const updated = screen.getByRole('region', { name: '1 toma programada' });
+    expect(within(updated).getByText('Realizada')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'El día en registros' })).getByText('Realizada').closest('div')).toHaveTextContent('1');
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
   it('shows the selected day counts rather than weekly totals and updates them when the date changes', async () => {
     localStorage.setItem(AGENDA_VIEW_STORAGE_KEY, 'week');
     const selectedDate = localDateValue(new Date());

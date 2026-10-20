@@ -6,9 +6,8 @@ import { Button } from '../../components/ui/Button';
 import { useDayDoses } from '../../hooks/useDayDoses';
 import { useNextReminder } from '../../hooks/useNextReminder';
 import type { Dose } from '../../types/dose';
-import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
 import { AgendaDaySummary } from './AgendaDaySummary';
-import { AgendaDoseList } from './AgendaDoseList';
+import { AgendaDosesSection } from './AgendaDosesSection';
 import { AgendaNextReminder } from './AgendaNextReminder';
 import { AgendaPeriodPicker } from './AgendaPeriodPicker';
 import { AgendaWeek } from './AgendaWeek';
@@ -35,8 +34,6 @@ export function AgendaPage() {
   const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses, replaceDose } = useDayDoses(selectedDate);
   const [doseUpdates, setDoseUpdates] = useState(0);
   const nextReminder = useNextReminder(doseUpdates);
-  const dayIsAvailable = day !== null && day.date <= day.available_until;
-  const doseCount = dayIsAvailable ? day.doses.length : null;
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusDayOnOpen = useRef(false);
   const date = parseLocalDate(selectedDate);
@@ -113,20 +110,14 @@ export function AgendaPage() {
       {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today}
         selectedDay={{ day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses }} onSelectDay={setSelectedDate} onOpenDay={openDay} />}
 
+      {isWeekView && <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={handleDoseUpdated} onDosePostponed={handleDoseUpdated} />}
+
       {!isWeekView && <div className="agenda-columns">
         <div className="min-w-0">
           <AgendaNextReminder next={nextReminder.next} isLoading={nextReminder.isLoading} error={nextReminder.error} onRetry={nextReminder.reload} />
 
-          <section className="agenda-card agenda-dose-list mt-6" aria-labelledby="agenda-doses-title">
-            <h2 id="agenda-doses-title" ref={dayHeadingRef} tabIndex={-1} aria-describedby="agenda-period-title" className="agenda-eyebrow text-focus focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
-              {doseCount === null || doseCount === 0 ? 'Tomas programadas' : `${doseCount} ${doseCount === 1 ? 'toma programada' : 'tomas programadas'}`}
-            </h2>
-            {day !== null && !isSameTimeZone(day.timezone, browserTimeZone() ?? day.timezone) && (
-              <p className="mt-2 text-sm text-muted">Los horarios se muestran en la zona horaria de tu cuenta ({day.timezone}).</p>
-            )}
-            <AgendaDoseList day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={handleDoseUpdated}
-              onDosePostponed={handleDoseUpdated} targetDoseId={opening?.doseId ?? null} />
-          </section>
+          <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={handleDoseUpdated}
+            onDosePostponed={handleDoseUpdated} headingRef={dayHeadingRef} targetDoseId={opening?.doseId ?? null} />
 
           <section className="mt-6" aria-labelledby="agenda-as-needed-title">
             <h2 id="agenda-as-needed-title" className="text-xl font-semibold">Según necesidad</h2>
