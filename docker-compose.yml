@@ -37,7 +37,7 @@ services:
     volumes:
       - ./backend:/app
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - DATABASE_URL=postgresql+asyncpg://postgres:postgrespassword@db:5432/meditrace_db
       # Este compose es solo para desarrollo. Con ENVIRONMENT distinto de
@@ -79,7 +79,7 @@ services:
       - ./frontend:/app
       - /app/node_modules
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     environment:
       - VITE_API_URL=http://localhost:8000/api/v1
     depends_on:
