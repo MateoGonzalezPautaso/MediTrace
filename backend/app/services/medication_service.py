@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.timezone import account_today
 from app.models.audit import AuditAction
+from app.models.dose import Dose
 from app.models.medication import Medication
 from app.models.treatment import Treatment, active_treatment_clause
 from app.models.user import User
@@ -64,10 +65,14 @@ async def _has_active_treatment(db: AsyncSession, user: User, medication_id: int
 
 
 async def _has_any_treatment(db: AsyncSession, medication_id: int) -> bool:
+    """Whether a treatment uses it, or the history of a dose names it (HU09)."""
     treatment_id = await db.scalar(
         select(Treatment.id).where(Treatment.medication_id == medication_id).limit(1)
     )
-    return treatment_id is not None
+    if treatment_id is not None:
+        return True
+    dose_id = await db.scalar(select(Dose.id).where(Dose.medication_id == medication_id).limit(1))
+    return dose_id is not None
 
 
 def _duplicate_conflict() -> HTTPException:
@@ -185,8 +190,9 @@ async def delete_medication(db: AsyncSession, user: User, medication_id: int) ->
     """Remove a medication from the catalog of the account.
 
     * Used by an active treatment: refused with 409 (HU04).
-    * Used only by finished treatments: soft delete. ``deleted_at`` is stamped, the
-      row stays so the treatment history keeps its name and presentation.
+    * Used only by finished treatments, or named by the history of a dose fixed
+      when its treatment changed medication (HU09): soft delete. ``deleted_at`` is
+      stamped, the row stays so the history keeps its name and presentation.
     * Not used by any treatment: deleted for real, nothing needs it any more and
       keeping health data without a purpose goes against data minimisation.
 

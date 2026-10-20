@@ -8,8 +8,12 @@ how far each treatment got:
   ``DOSE_GENERATION_DAYS`` days. The first time it starts at the beginning of
   today, so the doses of earlier today can still be registered; nothing is
   generated for the days before the schedule existed.
-* Changing the times replaces only the future doses nobody registered yet. Past
-  doses and the ones with a record are left as they are.
+* Changing the times replaces only the future doses nobody took or skipped yet
+  (a postponed future dose goes too: its time no longer exists). Past doses and
+  the ones with a record are left as they are.
+* Changing the medication or the quantity of a treatment (HU09) fixes the old
+  values on its past and registered doses (``fix_history``), so the history
+  keeps what was indicated then. The rest follow the treatment.
 * Reading the agenda of a day extends the window up to that day (at most
   ``DOSE_LOOKAHEAD_DAYS`` ahead), from where it stopped. A person who did not open
   the app for a while still finds those days with their doses "no registrada".
@@ -18,12 +22,14 @@ The system never decides a dose was skipped: every dose starts and stays
 ``not_registered`` until the person registers what happened (HU12–HU14).
 """
 
+from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, delete, or_, select
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -66,9 +72,33 @@ REMIND_AT_TOO_LATE_DETAIL = "Solo se puede posponer hasta 24 horas."
 
 @dataclass(frozen=True)
 class AgendaDose:
+    """A dose with its treatment and the medication it shows: the one fixed on the
+    dose when the treatment changed it, otherwise the treatment's."""
+
     dose: Dose
     treatment: Treatment
     medication: Medication
+
+    @property
+    def quantity(self) -> Decimal:
+        return self.dose.quantity if self.dose.quantity is not None else self.treatment.quantity
+
+
+@dataclass(frozen=True)
+class DoseRule:
+    """What decides when a treatment's doses fall due, besides its times."""
+
+    start_date: date
+    end_date: date | None
+    frequency_hours: int
+
+    @classmethod
+    def of(cls, treatment: Treatment) -> "DoseRule":
+        return cls(treatment.start_date, treatment.end_date, treatment.frequency_hours)
+
+
+# The medication a dose shows: its own once fixed, otherwise the treatment's.
+_DOSE_MEDICATION_ID = func.coalesce(Dose.medication_id, Treatment.medication_id)
 
 
 def _horizon(zone: ZoneInfo, days: int, now: datetime) -> datetime:
@@ -96,12 +126,17 @@ async def _materialize(
     zone: ZoneInfo,
     since: datetime,
     until: datetime,
+    rule: DoseRule | None = None,
 ) -> None:
-    """Add the doses of ``[since, until)`` that are not stored yet."""
+    """Add the doses of ``[since, until)`` that are not stored yet.
+
+    ``rule`` defaults to the treatment's current one.
+    """
+    rule = rule or DoseRule.of(treatment)
     instants = dose_instants(
-        start_date=treatment.start_date,
-        end_date=treatment.end_date,
-        frequency_hours=treatment.frequency_hours,
+        start_date=rule.start_date,
+        end_date=rule.end_date,
+        frequency_hours=rule.frequency_hours,
         times=times,
         zone=zone,
         since=since,
@@ -131,11 +166,14 @@ async def regenerate_doses(
     *,
     previous_times: list[time],
     times: list[time],
+    previous_rule: DoseRule | None = None,
 ) -> None:
     """Bring the doses in line with new times. Does not commit.
 
     Called in the same transaction that replaces the times, so a failure leaves
-    both as they were.
+    both as they were. ``previous_rule`` is the frequency and period the treatment
+    had before the change (HU09); the days nobody opened since the last window are
+    filled with it and ``previous_times``, as they were scheduled then.
     """
     zone = account_zone(user.timezone)
     now = utc_now()
@@ -149,11 +187,16 @@ async def regenerate_doses(
     else:
         # Days nobody looked at since the last window still had the old times.
         if generated_until < now:
-            await _materialize(db, treatment, previous_times, zone, generated_until, now)
+            await _materialize(
+                db, treatment, previous_times, zone, generated_until, now, previous_rule
+            )
+        # A future dose that was only postponed has no record yet: its time is
+        # gone with the old schedule, so it goes too instead of staying as a
+        # duplicate next to the new dose of that turn (and getting its reminder).
         await db.execute(
             delete(Dose).where(
                 Dose.treatment_id == treatment.id,
-                Dose.status == DoseStatus.NOT_REGISTERED,
+                Dose.status.in_((DoseStatus.NOT_REGISTERED, DoseStatus.POSTPONED)),
                 Dose.scheduled_at >= now,
             )
         )
@@ -170,7 +213,9 @@ async def extend_doses(db: AsyncSession, user: User, through: date) -> None:
     Runs on reads, so it skips the writing when the consent is not standing: the
     agenda then shows what was already generated. Two requests extending at the
     same time are serialized by the row lock on PostgreSQL; the unique constraint
-    of ``doses`` backs it, and the loser just reads what the other one stored.
+    of ``doses`` backs it, and the loser just reads what the other one stored. A
+    schedule change takes the same lock (``schedule_service.replace_schedule``),
+    so this never extends a treatment with times that are being replaced.
     """
     consent = await get_consent_status(db, user.id)
     if not (consent.granted and consent.is_current_version):
@@ -196,18 +241,29 @@ async def extend_doses(db: AsyncSession, user: User, through: date) -> None:
                 ),
             )
             .with_for_update()
+            # After waiting for the lock, read the values the other transaction
+            # committed, not the ones this session may already hold.
+            .execution_options(populate_existing=True)
         )
     )
     if not treatments:
         return
+    # The times of all of them in one query.
+    times_of: defaultdict[int, list[time]] = defaultdict(list)
+    rows = await db.execute(
+        select(TreatmentSchedule.treatment_id, TreatmentSchedule.time_of_day).where(
+            TreatmentSchedule.treatment_id.in_([treatment.id for treatment in treatments])
+        )
+    )
+    for treatment_id, time_of_day in rows:
+        times_of[treatment_id].append(time_of_day)
     for treatment in treatments:
         since = (
             as_utc(treatment.doses_generated_until)
             if treatment.doses_generated_until is not None
             else start_of_day(local_today(zone, now), zone)
         )
-        times = await list_times(db, treatment.id)
-        await _materialize(db, treatment, times, zone, since, target)
+        await _materialize(db, treatment, times_of[treatment.id], zone, since, target)
         treatment.doses_generated_until = max(since, target)
     try:
         await db.commit()
@@ -226,7 +282,7 @@ async def list_day_doses(db: AsyncSession, user: User, day: date) -> list[Agenda
     rows = await db.execute(
         select(Dose, Treatment, Medication)
         .join(Treatment, Dose.treatment_id == Treatment.id)
-        .join(Medication, Treatment.medication_id == Medication.id)
+        .join(Medication, _DOSE_MEDICATION_ID == Medication.id)
         .where(
             Dose.user_id == user.id,
             Dose.scheduled_at >= start_of_day(day, zone),
@@ -237,22 +293,30 @@ async def list_day_doses(db: AsyncSession, user: User, day: date) -> list[Agenda
     return [AgendaDose(dose, treatment, medication) for dose, treatment, medication in rows]
 
 
-async def get_owned_dose(db: AsyncSession, user: User, dose_id: int) -> AgendaDose:
+async def get_owned_dose(
+    db: AsyncSession, user: User, dose_id: int, *, for_update: bool = False
+) -> AgendaDose:
     """A dose of the account with its treatment and medication.
+
+    ``for_update`` locks the dose row until the transaction ends (PostgreSQL;
+    SQLite ignores it). Every registration takes it, so two actions on the same
+    dose (taken and postponed sent at once) run one after the other, and the
+    second one sees what the first stored instead of overwriting it.
 
     Raises:
         HTTPException: 404 when it does not exist or belongs to another account,
             the same answer for both so nothing is revealed.
     """
-    row = (
-        await db.execute(
-            select(Dose, Treatment, Medication)
-            .join(Treatment, Dose.treatment_id == Treatment.id)
-            .join(Medication, Treatment.medication_id == Medication.id)
-            .where(Dose.id == dose_id, Dose.user_id == user.id)
-            .execution_options(populate_existing=True)
-        )
-    ).first()
+    query = (
+        select(Dose, Treatment, Medication)
+        .join(Treatment, Dose.treatment_id == Treatment.id)
+        .join(Medication, _DOSE_MEDICATION_ID == Medication.id)
+        .where(Dose.id == dose_id, Dose.user_id == user.id)
+        .execution_options(populate_existing=True)
+    )
+    if for_update:
+        query = query.with_for_update(of=Dose)
+    row = (await db.execute(query)).first()
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=DOSE_NOT_FOUND_DETAIL)
     dose, treatment, medication = row
@@ -280,7 +344,7 @@ async def register_taken(db: AsyncSession, user: User, dose_id: int) -> AgendaDo
         HTTPException: 404 for a missing or foreign dose; 409 when it is already
             registered as taken or belongs to a later day.
     """
-    item = await get_owned_dose(db, user, dose_id)
+    item = await get_owned_dose(db, user, dose_id, for_update=True)
     if item.dose.status == DoseStatus.TAKEN:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALREADY_TAKEN_DETAIL)
     _ensure_not_a_later_day(user, item.dose)
@@ -316,7 +380,7 @@ async def register_skipped(
         HTTPException: 404 for a missing or foreign dose; 409 when it is already
             registered as skipped or belongs to a later day.
     """
-    item = await get_owned_dose(db, user, dose_id)
+    item = await get_owned_dose(db, user, dose_id, for_update=True)
     if item.dose.status == DoseStatus.SKIPPED:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALREADY_SKIPPED_DETAIL)
     _ensure_not_a_later_day(user, item.dose)
@@ -351,7 +415,7 @@ async def postpone_dose(
         BusinessValidationError: 422 at ``remind_at`` when the reminder is not after
             the dose or is more than 24 hours away.
     """
-    item = await get_owned_dose(db, user, dose_id)
+    item = await get_owned_dose(db, user, dose_id, for_update=True)
     dose = item.dose
     if dose.status not in (DoseStatus.NOT_REGISTERED, DoseStatus.POSTPONED):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALREADY_REGISTERED_DETAIL)
@@ -376,3 +440,27 @@ async def postpone_dose(
     )
     await db.commit()
     return item
+
+
+async def fix_history(db: AsyncSession, treatment: Treatment) -> None:
+    """Fix the treatment's current medication and quantity on its history. Does not commit.
+
+    Called before the treatment changes them (HU09). The history is every dose
+    already due and every dose registered as taken or skipped, even ahead of its
+    time; a dose fixed earlier keeps the values it got then. The future doses
+    without a record keep following the treatment.
+    """
+    now = utc_now()
+    await db.execute(
+        update(Dose)
+        .where(
+            Dose.treatment_id == treatment.id,
+            Dose.medication_id.is_(None),
+            or_(
+                Dose.scheduled_at < now,
+                Dose.status.in_((DoseStatus.TAKEN, DoseStatus.SKIPPED)),
+            ),
+        )
+        .values(medication_id=treatment.medication_id, quantity=treatment.quantity)
+        .execution_options(synchronize_session=False)
+    )

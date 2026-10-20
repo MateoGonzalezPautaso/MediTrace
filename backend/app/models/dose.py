@@ -1,12 +1,15 @@
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
+    Numeric,
     String,
     UniqueConstraint,
     Uuid,
@@ -89,6 +92,19 @@ class Dose(Base):
             "(status <> 'postponed' AND postponed_until IS NULL)",
             name="ck_dose_postponed_until",
         ),
+        # The medication and quantity of a past dose are fixed together, or not at all.
+        CheckConstraint(
+            "(medication_id IS NULL) = (quantity IS NULL)",
+            name="ck_dose_fixed_medication",
+        ),
+        CheckConstraint("quantity IS NULL OR quantity > 0", name="ck_dose_quantity_positive"),
+        # Same account as the dose, like the medication of a treatment.
+        ForeignKeyConstraint(
+            ["medication_id", "user_id"],
+            ["medications.id", "medications.user_id"],
+            ondelete="RESTRICT",
+            name="fk_doses_medication_same_user",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -116,3 +132,8 @@ class Dose(Base):
     skip_note: Mapped[str | None] = mapped_column(
         String(MAX_SKIP_NOTE_LENGTH), nullable=True, default=None
     )
+    # The medication and quantity the dose had, fixed when the treatment changes
+    # them (HU09) so the history does not change with it. Null while the dose
+    # follows the treatment: future doses take the treatment's current values.
+    medication_id: Mapped[int | None] = mapped_column(nullable=True, default=None)
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True, default=None)
