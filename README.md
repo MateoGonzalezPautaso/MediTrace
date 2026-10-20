@@ -56,7 +56,9 @@ Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Inform
 
    - **Frontend (React + Vite):** http://localhost:5173
    - **Documentación interactiva de la API (Swagger):** http://localhost:8000/docs
-   - **PostgreSQL:** `127.0.0.1:5432` (usuario `postgres`, contraseña `postgrespassword`, base `meditrace_db`). El puerto queda publicado solo en la interfaz local de tu máquina, no en la red.
+   - **PostgreSQL:** `127.0.0.1:5432` (usuario `postgres`, contraseña `postgrespassword`, base `meditrace_db`).
+
+   Los tres puertos quedan publicados solo en la interfaz local de tu máquina (`127.0.0.1`), no en la red: desde otro dispositivo, como un celular, no se llega a la app.
 
 Las migraciones se aplican solas: después de traer cambios con migraciones nuevas, alcanza con `docker compose up --build`. El contenedor del backend corre `scripts/start.sh`, que ejecuta `alembic upgrade head` y después levanta la API.
 
@@ -124,7 +126,7 @@ Son los mismos checks que corre la CI (`.github/workflows/ci.yml`) en cada PR a 
 | Frontend | Tests (incluye auditorías axe) | `npm test` |
 | Frontend | Build | `npm run build` |
 
-La CI además aplica las migraciones sobre un SQLite descartable y corre `alembic check`: falla si un modelo cambió sin su migración. En los PR hacia `main` también corre toda la suite del backend contra PostgreSQL 15 (job «Backend contra PostgreSQL»), porque SQLite acepta cosas que PostgreSQL rechaza.
+La CI además aplica las migraciones sobre un SQLite descartable y corre `alembic check`: falla si un modelo cambió sin su migración. En cada PR y en cada push a `main` también corre `alembic check` y toda la suite del backend contra PostgreSQL 15 (job «Backend contra PostgreSQL»), porque SQLite acepta cosas que PostgreSQL rechaza.
 
 Para correr esa misma suite contra PostgreSQL en tu máquina, apuntá `TEST_DATABASE_URL` a una base **vacía y descartable** (los tests crean y borran las tablas), por ejemplo `TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgrespassword@localhost:5432/meditrace_test pytest`. Nunca uses `meditrace_db`.
 

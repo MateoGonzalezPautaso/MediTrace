@@ -1,0 +1,46 @@
+# Dependabot propone actualizaciones de dependencias como PR hacia main. Pasan por
+# la misma CI y la misma revisión que cualquier otro PR: nadie las mergea sin
+# mirarlas. Para no llenar el repo de PR, revisa una vez por mes y junta todas
+# las actualizaciones de cada ecosistema en un solo PR. Las actualizaciones de
+# seguridad no esperan al mes: llegan aparte si están activadas en la
+# configuración del repositorio (Dependabot security updates).
+#
+# Los mensajes de commit siguen CONTRIBUTING.md con el tipo chore
+# («chore: bump …»); el resto del mensaje lo escribe Dependabot en inglés.
+version: 2
+updates:
+  # Las actions de .github/workflows/.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      github-actions:
+        patterns: ['*']
+
+  # backend/requirements.txt y backend/requirements-dev.txt (versiones fijas).
+  - package-ecosystem: pip
+    directory: /backend
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      backend:
+        patterns: ['*']
+
+  # frontend/package.json y frontend/package-lock.json.
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+    groups:
+      frontend:
+        patterns: ['*']

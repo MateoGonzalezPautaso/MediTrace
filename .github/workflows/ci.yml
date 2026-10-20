@@ -8,20 +8,26 @@ on:
   workflow_dispatch:
 
 # Si se empuja otra vez al mismo PR, se cancela la corrida anterior: no aporta
-# nada esperar el resultado de un commit que ya fue reemplazado.
+# nada esperar el resultado de un commit que ya fue reemplazado. En main no se
+# cancela: cada merge tiene que terminar su corrida, y si entran dos seguidos la
+# segunda espera a la primera.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
+# Cada job tiene un tiempo máximo (timeout-minutes) bastante por encima de lo que
+# tarda normalmente: si algo se cuelga, falla a los pocos minutos en vez de
+# ocupar el runner hasta el límite de 6 horas de GitHub.
 jobs:
   hygiene:
     name: Higiene del repo
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # El .gitignore no alcanza para los archivos que ya estaban versionados
       # cuando se creó, así que se verifica el índice de git y no el disco.
@@ -30,10 +36,14 @@ jobs:
           set -uo pipefail
           failed=0
 
+          # El tercer argumento, opcional, es un patrón de excepciones permitidas.
           check() {
-            local label="$1" pattern="$2"
+            local label="$1" pattern="$2" allowed="${3:-}"
             local matches
             matches=$(git ls-files | grep -E "$pattern" || true)
+            if [ -n "$allowed" ] && [ -n "$matches" ]; then
+              matches=$(echo "$matches" | grep -vE "$allowed" || true)
+            fi
             if [ -n "$matches" ]; then
               echo "::error::$label no deberían estar versionados:"
               echo "$matches" | sed 's/^/  /'
@@ -44,7 +54,9 @@ jobs:
           check "Compiled Python" '(__pycache__/|\.py[co]$)'
           check "Dependencias de Node" '^frontend/node_modules/'
           check "Build de Vite" '^frontend/dist/'
-          check "Secretos" '(^|/)\.env$'
+          # .env y sus variantes (.env.local, .env.production, …); las plantillas
+          # .env.example sí se versionan.
+          check "Secretos" '(^|/)\.env(\.[^/]+)?$' '(^|/)\.env\.example$'
 
           if [ "$failed" -eq 0 ]; then
             echo "Repo limpio: sin artefactos ni secretos versionados."
@@ -55,7 +67,7 @@ jobs:
         run: |
           set -uo pipefail
           missing=0
-          for pattern in '__pycache__/' 'node_modules/' 'dist/' '.env'; do
+          for pattern in '__pycache__/' 'node_modules/' 'dist/' '.env' '.env.*' '!.env.example'; do
             if ! grep -qxF "$pattern" .gitignore; then
               echo "::error::.gitignore no incluye '$pattern'"
               missing=1
@@ -66,13 +78,14 @@ jobs:
   backend:
     name: Backend (ruff + pytest)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
@@ -90,7 +103,7 @@ jobs:
       # mismo CLI que usa el contenedor, sobre un SQLite descartable (sin servicio de
       # PostgreSQL), y falla si un modelo cambió sin su migración (alembic check).
       # SQLite no puede comparar el índice por expresión de medications: ese caso
-      # lo cubre tests/integration/test_migrations.py con TEST_DATABASE_URL.
+      # lo cubre el job de PostgreSQL (alembic check y test_migrations.py).
       - name: Migraciones sincronizadas con los modelos
         env:
           DATABASE_URL: sqlite+aiosqlite:///${{ runner.temp }}/migrations.db
@@ -106,7 +119,7 @@ jobs:
 
       - name: Subir el reporte de tests
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-pytest-report
           path: backend/pytest-report.xml
@@ -114,12 +127,13 @@ jobs:
 
   # La misma suite contra PostgreSQL 15, la versión del docker-compose. SQLite
   # deja pasar cosas que PostgreSQL rechaza (tipos, booleanos, restricciones),
-  # así que este job las detecta antes del merge. Corre solo en los PR hacia
-  # main y no en cada push, porque tarda más que el job de SQLite.
+  # así que este job las detecta antes del merge. Corre en los mismos eventos que
+  # el resto (PR, push a main y a mano), así main también queda probado contra
+  # PostgreSQL después de cada merge.
   backend-postgres:
     name: Backend contra PostgreSQL
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: backend
@@ -140,9 +154,9 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/meditrace_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
           cache: pip
@@ -153,6 +167,17 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements-dev.txt
 
+      # Lo mismo que el job de SQLite, pero sobre PostgreSQL: acá alembic check
+      # compara también el índice por expresión de medications. downgrade base
+      # deja la base vacía para los tests (solo queda la tabla alembic_version).
+      - name: Migraciones sincronizadas con los modelos
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          alembic upgrade head
+          alembic check
+          alembic downgrade base
+
       # Con TEST_DATABASE_URL definida también corre test_migrations.py, que sube,
       # compara y baja las migraciones sobre esta misma base.
       - name: Tests
@@ -161,13 +186,14 @@ jobs:
   frontend:
     name: Frontend (tipos + lint + tests + build)
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -176,10 +202,10 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      # El eslint corre con --max-warnings 0, así que los warnings también cortan.
       - name: Tipos
         run: npm run typecheck
 
+      # El eslint corre con --max-warnings 0, así que los warnings también cortan.
       - name: Lint
         run: npm run lint
 
@@ -192,13 +218,14 @@ jobs:
   accessibility:
     name: Accesibilidad automática (axe)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -207,18 +234,23 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      # Los tests de accesibilidad ya corren dentro del job de frontend. Se
-      # repiten aquí para que el PR muestre un check propio llamado así. axe solo
-      # detecta una parte de los problemas: no reemplaza la revisión manual de
-      # WCAG 2.2 AA que pide la definición de done del proyecto.
-      - name: Auditar con axe
+      # El nombre del job no se cambia porque la protección de main exige este
+      # check por nombre, pero cubre menos de lo que sugiere: solo corre
+      # tests/accessibility.test.tsx (registro, inicio de sesión y privacidad).
+      # Las auditorías axe de las demás pantallas viven en sus propios tests y
+      # corren dentro del job de frontend. Todo corre en jsdom, sin navegador real:
+      # axe no mide contraste, foco visible, zoom ni responsive, y solo detecta una
+      # parte de los problemas. No reemplaza la revisión manual de WCAG 2.2 AA que
+      # pide la definición de done del proyecto.
+      - name: Auditar con axe registro, inicio de sesión y privacidad (jsdom)
         run: npm run test -- tests/accessibility.test.tsx --reporter=verbose
 
   docker:
     name: Docker Compose (config valida)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Validar el compose
         run: docker compose config --quiet
