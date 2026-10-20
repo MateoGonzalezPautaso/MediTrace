@@ -54,9 +54,9 @@ class DosePostpone(BaseModel):
     @model_validator(mode="after")
     def _exactly_one_way(self) -> "DosePostpone":
         if (self.minutes is None) == (self.remind_at is None):
-            raise ValueError("Indicá `minutes` o `remind_at`, pero no los dos.")
+            raise ValueError("Indicá en cuántos minutos o a qué hora, pero no las dos cosas.")
         if self.remind_at is not None and self.remind_at.tzinfo is None:
-            raise ValueError("`remind_at` tiene que incluir la zona horaria.")
+            raise ValueError("La hora del nuevo recordatorio tiene que incluir la zona horaria.")
         return self
 
 class DoseRead(BaseModel):

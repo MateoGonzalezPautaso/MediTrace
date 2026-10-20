@@ -2,6 +2,8 @@ from datetime import time
 
 from pydantic import BaseModel, ConfigDict, computed_field, field_serializer, field_validator
 
+from app.tasks.dose_calculator import repeats_daily
+
 MAX_TIMES_PER_DAY = 24
 
 
@@ -24,11 +26,6 @@ def spacing_tolerance_minutes(frequency_hours: int) -> int:
     15:00 and 23:00, while every hour only allows a quarter of an hour.
     """
     return min(60, frequency_hours * 15)
-
-
-def repeats_daily(frequency_hours: int) -> bool:
-    """Whether the doses of that frequency fall at the same times every day."""
-    return frequency_hours <= 24 and 24 % frequency_hours == 0
 
 
 def times_count_message(frequency_hours: int) -> str:

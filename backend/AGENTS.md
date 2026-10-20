@@ -35,6 +35,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 
 - El servidor corre en UTC. Nunca usar `date.today()` ni `datetime.now()` sin zona para reglas de la persona: «hoy» es `account_today(user.timezone)` de `app/core/timezone.py`, y los instantes se guardan en UTC (`timestamptz`).
 - Los horarios (`time_of_day`) y las fechas de un tratamiento son de calendario, sin zona; se convierten con `local_instant` y `start_of_day` en la zona de la cuenta.
+- Antes de regenerar las tomas de un tratamiento (cambio de horarios y, con HU09, de frecuencia o período), leerlo con `get_owned_treatment(..., for_update=True)`. `dose_service.extend_doses` bloquea la misma fila: sin ese bloqueo, una consulta de la agenda en paralelo genera días con los horarios viejos. Lo cubre `tests/integration/test_dose_concurrency.py`, que corre solo con PostgreSQL.
 
 ## Errores
 
@@ -48,7 +49,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 
 ## Base de datos
 
-- El esquema lo manejan las migraciones de Alembic (`alembic/versions/`: base `0001_baseline.py`, después `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py` y `0007_reminders.py`). El contenedor corre `scripts/start.sh`: `alembic upgrade head` y después uvicorn. La app no crea tablas al arrancar; `create_all` solo se usa en los tests.
+- El esquema lo manejan las migraciones de Alembic (`alembic/versions/`: base `0001_baseline.py`, después `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py` y `0008_dose_fixed_medication.py`). El contenedor corre `scripts/start.sh`: `alembic upgrade head` y después uvicorn. La app no crea tablas al arrancar; `create_all` solo se usa en los tests.
 - `app/db/all_models.py` importa todos los modelos para que `Base.metadata` describa el esquema completo. Un modelo nuevo tiene que importarse ahí, o autogenerate no ve su tabla.
 - Si cambiás un modelo, en el mismo PR:
   1. Generá la migración con `alembic revision --autogenerate -m "descripción"`.

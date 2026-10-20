@@ -383,24 +383,125 @@ async def test_spacing_is_checked_when_frequency_and_times_change(
 # --- The doses follow the change --------------------------------------------
 
 
-async def test_medication_and_quantity_changes_do_not_rebuild_the_doses(
-    client: AsyncClient,
-) -> None:
+def shown(body: dict[str, Any]) -> list[tuple[str, str, Decimal]]:
+    """Time, medication and quantity of each dose of an agenda day."""
+    return [
+        (dose["local_time"], dose["medication"]["name"], Decimal(dose["quantity"]))
+        for dose in body["doses"]
+    ]
+
+
+async def test_medication_and_quantity_changes_keep_the_history(client: AsyncClient) -> None:
     headers = await register(client)
     other = await add_medication(client, headers, "Otro medicamento")
     treatment_id = await add_treatment(client, headers, times=EVERY_8_HOURS)
-    before = await agenda(client, headers, TODAY)
+    tomorrow = TODAY + timedelta(days=1)
+    before = await agenda(client, headers, tomorrow)
+
+    response = await patch(client, headers, treatment_id, {"medication_id": other, "quantity": "2"})
+
+    assert response.status_code == 200
+    # Today's doses are already due (it is 21:30): they keep what was indicated.
+    assert shown(await agenda(client, headers, TODAY)) == [
+        ("00:00", "Medicamento Demo", Decimal("1")),
+        ("08:00", "Medicamento Demo", Decimal("1")),
+        ("16:00", "Medicamento Demo", Decimal("1")),
+    ]
+    # The next ones are the same instants, with the new medication and quantity.
+    after = await agenda(client, headers, tomorrow)
+    assert local_times(after) == local_times(before)
+    assert {(name, quantity) for _, name, quantity in shown(after)} == {
+        ("Otro medicamento", Decimal("2"))
+    }
+
+
+async def test_a_dose_registered_ahead_keeps_its_medication(
+    client: AsyncClient, set_now: SetNow
+) -> None:
+    set_now(datetime(2026, 10, 12, 12, tzinfo=timezone.utc))  # 09:00 in Buenos Aires
+    headers = await register(client)
+    other = await add_medication(client, headers, "Otro medicamento")
+    treatment_id = await add_treatment(client, headers, times=EVERY_8_HOURS)
+    later_today = next(
+        dose
+        for dose in (await agenda(client, headers, TODAY))["doses"]
+        if dose["local_time"] == "16:00"
+    )
+    taken = await client.post(f"/api/v1/doses/{later_today['id']}/taken", headers=headers)
+    assert taken.status_code == 200
+
+    response = await patch(client, headers, treatment_id, {"medication_id": other})
+
+    assert response.status_code == 200
+    # 00:00 and 08:00 are due, 16:00 was registered: all three keep the old one.
+    assert {name for _, name, _ in shown(await agenda(client, headers, TODAY))} == {
+        "Medicamento Demo"
+    }
+
+
+async def test_each_change_fixes_the_values_of_its_time(
+    client: AsyncClient, set_now: SetNow
+) -> None:
+    headers = await register(client)
+    second = await add_medication(client, headers, "Segundo medicamento")
+    third = await add_medication(client, headers, "Tercer medicamento")
+    treatment_id = await add_treatment(client, headers, times=EVERY_8_HOURS)
+    tomorrow = TODAY + timedelta(days=1)
+    assert (
+        await patch(client, headers, treatment_id, {"medication_id": second})
+    ).status_code == 200
+
+    set_now(FROZEN_NOW + timedelta(days=1))  # tomorrow at 21:30
+    assert (await patch(client, headers, treatment_id, {"medication_id": third})).status_code == 200
+
+    assert {name for _, name, _ in shown(await agenda(client, headers, TODAY))} == {
+        "Medicamento Demo"
+    }
+    assert {name for _, name, _ in shown(await agenda(client, headers, tomorrow))} == {
+        "Segundo medicamento"
+    }
+    assert {
+        name for _, name, _ in shown(await agenda(client, headers, tomorrow + timedelta(days=1)))
+    } == {"Tercer medicamento"}
+
+
+async def test_the_old_medication_stays_in_the_history_after_deleting_it(
+    client: AsyncClient,
+) -> None:
+    headers = await register(client)
+    old = await add_medication(client, headers, "Medicamento anterior")
+    other = await add_medication(client, headers, "Otro medicamento")
+    treatment_id = await add_treatment(client, headers, medication_id=old, times=EVERY_8_HOURS)
+    assert (await patch(client, headers, treatment_id, {"medication_id": other})).status_code == 200
+
+    # No treatment uses it any more, but the history names it: soft delete.
+    deleted = await client.delete(f"/api/v1/medications/{old}", headers=headers)
+
+    assert deleted.status_code == 204
+    assert (await client.get(f"/api/v1/medications/{old}", headers=headers)).status_code == 404
+    assert {name for _, name, _ in shown(await agenda(client, headers, TODAY))} == {
+        "Medicamento anterior"
+    }
+
+
+async def test_a_frequency_change_fills_the_unopened_days_with_the_old_one(
+    client: AsyncClient, set_now: SetNow
+) -> None:
+    headers = await register(client)
+    treatment_id = await add_treatment(client, headers, times=EVERY_8_HOURS)
+    # Nobody opened the agenda for 20 days: the 14 generated ones ran out.
+    set_now(FROZEN_NOW + timedelta(days=20))
 
     response = await patch(
-        client, headers, treatment_id, {"medication_id": other, "quantity": "2"}
+        client, headers, treatment_id, {"frequency_hours": 12, "times": ["08:00", "20:00"]}
     )
 
     assert response.status_code == 200
-    after = await agenda(client, headers, TODAY)
-    # Same instants, and the agenda reads the new medication and quantity live.
-    assert local_times(after) == local_times(before)
-    assert {dose["medication"]["name"] for dose in after["doses"]} == {"Otro medicamento"}
-    assert {Decimal(dose["quantity"]) for dose in after["doses"]} == {Decimal("2")}
+    # Day 17 was before the change: every 8 hours, as it was configured then.
+    unopened = await agenda(client, headers, TODAY + timedelta(days=17))
+    assert local_times(unopened) == ["00:00", "08:00", "16:00"]
+    after = await agenda(client, headers, TODAY + timedelta(days=21))
+    assert local_times(after) == ["08:00", "20:00"]
 
 
 async def test_changing_the_frequency_rebuilds_only_future_unregistered_doses(
