@@ -9,6 +9,7 @@ import { App } from '../src/App';
 import type * as AuthServiceModule from '../src/services/authService';
 
 const refreshSession = vi.hoisted(() => vi.fn());
+const loginUser = vi.hoisted(() => vi.fn());
 const listMedications = vi.hoisted(() => vi.fn());
 const getTreatment = vi.hoisted(() => vi.fn());
 const listTreatments = vi.hoisted(() => vi.fn());
@@ -16,7 +17,7 @@ const updateTreatment = vi.hoisted(() => vi.fn());
 const getSchedule = vi.hoisted(() => vi.fn());
 
 vi.mock('../src/services/authService', async (importOriginal) => ({
-  ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
+  ...await importOriginal<typeof AuthServiceModule>(), refreshSession, loginUser,
 }));
 vi.mock('../src/services/medicationService', () => ({ listMedications }));
 vi.mock('../src/services/treatmentService', () => ({ getTreatment, listTreatments, updateTreatment }));
@@ -58,6 +59,7 @@ function renderPage(path = '/tratamientos/3/editar') {
 
 beforeEach(() => {
   refreshSession.mockReset().mockResolvedValue(SESSION);
+  loginUser.mockReset();
   listMedications.mockReset().mockResolvedValue(MEDICATIONS);
   listTreatments.mockReset().mockResolvedValue([]);
   getTreatment.mockReset().mockResolvedValue(treatment());
@@ -216,6 +218,40 @@ describe('TreatmentEditPage', () => {
     expect(screen.queryByText('Tratamiento actualizado correctamente')).not.toBeInTheDocument();
   });
 
+  it('shows the saved values after saving, also once the person edits again', async () => {
+    const user = userEvent.setup();
+    const other = { id: 8, name: 'Otro medicamento de prueba', presentation: 'Jarabe', created_at: '2026-10-07T00:00:00Z' };
+    listMedications.mockResolvedValue([...MEDICATIONS, other]);
+    getSchedule.mockResolvedValue({ ...SCHEDULE, times: [] });
+    updateTreatment.mockResolvedValue(treatment({ medication: other, quantity: '2.000', frequency_hours: 12 }));
+    renderPage();
+    const context = await screen.findByRole('region', { name: 'Medicamento de prueba' });
+    expect(within(context).getByText('1 · Cada 8 horas')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByRole('combobox', { name: /^medicamento/i }), '8');
+    fireEvent.change(screen.getByLabelText(/^cantidad por toma/i), { target: { value: '2' } });
+    fireEvent.change(screen.getByLabelText(/^frecuencia/i), { target: { value: '12' } });
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Tratamiento actualizado correctamente')).toBeInTheDocument();
+    const saved = screen.getByRole('region', { name: 'Otro medicamento de prueba' });
+    expect(within(saved).getByText('Jarabe')).toBeInTheDocument();
+    expect(within(saved).getByText('2 · Cada 12 horas')).toBeInTheDocument();
+    expect(screen.getByLabelText(/^cantidad por toma/i)).toHaveValue(2);
+
+    fireEvent.change(screen.getByLabelText(/^cantidad por toma/i), { target: { value: '3' } });
+    expect(screen.queryByText('Tratamiento actualizado correctamente')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Otro medicamento de prueba' })).getByText('2 · Cada 12 horas')).toBeInTheDocument();
+  });
+
+  it('reads the required mark and keeps the finished notice out of the alerts', async () => {
+    getTreatment.mockResolvedValue(treatment({ status: 'finished', status_label: 'Finalizado', is_active: false, end_date: '2026-10-08', is_continuous: false }));
+    renderPage();
+    expect(await screen.findByText('Este tratamiento finalizó')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(/Los campos\s+marcados con/)).toHaveTextContent(/marcados con \*un asterisco son obligatorios/);
+  });
+
   it('keeps a finished treatment read only', async () => {
     getTreatment.mockResolvedValue(treatment({ status: 'finished', status_label: 'Finalizado', is_active: false, end_date: '2026-10-08', is_continuous: false }));
     renderPage();
@@ -264,5 +300,18 @@ describe('TreatmentEditPage', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Iniciá sesión' })).toBeInTheDocument());
     expect(getTreatment).not.toHaveBeenCalled();
     expect(updateTreatment).not.toHaveBeenCalled();
+  });
+
+  it('comes back to the edit page after signing in again', async () => {
+    const user = userEvent.setup();
+    refreshSession.mockRejectedValue(new Error('no session'));
+    loginUser.mockResolvedValue(SESSION);
+    renderPage();
+    await user.type(await screen.findByLabelText(/^correo electrónico/i), SESSION.user.email);
+    await user.type(screen.getByLabelText(/^contraseña/i), 'Synthetic#2026');
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+
+    expect(await screen.findByRole('form', { name: 'Editar tratamiento' })).toBeInTheDocument();
+    expect(getTreatment).toHaveBeenCalledWith(3);
   });
 });
