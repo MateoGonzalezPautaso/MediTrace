@@ -1,24 +1,39 @@
 import { ChevronLeft, ChevronRight, Construction, Package, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { Button } from '../../components/ui/Button';
 import { useDayDoses } from '../../hooks/useDayDoses';
+import { useNextReminder } from '../../hooks/useNextReminder';
+import type { Dose } from '../../types/dose';
 import { AgendaDaySummary } from './AgendaDaySummary';
 import { AgendaDosesSection } from './AgendaDosesSection';
+import { AgendaNextReminder } from './AgendaNextReminder';
 import { AgendaPeriodPicker } from './AgendaPeriodPicker';
 import { AgendaWeek } from './AgendaWeek';
 import { AgendaWeekSupport } from './AgendaWeekSupport';
 import { clampAgendaDate, formatFullDate, formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
 import { useAgendaView } from './useAgendaView';
-import { formatTimeInZone } from '../../utils/zonedTime';
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/** `/agenda?fecha=AAAA-MM-DD&toma=ID`: el enlace de un recordatorio (HU11) abre ese día en la vista Día. */
+function reminderTarget(params: URLSearchParams): { date: string; doseId: number | null } | null {
+  const date = params.get('fecha');
+  if (date === null || !DATE_PATTERN.test(date) || Number.isNaN(parseLocalDate(date).getTime())) return null;
+  const doseId = Number(params.get('toma'));
+  return { date: clampAgendaDate(date), doseId: Number.isInteger(doseId) && doseId > 0 ? doseId : null };
+}
 
 export function AgendaPage() {
   const today = localDateValue(new Date());
-  const [selectedDate, setSelectedDate] = useState(today);
-  const { view, changeView } = useAgendaView();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [opening] = useState(() => reminderTarget(searchParams));
+  const [selectedDate, setSelectedDate] = useState(opening?.date ?? today);
+  const { view, changeView } = useAgendaView(opening === null ? undefined : 'day');
   const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses, replaceDose } = useDayDoses(selectedDate);
-  const dayIsAvailable = day !== null && day.date <= day.available_until;
-  const nextReminder = dayIsAvailable ? day.doses.filter((dose) => dose.status === 'postponed' && dose.remind_at !== null).sort((a, b) => Date.parse(a.remind_at!) - Date.parse(b.remind_at!))[0] ?? null : null;
+  const [doseUpdates, setDoseUpdates] = useState(0);
+  const nextReminder = useNextReminder(doseUpdates);
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusDayOnOpen = useRef(false);
   const date = parseLocalDate(selectedDate);
@@ -30,6 +45,11 @@ export function AgendaPage() {
   const nextDisabled = (isWeekView ? weekDates[6] : selectedDate) >= MAX_AGENDA_DATE;
 
   useEffect(() => {
+    // The link was read once: a reload of the page should not jump back to that dose.
+    if (opening !== null) setSearchParams(new URLSearchParams(), { replace: true });
+  }, [opening, setSearchParams]);
+
+  useEffect(() => {
     if (focusDayOnOpen.current && view === 'day') {
       focusDayOnOpen.current = false;
       dayHeadingRef.current?.focus();
@@ -39,6 +59,11 @@ export function AgendaPage() {
   function moveDate(offset: number) {
     const nextValue = shiftDate(selectedDate, offset);
     setSelectedDate(clampAgendaDate(nextValue));
+  }
+
+  function handleDoseUpdated(dose: Dose) {
+    replaceDose(dose);
+    setDoseUpdates((current) => current + 1);
   }
 
   function openDay(value: string) {
@@ -78,32 +103,21 @@ export function AgendaPage() {
         <Construction size={22} aria-hidden="true" className="shrink-0" />
         <div>
           <h2 id="agenda-progress-title" className="font-semibold">Trabajo en progreso</h2>
-          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos y registrar si las tomaste, las omitiste o las pospusiste. Los recordatorios automáticos y el stock todavía no están disponibles.</p>
+          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos, recibir sus recordatorios y registrar si las tomaste, las omitiste o las pospusiste. El stock todavía no está disponible.</p>
         </div>
       </section>}
 
       {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today}
         selectedDay={{ day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses }} onSelectDay={setSelectedDate} onOpenDay={openDay} />}
 
-      {isWeekView && <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} onDosePostponed={replaceDose} />}
+      {isWeekView && <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={handleDoseUpdated} onDosePostponed={handleDoseUpdated} />}
 
       {!isWeekView && <div className="agenda-columns">
         <div className="min-w-0">
-          <section className="agenda-reminder" aria-labelledby="agenda-reminder-title">
-            <p className="agenda-eyebrow">Próximo recordatorio</p>
-            <h2 id="agenda-reminder-title" className="mt-3 text-2xl font-semibold">Tus recordatorios, en un solo lugar</h2>
-            {nextReminder !== null && day !== null ? (
-              <p className="mt-2 text-on-brand-muted">
-                Pospusiste la toma de las {nextReminder.local_time} de {nextReminder.medication.name}. Te la recordamos a las{' '}
-                <time dateTime={nextReminder.remind_at!}>{formatTimeInZone(nextReminder.remind_at!, day.timezone)}</time>.
-              </p>
-            ) : (
-              <p className="mt-2 text-on-brand-muted">Cuando pospongas una toma, acá vas a ver cuándo te la recordamos. Los avisos automáticos todavía no están disponibles.</p>
-            )}
-            <p className="mt-5 text-sm text-on-brand-muted">Posponer solo cambia el recordatorio, no tu tratamiento ni el registro de la toma.</p>
-          </section>
+          <AgendaNextReminder next={nextReminder.next} isLoading={nextReminder.isLoading} error={nextReminder.error} onRetry={nextReminder.reload} />
 
-          <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={replaceDose} onDosePostponed={replaceDose} headingRef={dayHeadingRef} />
+          <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={handleDoseUpdated}
+            onDosePostponed={handleDoseUpdated} headingRef={dayHeadingRef} targetDoseId={opening?.doseId ?? null} />
 
           <section className="mt-6" aria-labelledby="agenda-as-needed-title">
             <h2 id="agenda-as-needed-title" className="text-xl font-semibold">Según necesidad</h2>
@@ -135,7 +149,7 @@ export function AgendaPage() {
           </section>
         </aside>
       </div>}
-      {isWeekView && <AgendaWeekSupport selectedDate={selectedDate} day={day} loadError={dosesError} />}
+      {isWeekView && <AgendaWeekSupport selectedDate={selectedDate} day={day} loadError={dosesError} nextReminder={nextReminder} />}
       <footer className="agenda-footer">
         Los registros son autorreportes: no verifican la ingesta. MediTrace no realiza diagnósticos ni ajusta dosis; no sustituye la consulta profesional ni los canales de urgencia.
       </footer>

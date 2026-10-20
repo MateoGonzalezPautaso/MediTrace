@@ -42,7 +42,7 @@ La DoD completa del equipo está en [`CONTRIBUTING.md`](../CONTRIBUTING.md) y en
 
 ## Requisitos del producto
 
-Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (derechos del paciente). Estado verificado contra el código al 12/10/2026.
+Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (derechos del paciente). Estado verificado contra el código al 15/10/2026.
 
 | Requisito | Estado | Dónde / cuándo |
 |---|---|---|
@@ -55,7 +55,7 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Cifrado de datos sensibles en reposo | Pendiente | Sin tarea asignada. |
 | Control de acceso granular y revocable para cuidadores | Pendiente | HU21–HU24 (Sprint 3). |
 | Generación automática de tomas a partir de los horarios | Implementado | HU08 (Sprint 2). `app/services/dose_service.py`, en la zona horaria de cada cuenta. |
-| Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Pendiente | HU11, HU13, HU20, HU24. APScheduler no está instalado; `app/tasks/scheduler.py` es un placeholder. |
+| Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Parcial | HU11 (Sprint 2): recordatorios de tomas por Web Push y correo, con APScheduler en `app/tasks/scheduler.py`. Las tomas pospuestas (HU13) se recuerdan a la nueva hora. Pendientes: alertas de stock y al cuidador (HU20, HU24). |
 | Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Parcial | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13 (Sprint 2). |
 | Resúmenes compartibles sin PDF en el servidor | Pendiente | HU25–HU26 (Sprint 4). Hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |

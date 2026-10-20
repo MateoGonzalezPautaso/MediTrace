@@ -13,8 +13,9 @@ function initialView(): AgendaView {
   return window.matchMedia?.('(min-width: 64rem)').matches ? 'week' : 'day';
 }
 
-export function useAgendaView() {
-  const [view, setView] = useState<AgendaView>(initialView);
+/** `opening` fuerza la vista inicial sin guardarla, por ejemplo al abrir una toma desde un recordatorio. */
+export function useAgendaView(opening?: AgendaView) {
+  const [view, setView] = useState<AgendaView>(() => opening ?? initialView());
 
   function changeView(nextView: AgendaView) {
     setView(nextView);

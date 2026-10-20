@@ -599,6 +599,19 @@ body {
   .agenda-reminder { padding: 1.5rem; border-radius: .625rem; background: var(--color-brand); color: var(--color-on-brand); }
   .agenda-eyebrow { font-size: .875rem; font-weight: 600; }
   .agenda-reminder .agenda-eyebrow { color: var(--color-accent); }
+  .agenda-reminder-dose { color: var(--color-on-brand); font-size: 1.5rem; font-weight: 600; line-height: 1.3; }
+  .agenda-reminder-medication { margin-top: .25rem; color: var(--color-on-brand); font-weight: 600; overflow-wrap: anywhere; }
+  .agenda-reminder-channels { display: flex; align-items: flex-start; gap: .5rem; margin-top: 1rem; font-size: .875rem; }
+  .agenda-reminder-channels svg { flex-shrink: 0; margin-top: .125rem; }
+  .agenda-reminder-link { display: inline-flex; min-height: 1.5rem; align-items: center; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+  .agenda-reminder .agenda-reminder-link { color: var(--color-on-brand); }
+  .agenda-reminder .agenda-reminder-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+  .agenda-week-reminder { display: flex; flex-direction: column; gap: .25rem; color: var(--color-muted); font-size: .875rem; }
+  .agenda-week-reminder .agenda-reminder-dose, .agenda-week-reminder .agenda-reminder-medication { color: var(--color-ink); font-size: 1rem; }
+  .agenda-week-tool .agenda-reminder-channels { margin-top: 0; color: var(--color-muted); }
+  .agenda-week-tool .agenda-reminder-link { color: var(--color-focus); }
+  .agenda-dose-item.agenda-dose-target { padding-inline: .75rem; border-radius: .375rem; box-shadow: inset 4px 0 0 var(--color-focus); background: var(--color-agenda-soft); }
+  .agenda-dose-target-label { display: inline-flex; align-items: center; gap: .375rem; margin-top: .25rem; color: var(--color-focus); font-size: .875rem; font-weight: 600; }
   .agenda-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; margin-top: 1.75rem; }
   .agenda-view-switch { display: inline-flex; align-items: center; gap: .5rem; }
   .agenda-period-navigation { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: .5rem; min-width: 0; }
@@ -860,6 +873,9 @@ body {
   .privacy-info { display: flex; align-items: flex-start; gap: .75rem; padding: 1rem; border-radius: .5rem; background: var(--color-agenda-soft); }
   .privacy-info:has(> h3) { display: block; }
   .privacy-pending { display: inline-flex; align-items: center; gap: .5rem; color: var(--color-muted); font-size: .875rem; font-weight: 600; }
+  .reminder-block { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-agenda-border); }
+  .reminder-state { display: inline-flex; align-items: center; gap: .5rem; margin-top: .5rem; color: var(--color-muted); font-size: .875rem; font-weight: 600; }
+  .reminder-state-on { color: var(--color-focus); }
   .privacy-select { width: 100%; min-width: 0; min-height: 2.75rem; padding: .625rem; border: 1px solid var(--color-control-border); border-radius: .375rem; background: var(--color-surface); color: var(--color-ink); font: inherit; }
   .privacy-conditions summary { min-height: 2.75rem; padding-block: .5rem; cursor: pointer; border-radius: .25rem; font-weight: 600; color: var(--color-focus); }
   .privacy-page :is(summary, select, input, textarea, button, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
