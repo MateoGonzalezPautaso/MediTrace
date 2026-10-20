@@ -20,18 +20,31 @@ La persistencia corresponde a este navegador, no a la cuenta ni a otros disposit
 
 El contraste modifica los tokens semánticos y los colores oscuros de las utilidades slate/blue todavía usadas por pantallas anteriores. La tipografía cambia la escala de rem sin impedir el zoom propio del navegador. Para el reflow se permite cortar palabras que exceden su contenedor; Button limita su ancho y Alert y ConsentCheckbox permiten que su texto se reduzca dentro de filas flex. Estos ajustes afectan también acceso, registro, medicamentos, tratamientos y horarios, conservando sus contratos y acciones.
 
+## Recordatorios (HU11)
+
+`ReminderSettings.tsx` reemplaza la tarjeta «En progreso» del wireframe con los ajustes reales (`GET`/`PUT /reminders/settings`, `hooks/useReminderSettings.ts`):
+
+- **Notificaciones del navegador:** el estado se dice con ícono y texto (compatible sin permiso, activadas, desactivadas, bloqueadas, navegador sin soporte, sin https o no disponibles en el servidor). «Solicitar permiso de notificaciones» pide el permiso recién al tocarlo, registra `public/sw.js`, suscribe el navegador con la clave VAPID del servidor (`utils/pushNotifications.ts`) y lo guarda con `POST /reminders/push-subscriptions`. «Desactivar en este navegador» lo da de baja en el navegador y en el servidor. Si el permiso está bloqueado, explica cómo habilitarlo desde el navegador.
+- **Cerrar sesión** desactiva las notificaciones de ese navegador (`sessionController.logout` da de baja la suscripción en el navegador y en el servidor antes de cerrar la sesión): una computadora compartida no sigue mostrando los medicamentos de otra persona. Al volver a entrar se activan con un clic; el permiso del navegador se conserva.
+- **Suscripciones reemplazadas:** el navegador puede descartar o cambiar su suscripción sin avisar (por ejemplo, al bloquear y volver a permitir el permiso). Este navegador guarda su último endpoint en `localStorage` (`meditrace.push.endpoint`, solo la URL del servicio de push) y, si ya no coincide, borra el viejo del servidor antes de leer los ajustes; así no figura como «otro navegador». Si no se puede, el backend lo borra cuando su servicio lo rechaza, y «Enviar recordatorio de prueba» actualiza el conteo.
+- **Correo:** casilla «Recibir también los recordatorios por correo» y campo «Correo para los recordatorios», precargado con el de la cuenta. Avisa que el correo incluye el nombre del medicamento y la cantidad. Validación en el cliente y en el servidor; un error va al campo y el foco también. Si el servidor no tiene SMTP, se informa «No disponible» sin formulario.
+- **La casilla se guarda sola** al tildarla o destildarla, así nunca muestra algo que el servidor no hace. Al tildarla se activa con la dirección guardada, que de entrada es la de la cuenta. «Guardar correo» aparece solo si se cambia la dirección. Si el guardado falla, la casilla vuelve a como estaba y se muestra el error. El correo arranca desactivado: es opt-in porque saca el nombre del medicamento de la app.
+- **Probar los avisos:** con un canal activo, «Enviar recordatorio de prueba» (`POST /reminders/test`) manda un aviso sin datos de tomas e informa qué canales lo aceptaron.
+
+Las acciones no aparecen si el canal no está disponible: no hay botones que no hagan nada.
+
 ## Integraciones pendientes
 
 | Función de la imagen | Evidencia actual | Resultado visible |
 | --- | --- | --- |
-| Web Push, correo de respaldo y espera para alertar al cuidador | `backend/app/services/notifications.py` es un placeholder; `backend/app/api/v1/api.py` no registra estos routers. | Tarjeta En progreso; sin pedir permiso, ingresar un correo ni aparentar guardar ajustes. |
+| Espera para alertar al cuidador | Depende de cuidadores (HU21–HU24), sin endpoints. | Una línea aclara que llega con los cuidadores (HU24); no se muestra el selector de la imagen. |
 | Exportación | No existe servicio frontend ni endpoint de exportación en los routers actuales. | Tarjeta En progreso; sin descarga o solicitud ficticia. |
 | Eliminación de cuenta | `backend/app/core/privacy.py` declara `ACCOUNT_DELETION_AVAILABLE = False`; no hay endpoint de eliminación de cuenta. | Tarjeta En progreso; sin confirmación destructiva. Se aclara que revocar no elimina la cuenta. |
 | Consulta de actividad de la cuenta | `backend/app/models/audit.py` registra acciones reales y `GET /auth/me/activity` permite consultarlas; falta conectar su pantalla en el frontend. `/consent/history` devuelve exclusivamente decisiones de consentimiento. | Se conserva Historial de decisiones y se aclara que la consulta de actividad desde esta pantalla todavía no está disponible. |
 | Condiciones aceptadas de una versión anterior | `/consent/notice` solo devuelve el aviso vigente; el historial almacena el identificador de versión. | Enlace desplegable a las condiciones vigentes, sin inventar archivos o texto histórico. |
 | Política de conservación separada | No hay recurso independiente en el contrato de privacidad. | Se mantienen las consecuencias y opciones que provee el aviso de la API, sin agregar un enlace inexistente. |
 
-No se modificó backend ni infraestructura. Hace falta implementar y conectar los contratos respectivos para habilitar estas funciones.
+Hace falta implementar y conectar los contratos respectivos para habilitar estas funciones.
 
 ## Verificación — 13 de octubre de 2026
 

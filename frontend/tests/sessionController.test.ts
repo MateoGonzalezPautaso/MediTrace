@@ -22,6 +22,11 @@ vi.mock('../src/services/authService', () => ({
   logoutUser: logoutUserMock,
 }));
 
+const unsubscribeThisBrowserMock = vi.hoisted(() => vi.fn());
+const removePushSubscriptionMock = vi.hoisted(() => vi.fn());
+vi.mock('../src/utils/pushNotifications', () => ({ unsubscribeThisBrowser: unsubscribeThisBrowserMock, rememberPushEndpoint: vi.fn() }));
+vi.mock('../src/services/reminderService', () => ({ removePushSubscription: removePushSubscriptionMock }));
+
 const EXPIRES_IN_SECONDS = 900;
 const RENEWAL_DELAY_MS = EXPIRES_IN_SECONDS * 1000 - REFRESH_SKEW_MS;
 
@@ -74,6 +79,8 @@ beforeEach(() => {
   refreshSessionMock.mockReset();
   loginUserMock.mockReset();
   logoutUserMock.mockReset().mockResolvedValue(undefined);
+  unsubscribeThisBrowserMock.mockReset().mockResolvedValue(null);
+  removePushSubscriptionMock.mockReset().mockResolvedValue(undefined);
   snapshots = [];
   controller = new SessionController((snapshot) => snapshots.push(snapshot));
 });
@@ -188,6 +195,32 @@ describe('SessionController', () => {
 
     await vi.advanceTimersByTimeAsync(10 * 60_000);
     expect(refreshSessionMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('turns off the notifications of this browser on logout, before the session ends', async () => {
+    await startAuthenticated('token-1');
+    unsubscribeThisBrowserMock.mockResolvedValue('https://push.example.com/synthetic');
+    removePushSubscriptionMock.mockImplementation(() => {
+      expect(getAccessToken()).toBe('token-1');
+      return Promise.resolve();
+    });
+
+    await controller.logout();
+
+    expect(removePushSubscriptionMock).toHaveBeenCalledWith('https://push.example.com/synthetic');
+    expect(logoutUserMock).toHaveBeenCalledTimes(1);
+    expect(controller.status).toBe('unauthenticated');
+  });
+
+  it('logs out even if the notifications cannot be turned off', async () => {
+    await startAuthenticated('token-1');
+    unsubscribeThisBrowserMock.mockResolvedValue('https://push.example.com/synthetic');
+    removePushSubscriptionMock.mockRejectedValue(networkError());
+
+    await controller.logout();
+
+    expect(logoutUserMock).toHaveBeenCalledTimes(1);
+    expect(controller.status).toBe('unauthenticated');
   });
 
   it('discards a refresh that resolves after logout', async () => {
