@@ -41,6 +41,11 @@ updates:
     open-pull-requests-limit: 2
     commit-message:
       prefix: chore
+    # typescript-eslint todavía no acepta TypeScript 7 y con él falla `npm ci`.
+    # Las versiones mayores de TypeScript se actualizan a mano cuando lo soporte.
+    ignore:
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     groups:
       frontend:
         patterns: ['*']
