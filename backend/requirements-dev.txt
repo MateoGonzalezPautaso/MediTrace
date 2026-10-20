@@ -1,7 +1,7 @@
 -r requirements.txt
 
 # Linter estático del backend. La configuración vive en ruff.toml.
-ruff==0.16.10
+ruff==0.17.1
 
 # Testing
 pytest==9.1.1
