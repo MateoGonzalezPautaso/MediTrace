@@ -64,7 +64,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 ## Tests y lint
 
 - Desde `backend/`: `ruff check .` y `pytest` (los mismos que la CI).
-- Los tests usan SQLite en memoria (`tests/conftest.py`, con claves foráneas activadas) y el fixture autouse `reset_rate_limiter` limpia los contadores de intentos entre tests. Si se define `TEST_DATABASE_URL`, la misma suite corre contra esa base de PostgreSQL, que debe estar vacía y ser descartable: cada test crea y borra las tablas. La CI lo hace en los PR hacia `main`.
+- Los tests usan SQLite en memoria (`tests/conftest.py`, con claves foráneas activadas) y el fixture autouse `reset_rate_limiter` limpia los contadores de intentos entre tests. Si se define `TEST_DATABASE_URL`, la misma suite corre contra esa base de PostgreSQL, que debe estar vacía y ser descartable: cada test crea y borra las tablas. La CI lo hace en cada PR y en cada push a `main`.
 - Los tests no dependen de SQLite: nada de `PRAGMA`, SQL crudo con tipos propios de un motor ni ids de usuario inventados (las filas necesitan su usuario real por la clave foránea).
 - Integración en `tests/integration/` (contra la app con `httpx`), unitarios en `tests/unit/`.
 - Datos sintéticos en fixtures, logs y capturas: correos `@example.com` y nombres inventados.

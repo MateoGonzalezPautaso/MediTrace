@@ -13,9 +13,9 @@ from app.core.rate_limit import rate_limiter
 from app.db.all_models import metadata
 from app.main import app
 
-# CI sets TEST_DATABASE_URL on pull requests to run the same suite against
-# PostgreSQL; locally it falls back to in-memory SQLite. The database must be
-# empty and disposable: every test creates the tables and drops them afterwards.
+# CI sets TEST_DATABASE_URL on pull requests and pushes to main to run the same
+# suite against PostgreSQL; locally it falls back to in-memory SQLite. The database
+# must be empty and disposable: every test creates the tables and drops them afterwards.
 TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 USES_SQLITE = TEST_DATABASE_URL.startswith("sqlite")
 
