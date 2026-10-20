@@ -33,9 +33,7 @@ def postpone_url(dose_id: int) -> str:
     return f"/api/v1/doses/{dose_id}/postpone"
 
 
-async def postpone(
-    client: AsyncClient, headers: dict[str, str], dose_id: int, **body: Any
-) -> Any:
+async def postpone(client: AsyncClient, headers: dict[str, str], dose_id: int, **body: Any) -> Any:
     return await client.post(postpone_url(dose_id), headers=headers, json=body)
 
 
@@ -261,7 +259,7 @@ async def test_requires_authentication(client: AsyncClient) -> None:
     assert response.status_code == 401
 
 
-async def test_changing_the_times_keeps_a_postponed_dose(client: AsyncClient) -> None:
+async def test_changing_the_times_replaces_a_future_postponed_dose(client: AsyncClient) -> None:
     headers = await register(client)
     treatment_id = await add_treatment(client, headers, frequency_hours=24, times=["23:00"])
     dose = await dose_at(client, headers, "23:00")
@@ -272,12 +270,27 @@ async def test_changing_the_times_keeps_a_postponed_dose(client: AsyncClient) ->
     )
 
     assert response.status_code == 200
+    # The 23:00 turn no longer exists: keeping it would leave two doses (and two
+    # reminders) for one turn of the treatment.
     today = (await agenda(client, headers, TODAY))["doses"]
-    assert [(d["local_time"], d["status"]) for d in today] == [
-        ("22:00", "not_registered"),
-        ("23:00", "postponed"),
-    ]
-    assert today[1]["remind_at"] == "2026-10-13T02:30:00Z"
+    assert [(d["local_time"], d["status"]) for d in today] == [("22:00", "not_registered")]
+
+
+async def test_changing_the_times_keeps_an_overdue_postponed_dose(client: AsyncClient) -> None:
+    headers, dose = await overdue_dose(client)
+    await postpone(client, headers, dose["id"], minutes=30)
+    treatment_id = dose["treatment_id"]
+
+    response = await client.put(
+        f"/api/v1/treatments/{treatment_id}/schedule",
+        headers=headers,
+        json={"times": ["09:00", "17:00", "01:00"]},
+    )
+
+    assert response.status_code == 200
+    # Its time already went by: it is part of the day as it happened.
+    kept = await dose_at(client, headers, "08:00")
+    assert (kept["id"], kept["status"]) == (dose["id"], "postponed")
 
 
 @pytest.mark.parametrize(
