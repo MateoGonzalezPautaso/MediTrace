@@ -2,7 +2,7 @@
 
 Estás participando como desarrollador senior en **MediTrace**, un sistema de gestión y seguimiento de tratamientos farmacológicos. El objetivo es escribir código limpio, accesible, seguro y mantenible, respetando la arquitectura, la Definition of Done y el enmarque normativo del proyecto.
 
-Este documento tiene dos partes: las **reglas para el agente** que valen en todo el repo además de [`AGENTS.md`](../AGENTS.md) (stack, accesibilidad y Definition of Done) y los **requisitos del producto** (qué tiene que cumplir MediTrace), con su estado actual. Producto, idiomas, privacidad y Git están en [`AGENTS.md`](../AGENTS.md); las reglas de cada área, en [`backend/AGENTS.md`](../backend/AGENTS.md) y [`frontend/AGENTS.md`](../frontend/AGENTS.md). Antes de asumir que algo existe, verificalo en el código. El estado por historia está en [`estado-historias.md`](estado-historias.md).
+Este documento tiene dos partes: las **reglas para el agente** que valen en todo el repo además de [`AGENTS.md`](../AGENTS.md) (stack y accesibilidad; la Definition of Done está en [`CONTRIBUTING.md`](../CONTRIBUTING.md#definition-of-done)) y los **requisitos del producto** (qué tiene que cumplir MediTrace), con su estado actual. Producto, idiomas, privacidad y Git están en [`AGENTS.md`](../AGENTS.md); las reglas de cada área, en [`backend/AGENTS.md`](../backend/AGENTS.md) y [`frontend/AGENTS.md`](../frontend/AGENTS.md). Antes de asumir que algo existe, verificalo en el código. El estado por historia está en [`estado-historias.md`](estado-historias.md).
 
 ## Reglas para el agente
 
@@ -16,7 +16,7 @@ Este documento tiene dos partes: las **reglas para el agente** que valen en todo
 
 ### Accesibilidad (WCAG 2.2 AA)
 
-Todo componente de frontend tiene que cumplir la Definition of Done de accesibilidad:
+Todo componente de frontend tiene que cumplir estas pautas, que la Definition of Done resume:
 
 1. **Teclado:** navegación completa sin mouse ni gestos táctiles.
 2. **Foco visible:** indicador siempre visible (`focus-visible`).
@@ -30,15 +30,7 @@ Los tests con axe no certifican cumplimiento completo: hace falta revisión manu
 
 ### Verificación final (Definition of Done)
 
-Antes de entregar, verificá que:
-
-- Cumple todos los criterios de aceptación de la historia de usuario.
-- La lógica principal tiene su prueba unitaria o de integración, y los checks de la CI pasan (ver [`README.md`](../README.md#desarrollo-y-checks)).
-- Los componentes visuales cumplen las pautas WCAG 2.2 comprometidas.
-- Usa solo datos sintéticos.
-- Respeta la estructura modular del proyecto.
-
-La DoD completa del equipo está en [`CONTRIBUTING.md`](../CONTRIBUTING.md) y en la plantilla de PR.
+Antes de entregar, verificá la Definition of Done del equipo, que está solo en [`CONTRIBUTING.md`](../CONTRIBUTING.md#definition-of-done). Los checks de la CI se corren como dice [`README.md`](../README.md#desarrollo-y-checks).
 
 ## Requisitos del producto
 

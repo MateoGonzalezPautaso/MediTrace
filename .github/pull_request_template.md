@@ -15,6 +15,8 @@ HUxx — <!-- nombre de la historia; si no corresponde a una HU, explicá el mot
 
 ## Definition of Done
 
+<!-- Copia de la Definition of Done de CONTRIBUTING.md: si cambia una, cambiá la otra. -->
+
 - [ ] Cumple todos los criterios de aceptación.
 - [ ] Revisado por otro integrante del equipo.
 - [ ] Tests automatizados pasando (CI en verde).
