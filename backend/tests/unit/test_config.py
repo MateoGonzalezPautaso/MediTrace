@@ -57,6 +57,26 @@ def test_accepts_a_hardened_production_configuration() -> None:
     assert settings.is_development is False
 
 
+def test_refuses_reminder_emails_in_clear_text_outside_development() -> None:
+    settings = _settings(
+        environment="production",
+        secret_key=STRONG_KEY,
+        refresh_cookie_secure=True,
+        smtp_host="smtp.example.com",
+        smtp_security="none",
+    )
+
+    with pytest.raises(InsecureSettingsError, match="SMTP_SECURITY"):
+        settings.check_environment_safety()
+
+
+def test_reminder_channels_need_their_settings() -> None:
+    assert _settings().push_configured is False
+    assert _settings().email_configured is False
+    assert _settings(vapid_public_key="pub", vapid_private_key="priv").push_configured is True
+    assert _settings(smtp_host="smtp.example.com", mail_from="a@example.com").email_configured
+
+
 def test_environment_name_is_compared_without_case_or_spaces() -> None:
     assert _settings(environment=" Development ").is_development is True
 

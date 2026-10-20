@@ -67,6 +67,45 @@ class Settings(BaseSettings):
     refresh_rate_limit: int = Field(default=30, ge=1)
     refresh_rate_window_seconds: int = Field(default=60, ge=1)
 
+    # Where the person opens the app: links in the reminders point here.
+    frontend_url: str = "http://localhost:5173"
+
+    # Dose reminders (HU11). The scheduler checks for due doses every
+    # ``reminder_check_seconds``; a dose more than ``reminder_grace_minutes`` late
+    # (the server was down) is not reminded any more, so a restart does not send
+    # a burst of stale reminders.
+    reminders_enabled: bool = True
+    reminder_check_seconds: int = Field(default=30, ge=5)
+    reminder_grace_minutes: int = Field(default=30, ge=1)
+    reminder_test_rate_limit: int = Field(default=3, ge=1)
+    reminder_test_rate_window_seconds: int = Field(default=600, ge=1)
+
+    # Web Push (VAPID). Without both keys the browser notifications are reported
+    # as unavailable. Generate them with ``python scripts/generate_vapid_keys.py``.
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    # Contact of the sender for the push services: a mailto: or https: URL.
+    vapid_subject: str = "mailto:recordatorios@meditrace.example"
+
+    # Outgoing email (SMTP). Without ``smtp_host`` the email reminders are reported
+    # as unavailable. ``smtp_security``: ``starttls`` (port 587), ``ssl`` (port
+    # 465) or ``none`` (a local test server only).
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: str = ""
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_timeout_seconds: int = Field(default=20, ge=1)
+    mail_from: str = ""
+
+    @property
+    def push_configured(self) -> bool:
+        return bool(self.vapid_public_key and self.vapid_private_key)
+
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.smtp_host and (self.mail_from or self.smtp_username))
+
     @property
     def is_development(self) -> bool:
         return self.environment.strip().lower() == DEVELOPMENT_ENVIRONMENT
@@ -95,6 +134,9 @@ class Settings(BaseSettings):
             problems.append("SECRET_KEY still has the development default")
         if not self.refresh_cookie_secure:
             problems.append("REFRESH_COOKIE_SECURE must be true")
+        # Reminder emails carry the name of a medication: never in clear text.
+        if self.smtp_host and self.smtp_security == "none":
+            problems.append("SMTP_SECURITY must be starttls or ssl")
         if problems:
             raise InsecureSettingsError(
                 f"Refusing to start with ENVIRONMENT={self.environment!r}: "

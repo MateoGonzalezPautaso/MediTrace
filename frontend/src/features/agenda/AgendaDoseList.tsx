@@ -1,5 +1,5 @@
-import { CalendarDays, Clock3 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { BellRing, CalendarDays, Clock3 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
@@ -21,6 +21,8 @@ interface AgendaDoseListProps {
   onDoseRegistered: (dose: Dose) => void;
   /** Una toma pospuesta (HU13): se muestra con su nuevo recordatorio sin recargar el día. */
   onDosePostponed: (dose: Dose) => void;
+  /** Toma que abrió un recordatorio (HU11): se destaca y recibe el foco al cargar. */
+  targetDoseId?: number | null;
 }
 
 function EmptyDay({ title, children }: { title: string; children: string }) {
@@ -73,13 +75,23 @@ type Registration = { doseId: number; kind: 'taken' | 'skipped' };
  * se puede también con antelación, siempre que la toma no esté realizada ni omitida.
  * Registrar el otro estado corrige el registro anterior.
  */
-export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegistered, onDosePostponed }: AgendaDoseListProps) {
+export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegistered, onDosePostponed, targetDoseId = null }: AgendaDoseListProps) {
   const [registering, setRegistering] = useState<Registration | null>(null);
   const [skipFormId, setSkipFormId] = useState<number | null>(null);
   const [postponingId, setPostponingId] = useState<number | null>(null);
   const [failure, setFailure] = useState<{ doseId: number; message: string; field?: 'note' } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const headings = useRef(new Map<number, HTMLHeadingElement>());
+  const focusedTarget = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (targetDoseId === null || focusedTarget.current === targetDoseId) return;
+    const heading = headings.current.get(targetDoseId);
+    if (heading === undefined) return;
+    focusedTarget.current = targetDoseId;
+    heading.focus();
+    heading.scrollIntoView?.({ block: 'center' });
+  }, [targetDoseId, day]);
 
   async function register(dose: Dose, kind: Registration['kind'], skip?: DoseSkip) {
     if (registering !== null) return;
@@ -175,14 +187,16 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
           const skipFormOpen = skipFormId === dose.id;
           const canPostpone = dose.status === 'not_registered' || dose.status === 'postponed';
           const label = `la toma de las ${dose.local_time} de ${dose.medication.name}`;
+          const isTarget = dose.id === targetDoseId;
           return (
-            <li key={dose.id} className="agenda-dose-item">
+            <li key={dose.id} className={isTarget ? 'agenda-dose-item agenda-dose-target' : 'agenda-dose-item'}>
               <p className="agenda-dose-time"><time dateTime={dose.scheduled_at}>{dose.local_time}</time></p>
               <div className="agenda-dose-body">
                 <h3 className="agenda-dose-name focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus" tabIndex={-1}
                   ref={(element) => { if (element) headings.current.set(dose.id, element); else headings.current.delete(dose.id); }}>
                   {dose.medication.name} · {dose.medication.presentation}
                 </h3>
+                {isTarget && <p className="agenda-dose-target-label"><BellRing size={16} aria-hidden="true" /> Toma del recordatorio</p>}
                 <p className="mt-1 text-sm text-muted">
                   Cantidad: {formatQuantity(dose.quantity)}
                   {dose.status === 'not_registered' ? ' · Todavía no registraste qué ocurrió.' : ''}

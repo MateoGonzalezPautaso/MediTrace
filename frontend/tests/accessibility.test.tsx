@@ -17,6 +17,9 @@ const fetchConsentStateMock = vi.hoisted(() => vi.fn());
 const fetchConsentHistoryMock = vi.hoisted(() => vi.fn());
 const revokeConsentMock = vi.hoisted(() => vi.fn());
 
+const getReminderSettings = vi.hoisted(() => vi.fn());
+const getNextReminder = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/reminderService', () => ({ getReminderSettings, getNextReminder }));
 vi.mock('../src/services/authService', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthServiceModule>();
   return { ...actual, refreshSession: refreshSessionMock, loginUser: loginUserMock };
@@ -166,6 +169,11 @@ async function renderAuthenticatedPrivacyPage() {
 }
 
 beforeEach(() => {
+  getNextReminder.mockReset().mockResolvedValue({ dose: null, date: null, push_subscriptions: 0, email_enabled: false });
+  getReminderSettings.mockReset().mockResolvedValue({
+    email_enabled: false, email: 'persona@example.invalid', push_subscriptions: 0,
+    channels: { push_available: false, push_public_key: null, email_available: false },
+  });
   refreshSessionMock.mockReset().mockRejectedValue(new Error('sin cookie'));
   loginUserMock.mockReset();
   listTreatmentsMock.mockReset().mockResolvedValue([]);
