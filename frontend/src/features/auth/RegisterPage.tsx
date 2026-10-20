@@ -93,9 +93,6 @@ export function RegisterPage() {
             </p>
           </Alert>
           <RegistrationCountdown />
-          <Button appearance="brand" asChild className="mt-6 w-full">
-            <Link to="/login">Iniciar sesión</Link>
-          </Button>
         </div>
       </AuthLayout>
     );

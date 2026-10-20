@@ -5,13 +5,14 @@ import { Link } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { registerDoseSkipped, registerDoseTaken } from '../../services/doseService';
-import { extractErrorMessage, extractValidationIssues, issueRootField } from '../../services/errors';
+import { extractErrorMessage, extractValidationIssues, isConsentRequiredError, issueRootField } from '../../services/errors';
 import type { DayDoses, Dose, DoseSkip } from '../../types/dose';
 import { formatQuantity } from '../../utils/treatment';
 import { formatFullDate } from './agendaCalendar';
 import { DoseSkipForm } from './DoseSkipForm';
 import { DOSE_STATUS_STYLES } from './doseStatus';
 import { PostponeForm } from './PostponeForm';
+import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
 interface AgendaDoseListProps {
   day: DayDoses | null;
@@ -67,7 +68,8 @@ function skipReasonText(dose: Dose) {
   return reason === null ? '' : ` · Motivo: ${reason}${/[.!?]$/.test(reason) ? '' : '.'}`;
 }
 
-type Registration = { doseId: number; kind: 'taken' | 'skipped' };
+/** The request in flight for a dose: its other actions wait until it ends. */
+type Registration = { doseId: number; kind: 'taken' | 'skipped' | 'postponed' };
 
 /**
  * Tomas generadas del día (HU08), su registro como realizada (HU12) u omitida (HU14)
@@ -79,7 +81,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
   const [registering, setRegistering] = useState<Registration | null>(null);
   const [skipFormId, setSkipFormId] = useState<number | null>(null);
   const [postponingId, setPostponingId] = useState<number | null>(null);
-  const [failure, setFailure] = useState<{ doseId: number; message: string; field?: 'note' } | null>(null);
+  const [failure, setFailure] = useState<{ doseId: number; message: string; field?: 'note'; requiresConsent?: boolean } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const headings = useRef(new Map<number, HTMLHeadingElement>());
   const focusedTarget = useRef<number | null>(null);
@@ -93,7 +95,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
     heading.scrollIntoView?.({ block: 'center' });
   }, [targetDoseId, day]);
 
-  async function register(dose: Dose, kind: Registration['kind'], skip?: DoseSkip) {
+  async function register(dose: Dose, kind: 'taken' | 'skipped', skip?: DoseSkip) {
     if (registering !== null) return;
     const trigger = document.activeElement;
     setRegistering({ doseId: dose.id, kind });
@@ -113,7 +115,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
       }
     } catch (error: unknown) {
       const onNote = kind === 'skipped' && extractValidationIssues(error).some((issue) => issueRootField(issue) === 'note');
-      setFailure({ doseId: dose.id, message: extractErrorMessage(error), field: onNote ? 'note' : undefined });
+      setFailure({ doseId: dose.id, message: extractErrorMessage(error), field: onNote ? 'note' : undefined, requiresConsent: isConsentRequiredError(error) });
     } finally {
       setRegistering(null);
     }
@@ -138,6 +140,15 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
     const until = updated.remind_at !== null ? ` Te lo recordamos a las ${localParts(updated.remind_at, day?.timezone ?? '').time}.` : '';
     setAnnouncement(`Pospusiste la toma de las ${dose.local_time} de ${dose.medication.name}. Sigue sin registrarse como realizada.${until}`);
     headings.current.get(dose.id)?.focus();
+  }
+
+  function togglePostpone(doseId: number) {
+    if (postponingId === doseId) {
+      setPostponingId(null);
+      return;
+    }
+    setFailure(null);
+    setPostponingId(doseId);
   }
 
   function cancelPostpone(doseId: number) {
@@ -208,7 +219,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                 {(canRegister || canPostpone) && !skipFormOpen && (
                   <div className="mt-3 flex flex-wrap gap-3">
                     {canRegister && dose.status !== 'taken' && (
-                      <Button appearance="brand" aria-disabled={registeringThis === 'taken' || undefined}
+                      <Button appearance="brand" aria-disabled={registeringThis === 'taken' || undefined} disabled={registeringThis !== null && registeringThis !== 'taken'}
                         aria-label={`${registeringThis === 'taken' ? 'Registrando' : 'Registrar realizada'} ${label}`}
                         aria-describedby={hasError ? errorId : undefined} onClick={() => void register(dose, 'taken')}>
                         {registeringThis === 'taken' ? 'Registrando…' : 'Registrar realizada'}
@@ -216,27 +227,32 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                     )}
                     {canRegister && dose.status !== 'skipped' && (
                       <Button id={`agenda-skip-open-${dose.id}`} appearance="brand" variant="secondary" aria-label={`Registrar omitida ${label}`}
-                        onClick={() => openSkipForm(dose)}>
+                        disabled={registeringThis !== null} onClick={() => openSkipForm(dose)}>
                         Registrar omitida
                       </Button>
                     )}
-                    {canPostpone && postponingId !== dose.id && (
-                      <Button id={`agenda-dose-postpone-${dose.id}`} appearance="brand" variant="secondary" aria-expanded={false}
-                        aria-label={`${dose.status === 'postponed' ? 'Cambiar el recordatorio de' : 'Posponer'} ${label}`}
-                        onClick={() => { setFailure(null); setPostponingId(dose.id); }}>
+                    {canPostpone && (
+                      <Button id={`agenda-dose-postpone-${dose.id}`} appearance="brand" variant="secondary" aria-expanded={postponingId === dose.id}
+                        aria-label={`${dose.status === 'postponed' ? 'Cambiar el recordatorio de' : 'Posponer'} ${label}`} disabled={registeringThis !== null}
+                        onClick={() => togglePostpone(dose.id)}>
                         <Clock3 size={18} aria-hidden="true" /> {dose.status === 'postponed' ? 'Cambiar recordatorio' : 'Posponer'}
                       </Button>
                     )}
                   </div>
                 )}
-                {postponingId === dose.id && (
-                  <PostponeForm dose={dose} timeZone={day.timezone} onPostponed={(updated) => postponed(dose, updated)} onCancel={() => cancelPostpone(dose.id)} />
+                {canPostpone && postponingId === dose.id && (
+                  <PostponeForm dose={dose} timeZone={day.timezone} onPostponed={(updated) => postponed(dose, updated)} onCancel={() => cancelPostpone(dose.id)}
+                    onSavingChange={(saving) => setRegistering(saving ? { doseId: dose.id, kind: 'postponed' } : null)} />
                 )}
                 {skipFormOpen && (
                   <DoseSkipForm dose={dose} isSubmitting={registeringThis === 'skipped'} noteError={doseFailure?.field === 'note' ? doseFailure.message : null}
                     onSubmit={(skip) => void register(dose, 'skipped', skip)} onCancel={() => closeSkipForm(dose)} />
                 )}
-                {hasError && <p id={errorId} role="alert" className="mt-2 text-sm font-medium text-danger">{doseFailure.message}</p>}
+                {hasError && (
+                  <div id={errorId} role="alert" className="mt-3">
+                    <Alert tone="error" title={doseFailure.message}>{doseFailure.requiresConsent ? <ConsentRequiredLink /> : null}</Alert>
+                  </div>
+                )}
               </div>
               <span className={`agenda-status ${className}`}><Icon size={17} aria-hidden="true" /> {dose.status_label}</span>
             </li>
