@@ -13,3 +13,9 @@ bcrypt==5.0.0
 # IANA time zone database for zoneinfo (doses are worked out in each account's
 # zone). Slim images and Windows do not always ship one.
 tzdata==2026.5
+# Background jobs in the API process: dose reminders (HU11), later the stock and
+# caregiver alerts.
+apscheduler==3.11.3
+# Web Push with VAPID: encrypts the reminder for each browser and signs the request
+# to its push service. Brings requests and cryptography.
+pywebpush==2.5.0

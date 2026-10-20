@@ -35,6 +35,13 @@ Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Inform
 
    Compose funciona sin `.env`: todas las variables de desarrollo ya están en `docker-compose.yml`. Del `.env` de la raíz solo toma `SECRET_KEY`; el resto se lista como referencia. Si vas a correr el backend sin Docker, usá `backend/.env.example` → `backend/.env`.
 
+   **Recordatorios (HU11).** Para que salgan las notificaciones del navegador y los correos, completá en ese `.env` las variables de la sección «Recordatorios» de `.env.example`:
+
+   - `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`: generalas una vez con `cd backend && python scripts/generate_vapid_keys.py`. Cambiarlas obliga a reactivar las notificaciones en cada navegador.
+   - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD` y `MAIL_FROM`: los datos de tu servidor de correo. Con Gmail: `smtp.gmail.com`, `587`, `starttls`, tu cuenta y una contraseña de aplicación de Google.
+
+   Sin esas variables la app funciona igual y la pantalla de configuración muestra esos canales como no disponibles. Nunca las subas al repositorio.
+
    `ENVIRONMENT` vale `development` en Compose. Con cualquier otro valor (`production`, `staging`, …) el backend **se niega a arrancar** si `SECRET_KEY` sigue siendo la de ejemplo o si `REFRESH_COOKIE_SECURE` es `false`.
 
 3. Levantá el entorno:

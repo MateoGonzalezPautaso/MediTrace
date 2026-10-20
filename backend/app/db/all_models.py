@@ -12,6 +12,7 @@ from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metad
     dose,
     medication,
     refresh_token,
+    reminder,
     treatment,
     treatment_schedule,
     user,

@@ -22,6 +22,9 @@ ACTION_LABELS: dict[AuditAction, str] = {
     AuditAction.DOSE_TAKEN: "Registro de una toma realizada",
     AuditAction.DOSE_SKIPPED: "Registro de una toma omitida",
     AuditAction.DOSE_POSTPONED: "Toma pospuesta",
+    AuditAction.REMINDER_SETTINGS_UPDATED: "Cambio de los ajustes de recordatorios",
+    AuditAction.PUSH_SUBSCRIPTION_ADDED: "Activación de notificaciones en un navegador",
+    AuditAction.PUSH_SUBSCRIPTION_REMOVED: "Desactivación de notificaciones en un navegador",
 }
 
 

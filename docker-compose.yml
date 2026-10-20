@@ -50,6 +50,19 @@ services:
       # La cookie de refresh viaja por http en desarrollo; en producción debe ir
       # en https y por lo tanto secure=true.
       - REFRESH_COOKIE_SECURE=false
+      # Recordatorios (HU11). Sin estas variables las notificaciones y el correo
+      # figuran como no disponibles. Se cargan desde el .env de la raíz (ver
+      # .env.example): las claves y la contraseña del correo no van al repositorio.
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:5173}
+      - VAPID_PUBLIC_KEY=${VAPID_PUBLIC_KEY:-}
+      - VAPID_PRIVATE_KEY=${VAPID_PRIVATE_KEY:-}
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-mailto:recordatorios@meditrace.example}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USERNAME=${SMTP_USERNAME:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_SECURITY=${SMTP_SECURITY:-starttls}
+      - MAIL_FROM=${MAIL_FROM:-}
     depends_on:
       db:
         condition: service_healthy

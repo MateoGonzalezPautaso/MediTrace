@@ -26,6 +26,9 @@ class AuditAction(StrEnum):
     DOSE_TAKEN = "dose_taken"
     DOSE_SKIPPED = "dose_skipped"
     DOSE_POSTPONED = "dose_postponed"
+    REMINDER_SETTINGS_UPDATED = "reminder_settings_updated"
+    PUSH_SUBSCRIPTION_ADDED = "push_subscription_added"
+    PUSH_SUBSCRIPTION_REMOVED = "push_subscription_removed"
 
 
 class AuditOutcome(StrEnum):

@@ -92,6 +92,27 @@ Devuelve las tomas de un día del calendario de la cuenta, en orden cronológico
 - `POST /doses/{id}/taken` (HU12) la registra como realizada, sin cuerpo. `registered_at` lo pone el servidor, así que no se puede cargar un registro con otra hora. Acepta tomas de hoy, incluso de más tarde, y de días anteriores; las de un día posterior responden `409`. Es un autorreporte: no verifica la ingesta. Queda en la auditoría como `dose_taken`, sin el nombre del medicamento.
 - `POST /doses/{id}/skipped` (HU14) la registra como omitida. El cuerpo es opcional: `{"reason": …, "note": …}`. `reason` es uno de `forgot` («Me la olvidé»), `not_available` («No la tenía»), `unwanted_effect` («Efecto no deseado»), `professional_advice` («Indicación profesional») u `other` («Otro»), o `null` sin motivo. `note` es el texto del motivo `other`, obligatorio con ese motivo y de hasta 200 caracteres; con cualquier otro responde `422` en `note`. Las mismas reglas de fecha que una toma realizada. Una toma omitida no cuenta como realizada: registrar uno de los dos estados reemplaza al otro, y registrarla como realizada borra el motivo. Una toma pospuesta (HU13) también se puede registrar como omitida, y pierde el recordatorio (`remind_at` vuelve a `null`). La auditoría guarda `dose_skipped` sin el motivo ni el texto.
 
+### Recordatorios (`/reminders`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| GET | `/reminders/settings` | Sí | No | `200` `{email_enabled, email, push_subscriptions, channels}` | — |
+| PUT | `/reminders/settings` | Sí | No | `200` igual que el GET | `409` el servidor no puede enviar correos; `422` falta el correo o no es válido |
+| POST | `/reminders/push-subscriptions` | Sí | No | `201` igual que el GET | `409` el servidor no tiene claves de Web Push; `422` suscripción inválida (`endpoint` tiene que ser https) |
+| DELETE | `/reminders/push-subscriptions` | Sí | No | `204` | — |
+| POST | `/reminders/test` | Sí | No | `200` `{push_delivered, email_delivered}` | `409` no hay ningún canal activado; `429` más de 3 pruebas en 10 minutos |
+| GET | `/reminders/next` | Sí | No | `200` `{dose, date, push_subscriptions, email_enabled}` | — |
+
+Recordatorios de tomas (HU11). Cuando llega el horario de una toma `not_registered`, o la hora a la que se pospuso una toma `postponed` (HU13), el backend manda una notificación a cada navegador donde la persona las activó (Web Push) y, si lo pidió, un correo. Ambos dicen medicamento, presentación, cantidad y horario, y enlazan a `/agenda?fecha=AAAA-MM-DD&toma={id}`. El recordatorio **no cambia la toma**: conserva su estado hasta que la persona registra qué pasó.
+
+- `channels` dice qué puede enviar el servidor: `push_available` y `push_public_key` (clave VAPID para `PushManager.subscribe`) salen de `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`; `email_available`, de `SMTP_HOST`. Sin configuración el canal figura como no disponible.
+- `email` es el correo de los recordatorios: si nunca se guardó, el de la cuenta. El correo está apagado por defecto porque saca el nombre del medicamento de la app. `PUT` con `email_enabled: false` y sin `email` lo apaga y conserva el correo guardado.
+- `POST /reminders/push-subscriptions` recibe lo que devuelve `PushSubscription.toJSON()` (`{endpoint, keys: {p256dh, auth}}`). El mismo navegador no se duplica; si lo había suscripto otra cuenta, pasa a la cuenta con sesión. `DELETE` recibe `{endpoint}` en el cuerpo; si no estaba, no hace nada.
+- `POST /reminders/test` manda un aviso que no corresponde a ninguna toma, para comprobar los canales.
+- `GET /reminders/next` devuelve el próximo recordatorio de los próximos 7 días que todavía no salió, de una toma sin registrar o pospuesta (`dose` con `id`, `scheduled_at`, `local_time`, `remind_at`, `remind_time`, `postponed`, `medication_name`, `presentation`, `quantity`; `date`, el día del recordatorio en el calendario de la cuenta), o `null`.
+- Las tomas de varias medicaciones a la misma hora van en un solo aviso. Cada toma se recuerda una vez a su horario y una vez más cada vez que se pospone; tomada u omitida, ya no se recuerda. Un recordatorio con más de `REMINDER_GRACE_MINUTES` (30) de atraso ya no se recuerda, para no mandar avisos viejos después de una caída del servidor. Sin consentimiento vigente no sale ningún recordatorio.
+- Activar o desactivar canales queda en la auditoría (`reminder_settings_updated`, `push_subscription_added`, `push_subscription_removed`), sin correos ni endpoints.
+
 ## Formatos de error
 
 ### 403 `consent_required`

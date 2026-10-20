@@ -13,6 +13,8 @@ interface AgendaDosesSectionProps {
   onDosePostponed: (dose: Dose) => void;
   /** Heading that receives focus when a day is opened; only the Day view needs it. */
   headingRef?: RefObject<HTMLHeadingElement>;
+  /** Dose opened from a reminder (HU11): highlighted and focused once it loads. */
+  targetDoseId?: number | null;
   className?: string;
 }
 
@@ -22,7 +24,7 @@ interface AgendaDosesSectionProps {
  * the daily list also appears in the Week view, right below the weekly grid.
  */
 export function AgendaDosesSection(props: AgendaDosesSectionProps) {
-  const { day, isLoading, loadError, onRetry, onDoseRegistered, onDosePostponed, headingRef, className = 'mt-6' } = props;
+  const { day, isLoading, loadError, onRetry, onDoseRegistered, onDosePostponed, headingRef, targetDoseId = null, className = 'mt-6' } = props;
   const available = day !== null && day.date <= day.available_until;
   const count = available ? day.doses.length : null;
 
@@ -34,7 +36,8 @@ export function AgendaDosesSection(props: AgendaDosesSectionProps) {
       {day !== null && !isSameTimeZone(day.timezone, browserTimeZone() ?? day.timezone) && (
         <p className="mt-2 text-sm text-muted">Los horarios se muestran en la zona horaria de tu cuenta ({day.timezone}).</p>
       )}
-      <AgendaDoseList day={day} isLoading={isLoading} loadError={loadError} onRetry={onRetry} onDoseRegistered={onDoseRegistered} onDosePostponed={onDosePostponed} />
+      <AgendaDoseList day={day} isLoading={isLoading} loadError={loadError} onRetry={onRetry} onDoseRegistered={onDoseRegistered} onDosePostponed={onDosePostponed}
+        targetDoseId={targetDoseId} />
     </section>
   );
 }
