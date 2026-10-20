@@ -9,7 +9,7 @@ Este documento tiene dos partes: las **reglas para el agente** que valen en todo
 ### Stack y arquitectura
 
 - **Backend:** Python 3.11 + FastAPI.
-- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.0 async (asyncpg). El esquema lo manejan las migraciones de Alembic: un cambio de modelo va con su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.1 async (asyncpg). El esquema lo manejan las migraciones de Alembic: un cambio de modelo va con su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 - **Frontend:** React + Vite + TypeScript estricto + Tailwind CSS 4. De Radix UI solo están instalados `@radix-ui/react-label` y `@radix-ui/react-slot`; revisá `frontend/package.json` antes de usar otro primitive y justificá cualquier dependencia nueva.
 - **Capas del backend:** endpoints → services → models/schemas, sin repositorios. Detalle en [`backend/AGENTS.md`](../backend/AGENTS.md).
 - **Estructura:** respetar `backend/app/...` y `frontend/src/...` (ver [`arquitectura.md`](arquitectura.md)).
@@ -42,7 +42,7 @@ La DoD completa del equipo está en [`CONTRIBUTING.md`](../CONTRIBUTING.md) y en
 
 ## Requisitos del producto
 
-Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (derechos del paciente). Estado verificado contra el código al 15/10/2026.
+Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (derechos del paciente). Estado verificado contra el código al 20/10/2026.
 
 | Requisito | Estado | Dónde / cuándo |
 |---|---|---|
@@ -56,7 +56,7 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Control de acceso granular y revocable para cuidadores | Pendiente | HU21–HU24 (Sprint 3). |
 | Generación automática de tomas a partir de los horarios | Implementado | HU08 (Sprint 2). `app/services/dose_service.py`, en la zona horaria de cada cuenta. |
 | Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Parcial | HU11 (Sprint 2): recordatorios de tomas por Web Push y correo, con APScheduler en `app/tasks/scheduler.py`. Las tomas pospuestas (HU13) se recuerdan a la nueva hora. Pendientes: alertas de stock y al cuidador (HU20, HU24). |
-| Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Parcial | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13 (Sprint 2). |
+| Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Implementado | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13, `POST /doses/{id}/postpone`. |
 | Resúmenes compartibles sin PDF en el servidor | Pendiente | HU25–HU26 (Sprint 4). Hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |
 | Revocación explícita del enlace compartido | Pendiente | HU28 (Sprint 4). |

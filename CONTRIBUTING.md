@@ -146,3 +146,5 @@ Una historia está terminada cuando:
 - Cumple la accesibilidad comprometida (WCAG 2.2 AA): teclado y foco visible; no depende solo del color; contraste de 4.5:1 en texto y 3:1 en controles; usable con zoom al 200%; objetivos de al menos 24×24 px; formularios con etiquetas y errores comprensibles; nombre, rol y estado correctos para lectores de pantalla; axe sin errores críticos.
 - Usa solo datos sintéticos.
 - Está desplegada en el entorno de prueba y se puede demostrar al PO.
+
+Todavía no hay entorno de prueba, así que el último punto está pendiente en todas las historias. El detalle está en [`docs/estado-historias.md`](docs/estado-historias.md).

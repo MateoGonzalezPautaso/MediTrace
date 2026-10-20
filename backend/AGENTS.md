@@ -7,7 +7,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 - `app/api/v1/endpoints/`: routers de FastAPI. Validan la entrada con schemas, resuelven dependencias y delegan. Sin lógica de negocio ni consultas.
 - `app/services/`: reglas de negocio y acceso a datos con la `AsyncSession` de SQLAlchemy. No hay repositorios; no agregarlos.
 - `app/models/` (tablas SQLAlchemy) y `app/schemas/` (Pydantic, entrada y salida de la API).
-- `app/core/`: configuración (`config.py`), base de datos, seguridad, límites de intentos y texto versionado de privacidad (`privacy.py`).
+- `app/core/`: configuración (`config.py`), base de datos, seguridad, límites de intentos, zona horaria de la cuenta (`timezone.py`) y texto versionado de privacidad (`privacy.py`).
 - Los módulos vacíos que dicen `# Planned: HUxx` son placeholders de historias pendientes; no importarlos hasta implementarlos.
 
 ## Código
@@ -27,7 +27,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 
 ## Auditoría
 
-- Toda acción que cree, modifique o borre datos de la cuenta registra un evento con `record_audit(db, AuditAction.X, user_id=..., resource_type=..., resource_id=...)` de `app/services/audit_service.py`, **antes** del `commit` y dentro de la misma transacción. Las historias nuevas (tomas, cuidadores, resúmenes, exportación) agregan su acción a `AuditAction` y su texto a `ACTION_LABELS` (`app/schemas/audit.py`); un test falla si falta el texto.
+- Toda acción que cree, modifique o borre datos de la cuenta registra un evento con `record_audit(db, AuditAction.X, user_id=..., resource_type=..., resource_id=...)` de `app/services/audit_service.py`, **antes** del `commit` y dentro de la misma transacción. Las historias nuevas (cuidadores, resúmenes, exportación) agregan su acción a `AuditAction` y su texto a `ACTION_LABELS` (`app/schemas/audit.py`); un test falla si falta el texto.
 - Solo códigos e ids: nunca nombres de medicamentos, correos, texto libre, contraseñas, tokens ni IP.
 - Los eventos no se editan ni se borran desde la app; solo los purga `purge_expired_audit_events` por antigüedad.
 
@@ -35,7 +35,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 
 - El servidor corre en UTC. Nunca usar `date.today()` ni `datetime.now()` sin zona para reglas de la persona: «hoy» es `account_today(user.timezone)` de `app/core/timezone.py`, y los instantes se guardan en UTC (`timestamptz`).
 - Los horarios (`time_of_day`) y las fechas de un tratamiento son de calendario, sin zona; se convierten con `local_instant` y `start_of_day` en la zona de la cuenta.
-- Antes de regenerar las tomas de un tratamiento (cambio de horarios y, con HU09, de frecuencia o período), leerlo con `get_owned_treatment(..., for_update=True)`. `dose_service.extend_doses` bloquea la misma fila: sin ese bloqueo, una consulta de la agenda en paralelo genera días con los horarios viejos. Lo cubre `tests/integration/test_dose_concurrency.py`, que corre solo con PostgreSQL.
+- Antes de regenerar las tomas de un tratamiento o de cambiarle el medicamento o la cantidad (cambio de horarios y, con HU09, edición del tratamiento), leerlo con `get_owned_treatment(..., for_update=True)`. `dose_service.extend_doses` bloquea la misma fila: sin ese bloqueo, una consulta de la agenda en paralelo genera días con los horarios viejos. Del mismo modo, todo registro sobre una toma (realizada, pospuesta u omitida) la lee con `get_owned_dose(..., for_update=True)`, para que dos acciones simultáneas sobre la misma toma corran una después de la otra. Lo cubre `tests/integration/test_dose_concurrency.py`, que corre solo con PostgreSQL.
 
 ## Errores
 
@@ -56,7 +56,7 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
   2. Revisala a mano: autogenerate no detecta todo (renombres, datos, checks).
   3. Incluila en el PR.
 
-  La CI corre `alembic upgrade head` y `alembic check`, y falla si un modelo cambió sin su migración.
+  La CI corre `alembic upgrade head`, `alembic check` y `alembic downgrade base` (sobre SQLite y sobre PostgreSQL), y falla si un modelo cambió sin su migración.
 - Las restricciones e índices sin nombre explícito toman nombres fijos por la convención de `app/db/base.py` (`pk_`, `fk_`, `uq_`, `ix_`). Los checks se nombran siempre en el modelo.
 - **Bases de desarrollo creadas antes de Alembic:** hay que hacer un paso único. Lo recomendado es `docker compose down -v` y volver a levantar (borra los datos). Para conservar los datos existe `docker compose run --rm backend alembic stamp head`: marca la base como migrada sin tocarla. Va con `run` porque, con una base vieja, el contenedor no llega a arrancar. Solo sirve si la base ya tiene el esquema de los modelos actuales, y los nombres de las restricciones pueden no coincidir con la convención.
 - Las restricciones importantes también van en la base (checks, FK, índices únicos), no solo en el servicio.

@@ -1,6 +1,6 @@
 # Configuración y privacidad
 
-`/privacidad` toma como referencia `docs/wireframes/Configuración, recordatorios y privacidad.png`. Comparte `AgendaShell` con agenda y lista de tratamientos, con Privacidad y consentimiento como sección activa. Se preservan `ProtectedRoute`, sesión, cierre de sesión, título de documento, anuncio de navegación y salto al contenido. El contenido principal también admite foco al entrar directamente.
+`/privacidad` toma como referencia `docs/wireframes/Configuración, recordatorios y privacidad.png`. Comparte `AgendaShell` con las demás pantallas privadas, con Privacidad y consentimiento como sección activa. Se preservan `ProtectedRoute`, sesión, cierre de sesión, título de documento, anuncio de navegación y salto al contenido. El contenido principal también admite foco al entrar directamente.
 
 ## Composición y comportamiento
 

@@ -1,6 +1,6 @@
 # API de MediTrace
 
-Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado). Este documento resume el contrato al 12/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
+Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado). Este documento resume el contrato al 20/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
 
 ## Convenciones
 
@@ -51,7 +51,7 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | PATCH | `/medications/{id}` | Sí | Sí | `200` `MedicationRead` | `403` · `404` · `409` usado en un tratamiento activo o quedaría duplicado · `422` sin cambios o valores nulos |
 | DELETE | `/medications/{id}` | Sí | Sí | `204` | `403` · `404` · `409` usado en un tratamiento activo |
 
-Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos finalizados, se marca `deleted_at` y sigue apareciendo dentro de esos tratamientos.
+Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos finalizados (o lo nombra el historial de una toma), se marca `deleted_at` y sigue apareciendo dentro de esos tratamientos.
 
 ### Tratamientos (`/treatments`)
 
@@ -64,7 +64,7 @@ Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos fi
 
 `GET /treatments` acepta `status=all|active|finished` (por defecto `all`). `TreatmentDetailRead` incluye el medicamento embebido, `is_active`, `status` (`active`/`finished`) y `status_label` («Activo»/«Finalizado»).
 
-`PATCH /treatments/{id}` (HU09) modifica solo los campos enviados: `medication_id`, `quantity`, `frequency_hours`, `start_date`, `end_date`, `is_continuous` y, opcionalmente, `times`. Las reglas de duración (continuo vs. con fecha, orden de las fechas) se validan contra el estado resultante, no solo contra lo enviado, y se reportan en `["body", "end_date"]`. Enviar `times` (mismo formato que el horario) edita los horarios en el mismo paso; se validan contra la frecuencia resultante, así que se puede cambiar frecuencia y horarios juntos. Si cambia la frecuencia o los horarios sin mandar `times`, y la cantidad de horarios guardados ya no corresponde, responde `422` en `["body", "times"]`. La modificación alcanza a las tomas futuras que nadie registró; las pasadas y las registradas quedan intactas (ver Horarios).
+`PATCH /treatments/{id}` (HU09) modifica solo los campos enviados: `medication_id`, `quantity`, `frequency_hours`, `start_date`, `end_date`, `is_continuous` y, opcionalmente, `times`. Las reglas de duración (continuo vs. con fecha, orden de las fechas) se validan contra el estado resultante, no solo contra lo enviado, y se reportan en `["body", "end_date"]`. Enviar `times` (mismo formato que el horario) edita los horarios en el mismo paso; se validan contra la frecuencia resultante, así que se puede cambiar frecuencia y horarios juntos. Si cambia la frecuencia o los horarios sin mandar `times`, y la cantidad de horarios guardados ya no corresponde, responde `422` en `["body", "times"]`. La modificación alcanza a las tomas futuras que nadie registró como realizadas u omitidas; las pasadas y las registradas quedan intactas, con el medicamento y la cantidad que tenían (ver Horarios).
 
 ### Horarios (`/treatments/{treatment_id}/schedule`)
 
@@ -75,7 +75,7 @@ Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos fi
 
 `times` se envía y se devuelve como `"HH:MM"`, ordenados. Si la frecuencia divide 24 h, la cantidad tiene que ser `24 / frecuencia` y la separación pareja, con una tolerancia de un cuarto del intervalo (máximo 60 minutos). Si no la divide (cada 5 h) o es de un día o más (cada 24 o 48 h), se pide un solo horario: el de la primera toma (`required_times = 1`).
 
-Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08). Cambiarlos reemplaza solo las tomas futuras que la persona no registró; las pasadas y las registradas no se tocan.
+Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08). Cambiarlos reemplaza solo las tomas futuras sin registrar o pospuestas (la hora pospuesta ya no corresponde al horario nuevo); las pasadas y las registradas como realizadas u omitidas no se tocan.
 
 ### Tomas (`/doses`)
 
@@ -83,13 +83,15 @@ Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08).
 |---|---|---|---|---|---|
 | GET | `/doses?date=AAAA-MM-DD` | Sí | No | `200` `{date, today, timezone, available_until, doses}` | `422` fecha inválida o fuera de 1900–2100 |
 | POST | `/doses/{id}/taken` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada o es de un día posterior |
+| POST | `/doses/{id}/postpone` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada u omitida; `422` el recordatorio no es posterior a la toma y a este momento, pasa de 24 horas, o el cuerpo no trae exactamente uno de `minutes` y `remind_at` |
 | POST | `/doses/{id}/skipped` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como omitida o es de un día posterior; `422` motivo inválido |
 
-Devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma trae `id`, `treatment_id`, `scheduled_at` (instante en UTC), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `skip_reason`, `skip_reason_label` y `skip_note` (el motivo de una omisión, o `null`), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
+Devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma trae `id`, `treatment_id`, `scheduled_at` (instante en UTC), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `skip_reason`, `skip_reason_label` y `skip_note` (el motivo de una omisión, o `null`), `remind_at` (cuándo se vuelve a recordar una toma pospuesta, en UTC; `null` en cualquier otro estado), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
 
 - La consulta genera las tomas que faltan hasta ese día, a lo sumo 90 días después de hoy (`available_until`). Un día posterior llega con la lista vacía. Si el consentimiento no está vigente, no genera nada nuevo y muestra lo que ya existía.
 - Toda toma empieza como `not_registered` y el sistema nunca la pasa sola a `skipped` (HU14).
 - `POST /doses/{id}/taken` (HU12) la registra como realizada, sin cuerpo. `registered_at` lo pone el servidor, así que no se puede cargar un registro con otra hora. Acepta tomas de hoy, incluso de más tarde, y de días anteriores; las de un día posterior responden `409`. Es un autorreporte: no verifica la ingesta. Queda en la auditoría como `dose_taken`, sin el nombre del medicamento.
+- `POST /doses/{id}/postpone` (HU13) la pospone: queda `postponed`, **no** se registra como realizada y se vuelve a recordar en `remind_at`. El cuerpo lleva uno solo de `{"minutes": 15}` (de 1 a 1440, contados desde ahora o desde el horario de la toma, lo que sea más tarde) o `{"remind_at": …}` (instante con zona horaria, posterior a la toma y a este momento, y a lo sumo 24 horas después). Acepta tomas de cualquier día, antes o después de su horario, y se puede volver a posponer para mover el aviso. `registered_at` guarda cuándo se pospuso. La auditoría guarda `dose_postponed`.
 - `POST /doses/{id}/skipped` (HU14) la registra como omitida. El cuerpo es opcional: `{"reason": …, "note": …}`. `reason` es uno de `forgot` («Me la olvidé»), `not_available` («No la tenía»), `unwanted_effect` («Efecto no deseado»), `professional_advice` («Indicación profesional») u `other` («Otro»), o `null` sin motivo. `note` es el texto del motivo `other`, obligatorio con ese motivo y de hasta 200 caracteres; con cualquier otro responde `422` en `note`. Las mismas reglas de fecha que una toma realizada. Una toma omitida no cuenta como realizada: registrar uno de los dos estados reemplaza al otro, y registrarla como realizada borra el motivo. Una toma pospuesta (HU13) también se puede registrar como omitida, y pierde el recordatorio (`remind_at` vuelve a `null`). La auditoría guarda `dose_skipped` sin el motivo ni el texto.
 
 ### Recordatorios (`/reminders`)
@@ -105,7 +107,7 @@ Devuelve las tomas de un día del calendario de la cuenta, en orden cronológico
 
 Recordatorios de tomas (HU11). Cuando llega el horario de una toma `not_registered`, o la hora a la que se pospuso una toma `postponed` (HU13), el backend manda una notificación a cada navegador donde la persona las activó (Web Push) y, si lo pidió, un correo. Ambos dicen medicamento, presentación, cantidad y horario, y enlazan a `/agenda?fecha=AAAA-MM-DD&toma={id}`. El recordatorio **no cambia la toma**: conserva su estado hasta que la persona registra qué pasó.
 
-- `channels` dice qué puede enviar el servidor: `push_available` y `push_public_key` (clave VAPID para `PushManager.subscribe`) salen de `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`; `email_available`, de `SMTP_HOST`. Sin configuración el canal figura como no disponible.
+- `channels` dice qué puede enviar el servidor: `push_available` y `push_public_key` (clave VAPID para `PushManager.subscribe`) salen de `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`; `email_available`, de `SMTP_HOST` junto con `MAIL_FROM` o `SMTP_USERNAME`. Sin configuración el canal figura como no disponible.
 - `email` es el correo de los recordatorios: si nunca se guardó, el de la cuenta. El correo está apagado por defecto porque saca el nombre del medicamento de la app. `PUT` con `email_enabled: false` y sin `email` lo apaga y conserva el correo guardado.
 - `POST /reminders/push-subscriptions` recibe lo que devuelve `PushSubscription.toJSON()` (`{endpoint, keys: {p256dh, auth}}`). El mismo navegador no se duplica; si lo había suscripto otra cuenta, pasa a la cuenta con sesión. `DELETE` recibe `{endpoint}` en el cuerpo; si no estaba, no hace nada.
 - `POST /reminders/test` manda un aviso que no corresponde a ninguna toma, para comprobar los canales.
@@ -135,7 +137,7 @@ Retry-After: 42
 {"detail": "Demasiados intentos. Esperá unos minutos y volvé a intentar."}
 ```
 
-`Retry-After` está en segundos. Aplica a `/auth/register`, `/auth/login` y `/auth/refresh`.
+`Retry-After` está en segundos. Aplica a `/auth/register`, `/auth/login`, `/auth/refresh` y `/reminders/test` (por cuenta).
 
 ### 422 validación
 

@@ -1,12 +1,12 @@
 # Mapa del repositorio (frontend)
 
-Este mapa describe el código al 12/10/2026. Antes de usarlo, verificá el checkout actual: el código es la fuente de verdad, y que una ruta figure acá no prueba que la función siga existiendo.
+Este mapa describe el código al 20/10/2026. Antes de usarlo, verificá el checkout actual: el código es la fuente de verdad, y que una ruta figure acá no prueba que la función siga existiendo.
 
 ## Stack y convenciones
 
 React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de Vite, Axios, Lucide y `cn` (clsx + tailwind-merge). Tests con Vitest, Testing Library, user-event y jest-axe sobre jsdom. De Radix solo están instalados `@radix-ui/react-label` y `@radix-ui/react-slot`.
 
-`frontend/package.json` y su lockfile mandan. La CI y Docker usan Node 22.22.2 (`frontend/Dockerfile`); algunos paquetes del lock exigen 22.22.2 o superior. Si falla la instalación, revisá `engines`; no bajes versiones ni regeneres el lock para esconder el problema.
+`frontend/package.json` y su lockfile mandan. Docker usa Node 22.22.2 (`frontend/Dockerfile`) y la CI, la última 22 (`node-version: '22'`); algunos paquetes del lock exigen 22.22.2 o superior. Si falla la instalación, revisá `engines`; no bajes versiones ni regeneres el lock para esconder el problema.
 
 ## Rutas
 
@@ -17,18 +17,19 @@ React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 | `/` | `features/home/HomeRoute.tsx` → `HomePage.tsx` (landing) | Pública. Con sesión redirige a `/agenda`; mientras restaura muestra «Verificando tu sesión…» |
 | `/login` | `features/auth/LoginPage.tsx` | Pública. Con sesión vuelve al destino guardado (`utils/authNavigation.ts`) o a `/agenda` |
 | `/registro` | `features/auth/RegisterPage.tsx` bajo `RegistrationRoute.tsx` | Pública. Con sesión redirige a `/agenda` |
-| `/agenda` | `features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; vistas Día/Semana. La vista Día muestra las tomas de `GET /doses` (`services/doseService.ts`, `hooks/useDayDoses.ts`) y registra las realizadas (`POST /doses/{id}/taken`) y las omitidas con motivo opcional (`POST /doses/{id}/skipped`, `DoseSkipForm.tsx`). «Próximo recordatorio» con `GET /reminders/next` (`AgendaNextReminder.tsx`, `hooks/useNextReminder.ts`), también para las tomas pospuestas. `?fecha=AAAA-MM-DD&toma=ID` (enlace de un recordatorio) abre ese día en Día y enfoca la toma |
+| `/agenda` | `features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; vistas Día/Semana. Muestra las tomas de `GET /doses` (`services/doseService.ts`, `hooks/useDayDoses.ts`); `AgendaDosesSection.tsx` y `AgendaDoseList.tsx`, en Día y debajo de la grilla de Semana, registran las realizadas (`POST /doses/{id}/taken`), las omitidas con motivo opcional (`POST /doses/{id}/skipped`, `DoseSkipForm.tsx`) y las pospuestas (`POST /doses/{id}/postpone`, `PostponeForm.tsx`). «Próximo recordatorio» con `GET /reminders/next` (`AgendaNextReminder.tsx`, `hooks/useNextReminder.ts`), también para las tomas pospuestas. `?fecha=AAAA-MM-DD&toma=ID` (enlace de un recordatorio) abre ese día en Día y enfoca la toma |
 | `/medicamentos` | `features/medications/MedicationPage.tsx`, `MedicationForm.tsx`, `MedicationItem.tsx`; encuadre `AgendaShell` | Protegida; catálogo real y formulario de alta visible, edición y confirmación de borrado |
 | `/tratamientos` | `features/treatments/TreatmentListPage.tsx`, `TreatmentCard.tsx`, `TreatmentDetailPanel.tsx`; encuadre `AgendaShell` | Protegida; filtros Activos/Finalizados y detalle integrado |
 | `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx`, `TreatmentForm.tsx`; encuadre `AgendaShell` | Protegida; alta real, grupos Medicamento y toma / Duración y confirmación con acceso a horarios |
-| `/tratamientos/:id` | `features/treatments/TreatmentDetailPage.tsx` | Protegida |
-| `/tratamientos/:treatmentId/horarios` | `features/treatments/SchedulePage.tsx` | Protegida |
+| `/tratamientos/:id` | `features/treatments/TreatmentDetailPage.tsx`; encuadre `AgendaShell` | Protegida |
+| `/tratamientos/:id/editar` | `features/treatments/TreatmentEditPage.tsx`, `TreatmentEditForm.tsx`, `TreatmentFields.tsx`; encuadre `AgendaShell` | Protegida; edición con `PATCH /treatments/{id}` (HU09), solo para tratamientos activos |
+| `/tratamientos/:treatmentId/horarios` | `features/treatments/SchedulePage.tsx`; encuadre `AgendaShell` | Protegida |
 | `/privacidad` | `features/privacy/PrivacyPage.tsx`, `ReminderSettings.tsx`, `ReadingPreferences.tsx`; encuadre `AgendaShell` | Protegida; consentimiento real, ajustes de recordatorios (`services/reminderService.ts`, `hooks/useReminderSettings.ts`, `utils/pushNotifications.ts`, service worker `public/sw.js`) y preferencias locales de lectura |
 | `*` | Redirige a `/` | — |
 
 Las rutas protegidas están bajo `ProtectedRoute`. Sin sesión, llevan a `/login` guardando el destino.
 
-Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `doses`, `stock`, `caregivers`, `summary` y `components/accessibility`. No inventes rutas ni pantallas para ellas sin la historia correspondiente.
+Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `doses`, `stock`, `caregivers`, `summary` y `components/accessibility`. El registro de tomas (HU12–HU14) vive en `features/agenda/`. No inventes rutas ni pantallas para ellas sin la historia correspondiente.
 
 ## Sesión y HTTP
 
@@ -66,15 +67,15 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 
   `/`, `/login` y `/registro` tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing). Ya no hay encabezado ni pie heredados.
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
-- Hooks de formularios: `useLoginForm`, `useRegisterForm`, `useMedicationForm`, `useTreatmentForm` y `useScheduleForm`. Cada uno valida en el cliente, marca los campos que señala un 422 y expone `firstInvalidField` (o `firstInvalidIndex`) y `failedSubmitCount` para manejar el foco. Leé los consumidores y los tests antes de cambiar sus firmas.
+- Hooks de formularios: `useLoginForm`, `useRegisterForm`, `useMedicationForm`, `useTreatmentForm`, `useScheduleForm` y `useTreatmentEditForm`. Cada uno valida en el cliente, marca los campos que señala un 422 y expone `firstInvalidField` (o `firstInvalidIndex`; `focusTarget` en la edición) y `failedSubmitCount` para manejar el foco. Leé los consumidores y los tests antes de cambiar sus firmas.
 - `features/privacy/PrivacyNotice.tsx` y `features/auth/LoginPrivacyNotice.tsx` muestran el aviso público de `GET /consent/notice` (`services/consentService.ts`). El aviso incluye `revocation_consequences` y `revocation_options`, y `/privacidad` los muestra antes de confirmar una revocación (HU03).
 
 ## Marca y assets
 
-- `frontend/src/assets/meditrace-logo-transparent.png`: logo horizontal transparente, usado en la landing, en `HomeRoute` y en `AgendaShell` (agenda, medicamentos, lista de tratamientos y privacidad).
+- `frontend/src/assets/meditrace-logo-transparent.png`: logo horizontal transparente, usado en la landing, en `HomeRoute` y en `AgendaShell` (todas las rutas privadas).
 - `frontend/src/assets/meditrace-brand.png`: lámina completa de logos (≈1 MB). Login y registro recortan de ahí la variante sobre fondo oscuro; falta un asset independiente de esa variante.
 - `docs/wireframes/Meditrace-logos.png`: lámina original de referencia. No extraigas ni redibujes logos sin pedirlo.
-- Wireframes disponibles: `docs/wireframes/login-desktop.jpeg`, `register-desktop.png`, `Agenda diaria · escritorio.png`, `Tratamientos y detalle.png` y `Configuración, recordatorios y privacidad.png`.
+- Wireframes disponibles: `docs/wireframes/login-desktop.jpeg`, `register-desktop.png`, `agenda-diaria-desktop.png`, `Tratamientos y detalle.png` y `Configuración, recordatorios y privacidad.png`.
 
 ## Arranque
 
@@ -86,14 +87,14 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 
 ## Pantallas ya implementadas a partir de wireframes
 
-`/tratamientos` filtra la lista real por estado y muestra un único detalle junto a la lista (debajo de su tarjeta en celular). `TreatmentDetailPanel`, montado con clave por tratamiento, usa `useTreatmentSchedule` para consultar sólo los horarios seleccionados y descartar respuestas tardías. Se preservan carga, error/reintento, vacío, rutas existentes y estado del servidor; no se simula edición, indicación transcripta ni según necesidad. Contratos faltantes y diferencias respecto a la imagen en `frontend/src/features/treatments/README.md`.
+`/tratamientos` filtra la lista real por estado y muestra un único detalle junto a la lista (debajo de su tarjeta en celular). `TreatmentDetailPanel`, montado con clave por tratamiento, usa `useTreatmentSchedule` para consultar sólo los horarios seleccionados y descartar respuestas tardías. Se preservan carga, error/reintento, vacío, rutas existentes y estado del servidor; la edición vive en `/tratamientos/:id/editar` y no se simula indicación transcripta ni según necesidad. Contratos faltantes y diferencias respecto a la imagen en `frontend/src/features/treatments/README.md`.
 
 Login y registro siguen sus wireframes; sus decisiones están en `docs/ui-decisions.md`. Para revisarlas o extenderlas, tené en cuenta:
 
 - No muestres ejemplos de error ni anotaciones del prototipo como contenido inicial. Los errores de credenciales no dicen cuál de los datos falló.
 - No hay ruta ni endpoint de recuperación de contraseña. No crees un enlace falso; señalá la falta.
 - `/privacidad` es privada: el aviso público se lee en la landing, en el login (desplegable) y en el registro, antes de la casilla.
-- `/agenda` conserva la vista diaria del wireframe y ofrece la vista semanal acordada: siete columnas cuando el contenido dispone de 54 rem, lista por días con menos espacio. La selección local de fecha se conserva al cambiar de vista; las flechas recorren días o semanas, «Hoy» siempre está visible y «Ver día» abre/enfoca el detalle diario. Semana es el valor inicial desde 64 rem de viewport; Día en tamaños menores. `features/agenda/useAgendaView.ts` recuerda exclusivamente `day`/`week` en `meditrace.agenda.view`, sin fechas, datos de salud ni sesión, con fallback en memoria si el almacenamiento falla. El título de documento es «Agenda | MediTrace». Conserva aviso visible «Trabajo en progreso». La vista Día muestra las tomas generadas (HU08) y permite registrarlas como realizadas (HU12) u omitidas (HU14); el panel «Próximo recordatorio» usa datos reales (HU11); posponer, historial, según necesidad y stock siguen sin integración; no muestra ejemplos sintéticos como datos reales ni simula persistencia. Evidencia en `features/agenda/README.md`. El destino inicial autenticado es `/agenda`.
+- `/agenda` conserva la vista diaria del wireframe y ofrece la vista semanal acordada: siete columnas cuando el contenido dispone de 54 rem, lista por días con menos espacio. La selección local de fecha se conserva al cambiar de vista; las flechas recorren días o semanas, «Hoy» siempre está visible y «Ver día» abre/enfoca el detalle diario. Semana es el valor inicial desde 64 rem de viewport; Día en tamaños menores. `features/agenda/useAgendaView.ts` recuerda exclusivamente `day`/`week` en `meditrace.agenda.view`, sin fechas, datos de salud ni sesión, con fallback en memoria si el almacenamiento falla. El título de documento es «Agenda | MediTrace». La vista Día conserva el aviso visible «Trabajo en progreso». Día y la lista del día seleccionado debajo de la grilla de Semana muestran las tomas generadas (HU08) y permiten registrarlas como realizadas (HU12), pospuestas (HU13) u omitidas (HU14); el panel «Próximo recordatorio» usa datos reales (HU11); historial, según necesidad y stock siguen sin integración; no muestra ejemplos sintéticos como datos reales ni simula persistencia. Evidencia en `features/agenda/README.md`. El destino inicial autenticado es `/agenda`.
 
 ## Configuración y privacidad — 13/10/2026
 
@@ -111,6 +112,6 @@ La tarjeta Recordatorios (HU11) activa las notificaciones del navegador, el corr
 
 ## Nuevo tratamiento — 14/10/2026
 
-`/tratamientos/nuevo` reutiliza `AgendaShell` con `activeSection="treatments"`, también con barra final o mayúsculas. `MainLayout` mantiene título, anuncios, salto al contenido, restauración, guard y logout. El detalle por URL y la configuración de horarios conservan su encuadre anterior.
+`/tratamientos/nuevo` reutiliza `AgendaShell` con `activeSection="treatments"`, también con barra final o mayúsculas. `MainLayout` mantiene título, anuncios, salto al contenido, restauración, guard y logout. El detalle por URL, la edición y la configuración de horarios usan el mismo encuadre.
 
 `TreatmentForm` conserva `useTreatmentForm` y todos sus contratos: validación, foco del primer campo inválido, 422, consentimiento, valores tras rechazo, deshabilitado durante envío, limpieza y foco al medicamento después del éxito. Se agrupa en dos fieldsets nativos, usa `appearance="brand"` de TextField/Button y dispone pares de campos en dos columnas desde 38 rem de contenido. La confirmación real se muestra antes del formulario; su enlace sigue usando el id devuelto por `POST /treatments`. El reintento de `GET /medications` enfoca el título antes de retirar el botón. No hay nuevos endpoints ni dependencias.
