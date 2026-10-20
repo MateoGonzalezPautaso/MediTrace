@@ -20,11 +20,11 @@ Aplica a las tareas de UI: pantallas, estilos, responsive, accesibilidad y anima
 ## Arquitectura existente
 
 - React + TypeScript estricto + Vite; rutas en `src/App.tsx`, bootstrap en `src/main.tsx`.
-- Organizar páginas y componentes de dominio en `src/features/`, UI compartida en `src/components/ui/`, layouts en `src/components/layout/`. Las carpetas con solo `.gitkeep` (`features/agenda`, `doses`, `stock`, `caregivers`, `summary`, `components/accessibility`) son placeholders de historias pendientes.
+- Organizar páginas y componentes de dominio en `src/features/`, UI compartida en `src/components/ui/`, layouts en `src/components/layout/`. Las carpetas con solo `.gitkeep` (`features/doses`, `stock`, `caregivers`, `summary`, `components/accessibility`) son placeholders de historias pendientes.
 - `src/context/` contiene la sesión: `AuthProvider` expone el estado (`restoring`, `authenticated`, `unauthenticated`) mediante `useAuth()`, y `sessionController.ts` maneja fuera de React la restauración, la renovación programada, los reintentos ante fallas transitorias y el login/logout.
 - Usar `src/hooks/` para lógica reusable, `src/services/` para HTTP (Axios, con el cliente de `services/api.ts`), `src/types/` para contratos y `src/utils/` para utilidades. No añadir peticiones directas en JSX. No refactorizar todo el proyecto por una pantalla.
 - Interpretar los errores de la API con `src/services/errors.ts` (`extractErrorMessage`, `extractValidationIssues`, `isConsentRequiredError`). No volver a escribir ese parseo en hooks o componentes. Ante `consent_required`, mostrar `ConsentRequiredLink` dentro del `Alert`.
-- Reutilizar `Button`, `TextField`, `Alert`, `ConsentCheckbox`, `cn`, hooks y servicios existentes. Ampliarlos de forma compatible cuando sea necesario.
+- Reutilizar `Button`, `TextField`, `TimeField`, `Alert`, `ConsentCheckbox`, `cn`, hooks y servicios existentes. Ampliarlos de forma compatible cuando sea necesario.
 - Tipos explícitos para props y respuestas de la API. No usar `any`, assertions para ocultar errores, reglas ESLint deshabilitadas ni tests eliminados para obtener checks verdes.
 
 ## Estilos e interacción
@@ -43,7 +43,7 @@ Aplica a las tareas de UI: pantallas, estilos, responsive, accesibilidad y anima
 - `AuthProvider`, `sessionController`, `ProtectedRoute`, `HomeRoute`, `RegistrationRoute`, consentimiento y permisos.
 - Access token solo en memoria (`services/accessTokenStore.ts`) y refresh token en cookie httpOnly (`withCredentials`). El manejo del token está centralizado en los interceptores de `services/api.ts`: el de request adjunta el `Authorization` (renovando antes si hace falta) y el de response renueva y reintenta una vez ante un 401. Los servicios no adjuntan tokens a mano. La renovación corre bajo un candado entre pestañas (`services/refreshLock.ts`). No mover tokens a localStorage/sessionStorage ni reemplazar auth por un booleano.
 - No cambiar el backend ni prometer endpoints inexistentes. Los mocks son exclusivos de tests o sesiones de navegador claramente identificadas.
-- Al reemplazar `MainLayout`, conservar saltar al contenido, `contenido-principal`, título de documento, anuncio de navegación y accesos de privacidad. Evitar layouts duplicados, dos `main` o headers heredados sobre el nuevo diseño.
+- `MainLayout` conserva saltar al contenido, `contenido-principal`, título de documento y anuncio de navegación; las rutas privadas se encuadran en `AgendaShell` (navegación, privacidad y cierre de sesión) y `/`, `/login` y `/registro` traen su propio layout. Al cambiarlo, evitar layouts duplicados, dos `main` o headers heredados sobre el nuevo diseño.
 
 ## Comandos y validación
 

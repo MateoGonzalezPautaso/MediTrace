@@ -92,6 +92,15 @@ describe('Authentication navigation', () => {
     expect(document.title).toBe('Agenda | MediTrace');
   });
 
+  it.each(['/login', '/login/', '/LOGIN'])('shows login at %s with its own layout and title only', async (path) => {
+    renderAt(path);
+    await screen.findByRole('heading', { name: 'Iniciá sesión' });
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.queryByText('Gestión y seguimiento de tratamientos farmacológicos')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Saltar al contenido principal' })).toHaveAttribute('href', '#contenido-principal');
+    expect(document.title).toBe('Iniciar sesión | MediTrace');
+  });
+
   it('restores a session on / without mounting the landing first', async () => {
     let finishRestore: ((session: typeof SESSION) => void) | undefined;
     refreshSessionMock.mockReturnValue(new Promise<typeof SESSION>((resolve) => { finishRestore = resolve; }));
