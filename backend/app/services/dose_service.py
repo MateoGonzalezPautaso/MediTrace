@@ -97,8 +97,10 @@ class DoseRule:
         return cls(treatment.start_date, treatment.end_date, treatment.frequency_hours)
 
 
-# The medication a dose shows: its own once fixed, otherwise the treatment's.
-_DOSE_MEDICATION_ID = func.coalesce(Dose.medication_id, Treatment.medication_id)
+# The medication and quantity a dose shows: its own once fixed, otherwise the
+# treatment's. The agenda and the reminders (HU11) use the same ones.
+DOSE_MEDICATION_ID = func.coalesce(Dose.medication_id, Treatment.medication_id)
+DOSE_QUANTITY = func.coalesce(Dose.quantity, Treatment.quantity)
 
 
 def _horizon(zone: ZoneInfo, days: int, now: datetime) -> datetime:
@@ -282,7 +284,7 @@ async def list_day_doses(db: AsyncSession, user: User, day: date) -> list[Agenda
     rows = await db.execute(
         select(Dose, Treatment, Medication)
         .join(Treatment, Dose.treatment_id == Treatment.id)
-        .join(Medication, _DOSE_MEDICATION_ID == Medication.id)
+        .join(Medication, DOSE_MEDICATION_ID == Medication.id)
         .where(
             Dose.user_id == user.id,
             Dose.scheduled_at >= start_of_day(day, zone),
@@ -310,7 +312,7 @@ async def get_owned_dose(
     query = (
         select(Dose, Treatment, Medication)
         .join(Treatment, Dose.treatment_id == Treatment.id)
-        .join(Medication, _DOSE_MEDICATION_ID == Medication.id)
+        .join(Medication, DOSE_MEDICATION_ID == Medication.id)
         .where(Dose.id == dose_id, Dose.user_id == user.id)
         .execution_options(populate_existing=True)
     )
