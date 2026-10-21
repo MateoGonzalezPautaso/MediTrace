@@ -1,14 +1,13 @@
 """Background jobs of the API process (APScheduler).
 
 * Every ``REMINDER_CHECK_SECONDS``: send the reminders of the doses that are due
-  (HU11).
+  (HU11), including postponed doses at their new time (HU13).
 * Every hour: generate the coming doses of the accounts that get reminders, so
   they keep arriving for someone who does not open the app.
 
 The jobs run inside the API process, started and stopped by its lifespan
 (``app.main``). Running several processes is safe: each dose is claimed in the
-database before its reminder goes out. Planned: HU13 (postponed reminders), HU20
-and HU24 (stock and caregiver alerts).
+database before its reminder goes out. Planned: HU20 and HU24 (stock and caregiver alerts).
 """
 
 import logging

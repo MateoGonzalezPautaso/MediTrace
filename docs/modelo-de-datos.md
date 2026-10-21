@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py` y `0008_dose_fixed_medication.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 20/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py` y `0008_dose_fixed_medication.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -10,7 +10,7 @@ Tablas reales definidas en `backend/app/models/` al 12/10/2026. El esquema lo cr
 |---|---|---|
 | Clave primaria | `pk_<tabla>` | `pk_users` |
 | Clave foránea | `fk_<tabla>_<columnas>_<tabla referida>` | `fk_treatment_schedules_treatment_id_treatments` |
-| Único | `uq_<tabla>_<columnas>` | Hoy todos tienen nombre explícito, como `uq_medications_id_user` |
+| Único | `uq_<tabla>_<columnas>` | `uq_push_subscriptions_endpoint` (otros tienen nombre explícito, como `uq_medications_id_user`) |
 | Índice | `ix_<tabla>_<columna>` | `ix_users_email` (único) |
 | Check | Sin patrón: se nombra siempre en el modelo | `ck_treatment_quantity_positive` |
 
@@ -26,6 +26,7 @@ erDiagram
     treatments ||--o{ treatment_schedules : "tiene"
     treatments ||--o{ doses : "genera"
     users ||--o{ doses : "tiene"
+    medications |o--o{ doses : "queda fijado en"
     consent_records |o--o| consent_records : "revoca"
     users |o--o{ audit_events : "genera"
     users ||--o| reminder_preferences : "elige"
@@ -110,13 +111,35 @@ erDiagram
         string resource_id "64, opcional"
         timestamptz created_at
     }
+    reminder_preferences {
+        uuid user_id PK, FK
+        bool email_enabled
+        string email "255, opcional"
+        timestamptz updated_at
+    }
+    push_subscriptions {
+        int id PK
+        uuid user_id FK
+        text endpoint UK
+        string p256dh "255"
+        string auth "255"
+        timestamptz created_at
+    }
+    dose_reminders {
+        int id PK
+        int dose_id FK
+        timestamptz remind_at
+        timestamptz sent_at
+        int push_delivered
+        bool email_delivered
+    }
 ```
 
 ## Tablas
 
 ### `users`
 
-Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. `timezone` es la zona IANA en la que la persona lee sus horarios, tomada del navegador al registrarse (`America/Argentina/Buenos_Aires` por defecto y para las cuentas anteriores a la migración `0003`). Con ella se calculan las tomas y la fecha de «hoy» de la cuenta (`app/core/timezone.py`): el servidor corre en UTC. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos, tratamientos y tomas, y deja sin vínculo (`SET NULL`) sus eventos de auditoría.
+Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. `timezone` es la zona IANA en la que la persona lee sus horarios, tomada del navegador al registrarse (`America/Argentina/Buenos_Aires` por defecto y para las cuentas anteriores a la migración `0003`). Con ella se calculan las tomas y la fecha de «hoy» de la cuenta (`app/core/timezone.py`): el servidor corre en UTC. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos, tratamientos, tomas, ajustes de recordatorios y suscripciones de notificaciones, y deja sin vínculo (`SET NULL`) sus eventos de auditoría.
 
 ### `consent_records` (solo agregado)
 
@@ -156,12 +179,12 @@ Tomas generadas a partir de la frecuencia, los horarios y el período de un trat
 - `scheduled_at` es un instante exacto en UTC, calculado con la zona de la cuenta. Así los recordatorios (HU11) pueden salir con la página cerrada.
 - **Cómo se lee la frecuencia:** si divide 24 h, una toma por horario todos los días. Si es un número entero de días (24, 48, 72 h), una toma cada esa cantidad de días desde la fecha de inicio, a la misma hora local aunque cambie el horario de verano. Si no (cada 5 o 36 h), la primera es el día de inicio al horario cargado y las siguientes suman la frecuencia.
 - **Ventana:** al guardar los horarios se generan hoy y 14 días más; al consultar la agenda se extiende hasta ese día (máximo 90 días adelante), desde donde había quedado. No se generan tomas de días anteriores a la carga de los horarios.
-- **Cambio de horarios:** se borran y regeneran solo las tomas futuras en `not_registered`.
+- **Cambio de horarios** (o de frecuencia o período, HU09): se borran y regeneran solo las tomas futuras en `not_registered` o `postponed` (la hora pospuesta ya no corresponde al horario nuevo). Antes, los días que nadie consultó desde la última ventana se completan con la configuración anterior.
 - `ck_dose_status`: los cuatro estados. Toda toma empieza en `not_registered` y solo la persona la cambia (HU12–HU14); el sistema nunca la marca como omitida.
 - `registered_at`: cuándo la persona registró lo que pasó, con la hora del servidor (HU12, migración `0004_dose_registration.py`). `ck_dose_registered_at` exige que esté vacío mientras la toma es `not_registered` y cargado en cualquier otro estado.
 - `postponed_until`: cuándo volver a recordar una toma pospuesta (HU13, migración `0005_dose_postponed_until.py`). `ck_dose_postponed_until` exige que esté cargado solo mientras la toma es `postponed`; registrarla como realizada u omitida lo borra.
 - `skip_reason` y `skip_note`: el motivo opcional de una omisión que elige la persona (HU14, migración `0006_dose_skip_reason.py`). `ck_dose_skip_reason` admite los cinco motivos y solo en una toma `skipped`; `ck_dose_skip_note` admite el texto libre (hasta 200 caracteres) solo con el motivo `other`. El sistema no infiere ni interpreta el motivo.
-- `medication_id` y `quantity`: el medicamento y la cantidad que tenía la toma, fijados cuando el tratamiento los cambia (HU09, migración `0008_dose_fixed_medication.py`). Se fijan en las tomas ya vencidas y en las registradas como realizadas u omitidas, así el historial no cambia con la edición. Mientras están vacíos, la toma muestra los del tratamiento. `ck_dose_fixed_medication` exige los dos o ninguno, y `fk_doses_medication_same_user` exige un medicamento de la misma cuenta. Un medicamento que nombra el historial de una toma solo se borra lógicamente.
+- `medication_id` y `quantity`: el medicamento y la cantidad que tenía la toma, fijados cuando el tratamiento los cambia (HU09, migración `0008_dose_fixed_medication.py`). Se fijan en las tomas ya vencidas y en las registradas como realizadas u omitidas, así el historial no cambia con la edición. Mientras están vacíos, la toma muestra los del tratamiento. `ck_dose_fixed_medication` exige los dos o ninguno, `ck_dose_quantity_positive` exige una cantidad mayor a 0, y `fk_doses_medication_same_user` exige un medicamento de la misma cuenta. Un medicamento que nombra el historial de una toma solo se borra lógicamente.
 - `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día.
 - FK a `users` y a `treatments` con `ON DELETE CASCADE`. Si el medicamento se elimina del catálogo, sus tomas siguen en el historial (borrado lógico).
 
@@ -198,8 +221,8 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
   - reuso de un refresh token;
   - aceptación y revocación del consentimiento;
   - alta, edición y baja de medicamentos;
-  - alta de tratamientos y cambio de horarios;
-  - registro de tomas;
+  - alta y edición de tratamientos y cambio de horarios;
+  - registro de tomas (realizada, pospuesta u omitida);
   - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador.
 
   Los valores de `action` están en `AuditAction` (`app/models/audit.py`).

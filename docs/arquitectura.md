@@ -1,6 +1,6 @@
 # Arquitectura de MediTrace
 
-Estado al 12/10/2026 (fin de Sprint 1). Describe el código actual; lo planificado se marca como tal.
+Estado al 20/10/2026 (Sprint 2 en curso). Describe el código actual; lo planificado se marca como tal.
 
 ## Contenedores
 
@@ -29,14 +29,14 @@ flowchart LR
 ```mermaid
 flowchart TB
     subgraph api["app/api"]
-        endpoints["v1/endpoints/*<br/>auth · consent · medications · treatments · schedules"]
+        endpoints["v1/endpoints/*<br/>auth · consent · medications · treatments · schedules · doses · reminders"]
         deps["deps.py<br/>CurrentUser · ConsentedUser · enforce_rate_limit"]
         errors["errors.py<br/>422 en español con una sola forma · CodedHTTPException"]
     end
     services["app/services/*<br/>reglas de negocio + AsyncSession"]
     models["app/models/*<br/>tablas SQLAlchemy"]
     schemas["app/schemas/*<br/>Pydantic (entrada/salida)"]
-    core["app/core/*<br/>config · security · rate_limit · privacy · database"]
+    core["app/core/*<br/>config · security · rate_limit · privacy · database · timezone"]
     endpoints --> deps
     endpoints --> services
     endpoints --> schemas
@@ -63,14 +63,14 @@ frontend/src/
 ├── services/               api.ts (cliente Axios + interceptores), accessTokenStore, refreshLock,
 │                           errors.ts y un servicio por recurso
 ├── hooks/                  lógica de formularios y datos (useMedications, useTreatmentForm, …)
-├── features/               pantallas por dominio: auth, home, medications, treatments, privacy
+├── features/               pantallas por dominio: auth, home, agenda, medications, treatments, privacy
 ├── components/layout/      MainLayout, ProtectedRoute
-├── components/ui/          Button, TextField, Alert, ConsentCheckbox
+├── components/ui/          Button, TextField, TimeField, Alert, ConsentCheckbox
 ├── types/                  contratos de la API
 └── utils/                  utilidades (authNavigation, credentials, date, …)
 ```
 
-Rutas públicas: `/`, `/login`, `/registro`. Privadas (bajo `ProtectedRoute`): `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:treatmentId/horarios`, `/medicamentos`, `/privacidad`. Cualquier otra ruta redirige a `/`. El comportamiento de navegación vigente está resumido en [`ui-decisions.md`](ui-decisions.md#estado-vigente-12102026).
+Rutas públicas: `/`, `/login`, `/registro`. Privadas (bajo `ProtectedRoute`): `/agenda`, `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:id/editar`, `/tratamientos/:treatmentId/horarios`, `/medicamentos`, `/privacidad`. Cualquier otra ruta redirige a `/`. El comportamiento de navegación vigente está resumido en [`ui-decisions.md`](ui-decisions.md#estado-vigente-20102026).
 
 ## Sesión
 
@@ -117,7 +117,7 @@ En el frontend:
 
 - El registro exige `consent: {granted: true, policy_version}` con la versión vigente (`app/core/privacy.py`, hoy `1.0`). Cuenta, consentimiento y refresh token se guardan en la misma transacción.
 - `consent_records` es un registro de **solo agregado**: aceptar o revocar agrega una fila; nunca se modifica ni se borra. El estado actual es la última fila. Las escrituras de una cuenta se serializan con `SELECT … FOR UPDATE` sobre el usuario.
-- **Aplicación:** todo endpoint que crea, modifica o borra medicamentos, tratamientos u horarios depende de `ConsentedUser`. Sin consentimiento vigente de la versión actual responde `403` con `code: "consent_required"`. La lectura sigue disponible después de revocar, porque el aviso de revocación lo promete.
+- **Aplicación:** todo endpoint que crea, modifica o borra medicamentos, tratamientos u horarios, o que registra una toma, depende de `ConsentedUser`. Sin consentimiento vigente de la versión actual responde `403` con `code: "consent_required"`. La lectura sigue disponible después de revocar, porque el aviso de revocación lo promete.
 - El frontend detecta ese código con `isConsentRequiredError` y muestra un enlace a `/privacidad`; aceptar sigue siendo una acción explícita.
 - **Revocación (HU03):** el aviso público (`GET /consent/notice`) incluye `revocation_consequences` y `revocation_options`. `/privacidad` muestra las consecuencias y las opciones antes de confirmar la revocación, y la respuesta de `POST /consent/revoke` las repite.
 
@@ -130,4 +130,4 @@ En el frontend:
 
 ## Guarda de entorno
 
-`Settings.check_environment_safety()` (`app/core/config.py`) se ejecuta al cargar la configuración. Si `ENVIRONMENT` no es `development` y `SECRET_KEY` sigue siendo la de ejemplo o `REFRESH_COOKIE_SECURE` es `false`, el backend no arranca. El mensaje nombra las variables, nunca sus valores.
+`Settings.check_environment_safety()` (`app/core/config.py`) se ejecuta al cargar la configuración. Si `ENVIRONMENT` no es `development` y `SECRET_KEY` sigue siendo la de ejemplo, `REFRESH_COOKIE_SECURE` es `false` o hay `SMTP_HOST` con `SMTP_SECURITY=none`, el backend no arranca. El mensaje nombra las variables, nunca sus valores.

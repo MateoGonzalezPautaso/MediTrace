@@ -15,6 +15,8 @@ HUxx — <!-- nombre de la historia; si no corresponde a una HU, explicá el mot
 
 ## Definition of Done
 
+<!-- Copia de la Definition of Done de CONTRIBUTING.md: si cambia una, cambiá la otra. -->
+
 - [ ] Cumple todos los criterios de aceptación.
 - [ ] Revisado por otro integrante del equipo.
 - [ ] Tests automatizados pasando (CI en verde).
@@ -28,7 +30,7 @@ HUxx — <!-- nombre de la historia; si no corresponde a una HU, explicá el mot
   - [ ] Nombre, rol y estado correctos para lectores de pantalla.
   - [ ] axe sin errores críticos.
 - [ ] Solo datos sintéticos (tests, capturas, ejemplos).
-- [ ] Desplegado en el entorno de prueba y demostrable al PO.
+- [ ] Desplegado en el entorno de prueba y demostrable al PO. <!-- Todavía no hay entorno de prueba: dejalo sin marcar. -->
 
 ## Base de datos
 

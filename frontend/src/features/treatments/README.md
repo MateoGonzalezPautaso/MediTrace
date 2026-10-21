@@ -1,6 +1,6 @@
 # Tratamientos y detalle
 
-`/tratamientos` implementa `docs/wireframes/Tratamientos y detalle.png` con los datos reales de HU07 y los horarios de HU06. Conserva las rutas de alta, detalle completo y configuración de horarios. El encuadre comparte `AgendaShell` con `/agenda`; `MainLayout` mantiene protección, cierre de sesión, título, anuncio de navegación, salto al contenido y foco después de navegar.
+`/tratamientos` implementa `docs/wireframes/Tratamientos y detalle.png` con los datos reales de HU07 y los horarios de HU06. Conserva las rutas de alta, detalle completo, edición y configuración de horarios. El encuadre comparte `AgendaShell` con `/agenda`; `MainLayout` mantiene protección, cierre de sesión, título, anuncio de navegación, salto al contenido y foco después de navegar.
 
 Los botones Activos/Finalizados filtran los resultados ya cargados por `GET /treatments?status=all`, con contadores derivados de la respuesta. El estado viene del servidor; no se calcula por fechas en el navegador. Cada filtro selecciona inicialmente su primer elemento. Una consulta vacía de un filtro se distingue de una lista sin tratamientos y de un error de carga.
 
@@ -21,7 +21,7 @@ Se reutilizan el logo transparente y los tokens de marca actuales. Los ejemplos 
 | Horarios en cada tarjeta | `TreatmentDetail` no incluye horarios; el servicio de horarios expone una consulta por tratamiento (`services/scheduleService.ts`). | Se consultan y muestran en el detalle seleccionado, sin lanzar una consulta por tarjeta. |
 | Editar tratamiento | `PATCH /treatments/{id}` (HU09) modifica medicamento, cantidad, frecuencia, horarios y período. | Implementado en `/tratamientos/:id/editar` para tratamientos activos; los finalizados quedan en solo lectura. |
 | Indicación transcripta y autor | `backend/app/schemas/treatment.py` y `types/treatment.ts` no incluyen indicación ni autor de transcripción. | No se presenta una cita ficticia; el aviso explica que no está disponible. |
-| Según necesidad | El contrato exige `frequency_hours`; ver `docs/decisiones/0001-hu17-segun-necesidad.md`. No existe registro de tomas. | Aviso de función en progreso, sin controles de escritura ficticios. |
+| Según necesidad | El contrato exige `frequency_hours`; ver `docs/decisiones/0001-hu17-segun-necesidad.md`. No existe registro de tomas según necesidad. | Aviso de función en progreso, sin controles de escritura ficticios. |
 | Conservación de tomas pasadas al editar | `PATCH /treatments/{id}` regenera solo las tomas futuras no registradas; las pasadas y las registradas quedan intactas. | La edición no promete más de lo que hace el contrato: el aviso explica que alcanza a las tomas futuras sin registrar. |
 | Activos y finalizados juntos en la captura | Ambos estados están disponibles en la lista real. | Se interpreta el selector como filtros excluyentes con contadores, evitando mostrar finalizados debajo del filtro Activos. |
 
