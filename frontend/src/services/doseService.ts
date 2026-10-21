@@ -1,9 +1,15 @@
 import { api } from './api';
-import type { DayDoses, Dose, DosePostponeRequest, DoseSkip } from '../types/dose';
+import type { DayDoses, Dose, DoseHistory, DoseHistoryQuery, DosePostponeRequest, DoseSkip } from '../types/dose';
 
 /** Tomas de un día ("AAAA-MM-DD") en orden cronológico (HU08). */
 export async function getDayDoses(date: string): Promise<DayDoses> {
   const response = await api.get<DayDoses>('/doses', { params: { date } });
+  return response.data;
+}
+
+/** A page of doses scheduled within the selected account-calendar period (HU15). */
+export async function getDoseHistory(query: DoseHistoryQuery): Promise<DoseHistory> {
+  const response = await api.get<DoseHistory>('/doses/history', { params: query });
   return response.data;
 }
 
