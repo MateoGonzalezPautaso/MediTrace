@@ -487,6 +487,40 @@ async def test_a_postponed_dose_is_reminded_again_at_the_new_time(
 
 
 @pytest.mark.usefixtures("channels")
+async def test_a_postponed_dose_keeps_its_medication_when_the_treatment_changes(
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox, set_now: SetNow  # noqa: F811
+) -> None:
+    """HU09 fixes the old medication on a dose already due: its reminder shows that one too."""
+    headers = await register(client)
+    await subscribe(client, headers)
+    treatment_id = await dose_due_now(client, headers, name="Medicamento Indicado")
+    dose_id = await dose_id_at(db_session, FROZEN_NOW)
+    await postpone(client, headers, dose_id, minutes=15)
+    medication = await client.post(
+        "/api/v1/medications", headers=headers,
+        json={"name": "Medicamento Nuevo", "presentation": "Gotas"},
+    )
+    assert medication.status_code == 201
+    set_now(FROZEN_NOW + timedelta(minutes=5))
+    response = await client.patch(
+        f"/api/v1/treatments/{treatment_id}", headers=headers,
+        json={"medication_id": medication.json()["id"], "quantity": "2"},
+    )
+    assert response.status_code == 200
+
+    upcoming = (await client.get(NEXT_URL, headers=headers)).json()
+    assert await dispatch(db_session, FROZEN_NOW + timedelta(minutes=15)) == 1
+
+    assert upcoming["dose"]["id"] == dose_id
+    assert upcoming["dose"]["medication_name"] == "Medicamento Indicado"
+    assert upcoming["dose"]["quantity"] == "1.000"
+    message = outbox.pushes[0][1]
+    assert "Medicamento Indicado · Comprimidos" in message.body
+    assert "Cantidad: 1" in message.body
+    assert "Medicamento Nuevo" not in message.body
+
+
+@pytest.mark.usefixtures("channels")
 async def test_a_dose_postponed_before_its_time_is_reminded_only_at_the_new_time(
     client: AsyncClient, db_session: AsyncSession, outbox: Outbox
 ) -> None:
