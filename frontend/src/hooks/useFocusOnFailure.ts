@@ -12,7 +12,7 @@ import type { RefObject } from 'react';
  */
 export function useFocusOnFailure<T extends HTMLElement = HTMLDivElement>(
   failureCount: number,
-): RefObject<T> {
+): RefObject<T | null> {
   const ref = useRef<T>(null);
 
   useEffect(() => {

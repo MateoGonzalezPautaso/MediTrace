@@ -12,7 +12,7 @@ interface AgendaDosesSectionProps {
   onDoseRegistered: (dose: Dose) => void;
   onDosePostponed: (dose: Dose) => void;
   /** Heading that receives focus when a day is opened; only the Day view needs it. */
-  headingRef?: RefObject<HTMLHeadingElement>;
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   /** Dose opened from a reminder (HU11): highlighted and focused once it loads. */
   targetDoseId?: number | null;
   className?: string;
