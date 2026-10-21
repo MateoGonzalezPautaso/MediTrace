@@ -374,7 +374,7 @@ async def next_reminder(db: AsyncSession, user: User) -> NextReminderRead:
         await db.execute(
             select(Dose, Treatment, Medication)
             .join(Treatment, Dose.treatment_id == Treatment.id)
-            .join(Medication, Treatment.medication_id == Medication.id)
+            .join(Medication, dose_service.DOSE_MEDICATION_ID == Medication.id)
             .outerjoin(
                 DoseReminder,
                 (DoseReminder.dose_id == Dose.id) & (DoseReminder.remind_at == REMIND_AT),
@@ -409,7 +409,7 @@ async def next_reminder(db: AsyncSession, user: User) -> NextReminderRead:
             postponed=dose.postponed_until is not None,
             medication_name=medication.name,
             presentation=medication.presentation,
-            quantity=treatment.quantity,
+            quantity=dose.quantity if dose.quantity is not None else treatment.quantity,
         ),
         date=local.date(),
         push_subscriptions=subscriptions,
@@ -427,10 +427,10 @@ async def _due_doses(db: AsyncSession, now: datetime) -> list[DueDose]:
             REMIND_AT,
             Medication.name,
             Medication.presentation,
-            Treatment.quantity,
+            dose_service.DOSE_QUANTITY,
         )
         .join(Treatment, Dose.treatment_id == Treatment.id)
-        .join(Medication, Treatment.medication_id == Medication.id)
+        .join(Medication, dose_service.DOSE_MEDICATION_ID == Medication.id)
         .join(User, Dose.user_id == User.id)
         .outerjoin(
             DoseReminder,
