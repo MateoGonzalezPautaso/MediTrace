@@ -738,7 +738,7 @@ body {
   }
   @container agenda-content (min-width: 44rem) {
     .agenda-week-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .agenda-week-guidance { grid-template-columns: 10rem minmax(0, 1fr); align-items: center; }
+    .agenda-week-guidance { grid-template-columns: max-content minmax(0, 1fr); align-items: start; }
   }
   @container agenda-content (min-width: 54rem) {
     .agenda-week-tool-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }

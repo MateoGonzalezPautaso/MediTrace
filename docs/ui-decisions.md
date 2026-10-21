@@ -376,3 +376,7 @@ Corrige los problemas P1, P2, P4, P5 y el doble punto de fechas del QA en Chromi
 - **Agenda:** «Próximo recordatorio» conserva el panel oscuro de Día y el bloque compacto de Semana. Muestra día y horario como dato principal (1.5 rem), medicamento con presentación y cantidad, y una línea de canales con ícono. Una toma pospuesta (HU13) se muestra a la hora del nuevo recordatorio, con «Pospusiste la toma de las HH:MM.». Debajo quedan «El aviso no registra la toma…», el criterio de HU11, y «Posponer solo cambia el recordatorio…», de HU13. Sin canales, el enlace «Activar recordatorios» lleva a `/privacidad`; en el panel oscuro usa `--color-on-brand` subrayado y foco `--color-accent`.
 - **Toma abierta desde un recordatorio:** la fila lleva fondo `--color-agenda-soft`, borde izquierdo de 4 px en `--color-focus` y el texto «Toma del recordatorio» con ícono; el foco va al nombre de la toma. Sin animación.
 - **Verificación:** Chrome en escritorio con datos sintéticos (cuenta local, servidor SMTP local), tests de Vitest con jest-axe y teclado.
+
+### Enlace al historial en la agenda semanal — 21 de octubre de 2026
+
+- El bloque «Vos decidís» usa una columna ajustada al contenido desde 44 rem, en lugar de los 10 rem fijos que cortaban el enlace al historial. El texto explicativo se alinea arriba. En tamaños menores se conserva una sola columna.
