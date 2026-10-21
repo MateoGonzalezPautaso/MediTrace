@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight, Construction, Package, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { Button } from '../../components/ui/Button';
 import { useDayDoses } from '../../hooks/useDayDoses';
@@ -145,7 +145,7 @@ export function AgendaPage() {
           <section className="agenda-card" aria-labelledby="agenda-choice-title">
             <h2 id="agenda-choice-title" className="text-xl font-semibold">Vos decidís</h2>
             <p className="mt-3 text-sm text-muted">Al registrar una omisión podés agregar un motivo, si querés. Tu historia conserva lo que informás y no supone lo que pasó: una toma sin registro nunca se marca como omitida.</p>
-            <p className="mt-4 text-sm font-semibold text-focus">Historial · en progreso</p>
+            <Link to="/historial" className="history-text-link mt-4">Consultar historial de tomas</Link>
           </section>
         </aside>
       </div>}

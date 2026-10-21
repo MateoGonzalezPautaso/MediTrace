@@ -4,7 +4,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AgendaShell } from '../../features/agenda/AgendaShell';
 
-type WorkspaceSection = 'agenda' | 'treatments' | 'privacy' | 'medications';
+type WorkspaceSection = 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history';
 
 /**
  * Title and section of each route, also with a trailing slash or capitals in the URL.
@@ -15,6 +15,7 @@ const ROUTES: { pattern: RegExp; title: string; section: WorkspaceSection | null
   { pattern: /^\/login\/?$/i, title: 'Iniciar sesión', section: null },
   { pattern: /^\/registro\/?$/i, title: 'Crear tu cuenta', section: null },
   { pattern: /^\/agenda\/?$/i, title: 'Agenda', section: 'agenda' },
+  { pattern: /^\/historial\/?$/i, title: 'Historial de tomas', section: 'history' },
   { pattern: /^\/medicamentos\/?$/i, title: 'Mis medicamentos', section: 'medications' },
   { pattern: /^\/privacidad\/?$/i, title: 'Configuración y privacidad', section: 'privacy' },
   { pattern: /^\/tratamientos\/?$/i, title: 'Mis tratamientos', section: 'treatments' },

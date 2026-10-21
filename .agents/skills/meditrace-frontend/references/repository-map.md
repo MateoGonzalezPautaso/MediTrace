@@ -1,10 +1,10 @@
 # Mapa del repositorio (frontend)
 
-Este mapa describe el código al 20/10/2026. Antes de usarlo, verificá el checkout actual: el código es la fuente de verdad, y que una ruta figure acá no prueba que la función siga existiendo.
+Este mapa describe el código al 21/10/2026. Antes de usarlo, verificá el checkout actual: el código es la fuente de verdad, y que una ruta figure acá no prueba que la función siga existiendo.
 
 ## Stack y convenciones
 
-React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de Vite, Axios, Lucide y `cn` (clsx + tailwind-merge). Tests con Vitest, Testing Library, user-event y jest-axe sobre jsdom. De Radix solo están instalados `@radix-ui/react-label` y `@radix-ui/react-slot`.
+React 19, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de Vite, Axios, Lucide y `cn` (clsx + tailwind-merge). Tests con Vitest, Testing Library, user-event y jest-axe sobre jsdom. De Radix solo están instalados `@radix-ui/react-label` y `@radix-ui/react-slot`.
 
 `frontend/package.json` y su lockfile mandan. Docker usa Node 22.22.2 (`frontend/Dockerfile`) y la CI, la última 22 (`node-version: '22'`); algunos paquetes del lock exigen 22.22.2 o superior. Si falla la instalación, revisá `engines`; no bajes versiones ni regeneres el lock para esconder el problema.
 
@@ -19,6 +19,7 @@ React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 | `/registro` | `features/auth/RegisterPage.tsx` bajo `RegistrationRoute.tsx` | Pública. Con sesión redirige a `/agenda` |
 | `/agenda` | `features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; vistas Día/Semana. Muestra las tomas de `GET /doses` (`services/doseService.ts`, `hooks/useDayDoses.ts`); `AgendaDosesSection.tsx` y `AgendaDoseList.tsx`, en Día y debajo de la grilla de Semana, registran las realizadas (`POST /doses/{id}/taken`), las omitidas con motivo opcional (`POST /doses/{id}/skipped`, `DoseSkipForm.tsx`) y las pospuestas (`POST /doses/{id}/postpone`, `PostponeForm.tsx`). «Próximo recordatorio» con `GET /reminders/next` (`AgendaNextReminder.tsx`, `hooks/useNextReminder.ts`), también para las tomas pospuestas. `?fecha=AAAA-MM-DD&toma=ID` (enlace de un recordatorio) abre ese día en Día y enfoca la toma |
 | `/medicamentos` | `features/medications/MedicationPage.tsx`, `MedicationForm.tsx`, `MedicationItem.tsx`; encuadre `AgendaShell` | Protegida; catálogo real y formulario de alta visible, edición y confirmación de borrado |
+| `/historial` | `features/doses/DoseHistoryPage.tsx`, `DoseHistoryPeriodForm.tsx`, `DoseHistoryList.tsx`; encuadre `AgendaShell` | Protegida; HU15, período confirmado, 50 tomas por página, días programados y horarios de la cuenta, cuatro estados y detalles guardados. Usa `GET /doses/history`, `services/doseService.ts` y `hooks/useDoseHistory.ts`; lectura con avisos cuando falta consentimiento o se supera el horizonte de generación. Accesible desde Día/Semana y el menú, con retorno seguro tras login |
 | `/tratamientos` | `features/treatments/TreatmentListPage.tsx`, `TreatmentCard.tsx`, `TreatmentDetailPanel.tsx`; encuadre `AgendaShell` | Protegida; filtros Activos/Finalizados y detalle integrado |
 | `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx`, `TreatmentForm.tsx`; encuadre `AgendaShell` | Protegida; alta real, grupos Medicamento y toma / Duración y confirmación con acceso a horarios |
 | `/tratamientos/:id` | `features/treatments/TreatmentDetailPage.tsx`; encuadre `AgendaShell` | Protegida |
@@ -29,7 +30,7 @@ React 18, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 
 Las rutas protegidas están bajo `ProtectedRoute`. Sin sesión, llevan a `/login` guardando el destino.
 
-Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `doses`, `stock`, `caregivers`, `summary` y `components/accessibility`. El registro de tomas (HU12–HU14) vive en `features/agenda/`. No inventes rutas ni pantallas para ellas sin la historia correspondiente.
+Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `stock`, `caregivers`, `summary` y `components/accessibility`. El registro de tomas (HU12–HU14) vive en `features/agenda/`; su historial por período (HU15), en `features/doses/`. No inventes rutas ni pantallas para ellas sin la historia correspondiente.
 
 ## Sesión y HTTP
 
@@ -63,7 +64,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
   - el foco en `contenido-principal` después de navegar;
   - el cierre de sesión que usa `AgendaShell`.
 
-  Todas las rutas privadas usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado, acceso a privacidad y cierre de sesión. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido.
+  Todas las rutas privadas usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado, acceso a privacidad y cierre de sesión. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications`, `history` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido.
 
   `/`, `/login` y `/registro` tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing). Ya no hay encabezado ni pie heredados.
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
@@ -94,7 +95,7 @@ Login y registro siguen sus wireframes; sus decisiones están en `docs/ui-decisi
 - No muestres ejemplos de error ni anotaciones del prototipo como contenido inicial. Los errores de credenciales no dicen cuál de los datos falló.
 - No hay ruta ni endpoint de recuperación de contraseña. No crees un enlace falso; señalá la falta.
 - `/privacidad` es privada: el aviso público se lee en la landing, en el login (desplegable) y en el registro, antes de la casilla.
-- `/agenda` conserva la vista diaria del wireframe y ofrece la vista semanal acordada: siete columnas cuando el contenido dispone de 54 rem, lista por días con menos espacio. La selección local de fecha se conserva al cambiar de vista; las flechas recorren días o semanas, «Hoy» siempre está visible y «Ver día» abre/enfoca el detalle diario. Semana es el valor inicial desde 64 rem de viewport; Día en tamaños menores. `features/agenda/useAgendaView.ts` recuerda exclusivamente `day`/`week` en `meditrace.agenda.view`, sin fechas, datos de salud ni sesión, con fallback en memoria si el almacenamiento falla. El título de documento es «Agenda | MediTrace». La vista Día conserva el aviso visible «Trabajo en progreso». Día y la lista del día seleccionado debajo de la grilla de Semana muestran las tomas generadas (HU08) y permiten registrarlas como realizadas (HU12), pospuestas (HU13) u omitidas (HU14); el panel «Próximo recordatorio» usa datos reales (HU11); historial, según necesidad y stock siguen sin integración; no muestra ejemplos sintéticos como datos reales ni simula persistencia. Evidencia en `features/agenda/README.md`. El destino inicial autenticado es `/agenda`.
+- `/agenda` conserva la vista diaria del wireframe y ofrece la vista semanal acordada: siete columnas cuando el contenido dispone de 54 rem, lista por días con menos espacio. La selección local de fecha se conserva al cambiar de vista; las flechas recorren días o semanas, «Hoy» siempre está visible y «Ver día» abre/enfoca el detalle diario. Semana es el valor inicial desde 64 rem de viewport; Día en tamaños menores. `features/agenda/useAgendaView.ts` recuerda exclusivamente `day`/`week` en `meditrace.agenda.view`, sin fechas, datos de salud ni sesión, con fallback en memoria si el almacenamiento falla. El título de documento es «Agenda | MediTrace». La vista Día conserva el aviso visible «Trabajo en progreso». Día y la lista del día seleccionado debajo de la grilla de Semana muestran las tomas generadas (HU08) y permiten registrarlas como realizadas (HU12), pospuestas (HU13) u omitidas (HU14); el panel «Próximo recordatorio» usa datos reales (HU11) y ambas vistas enlazan al historial (HU15). Según necesidad y stock siguen sin integración; no muestra ejemplos sintéticos como datos reales ni simula persistencia. Evidencia en `features/agenda/README.md`. El destino inicial autenticado es `/agenda`.
 
 ## Configuración y privacidad — 13/10/2026
 

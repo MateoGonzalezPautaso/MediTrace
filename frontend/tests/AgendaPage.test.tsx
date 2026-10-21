@@ -240,7 +240,7 @@ describe('Day and week views', () => {
     expect(screen.getByRole('heading', { name: 'Stock y reposición' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Según necesidad' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Vos decidís' })).toBeInTheDocument();
-    expect(screen.getByText('Historial · en progreso')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Consultar historial de tomas' })).toHaveAttribute('href', '/historial');
     for (const name of ['Gestionar reposición', 'Registrar toma según necesidad']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
