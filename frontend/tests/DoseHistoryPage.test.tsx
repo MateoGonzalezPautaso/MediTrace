@@ -175,6 +175,42 @@ describe('Dose history', () => {
     else expect(screen.getByText('Parte del período todavía no está disponible')).toBeInTheDocument();
   });
 
+  it.each([
+    { generation_limited_by_consent: true },
+    { available_until: '2026-01-01' },
+  ])('keeps saved doses readable when generation is limited: %j', async (limitation) => {
+    getDoseHistory.mockResolvedValue(historyPage(PERIOD, limitation));
+    const { container } = renderHistory();
+    expect(await screen.findByText('Realizada')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Medicamento sintético Alfa' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('1 toma en esta página');
+    expect(screen.queryByText('No hay tomas guardadas para mostrar')).not.toBeInTheDocument();
+    if ('generation_limited_by_consent' in limitation) {
+      expect(screen.getByText('Se muestran las tomas guardadas')).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Revisar mi consentimiento' })).toHaveAttribute('href', '/privacidad');
+    } else {
+      expect(screen.getByText('Parte del período todavía no está disponible')).toBeInTheDocument();
+    }
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('retries the confirmed period while preserving a different draft for the next consultation', async () => {
+    const user = userEvent.setup();
+    getDoseHistory.mockRejectedValueOnce(new Error('Synthetic failure'));
+    renderHistory();
+    await screen.findByText('No pudimos consultar tu historial');
+    const confirmed = getDoseHistory.mock.calls[0]?.[0];
+    changePeriod('2026-10-01', '2026-10-05');
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+    await screen.findByText('Realizada');
+    expect(getDoseHistory).toHaveBeenLastCalledWith(confirmed);
+    expect(screen.getByLabelText(/^Desde/)).toHaveValue('2026-10-01');
+    expect(screen.getByLabelText(/^Hasta/)).toHaveValue('2026-10-05');
+    await user.click(screen.getByRole('button', { name: 'Consultar' }));
+    await screen.findByText('Realizada');
+    expect(getDoseHistory).toHaveBeenLastCalledWith({ start_date: '2026-10-01', end_date: '2026-10-05', limit: 50, offset: 0 });
+  });
+
   it('shows a successful empty period and has no axe violations with the real form', async () => {
     getDoseHistory.mockResolvedValue(historyPage(PERIOD, { doses: [] }));
     const { container } = renderHistory();

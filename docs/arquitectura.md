@@ -72,6 +72,8 @@ frontend/src/
 
 Rutas públicas: `/`, `/login`, `/registro`. Privadas (bajo `ProtectedRoute`): `/agenda`, `/historial`, `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:id/editar`, `/tratamientos/:treatmentId/horarios`, `/medicamentos`, `/privacidad`. Cualquier otra ruta redirige a `/`. El comportamiento de navegación vigente está resumido en [`ui-decisions.md`](ui-decisions.md#estado-vigente-21102026).
 
+HU15 consulta `GET /doses/history` mediante `services/doseService.ts` y `hooks/useDoseHistory.ts`. La pantalla de `features/doses/` conserva un borrador de fechas separado del período y la página confirmados, agrupa por día programado en la zona de la cuenta y descarta respuestas tardías. El historial muestra el estado guardado de cada toma; el dashboard de seguimiento pertenece a HU16. Ver la [verificación de HU15](verificacion-hu15.md).
+
 ## Sesión
 
 - **Access token:** JWT HS256 de 15 minutos (configurable), con `sub` y `exp` obligatorios. Viaja en el cuerpo de login, registro y refresh, y el frontend lo guarda **solo en memoria** (`accessTokenStore.ts`), nunca en `localStorage`.

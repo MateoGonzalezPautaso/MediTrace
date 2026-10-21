@@ -128,6 +128,8 @@ El historial muestra el estado actual guardado de cada toma, con los cuatro esta
 
 La paginación no incluye total ni promete una instantánea inmutable: nuevas tomas pueden desplazar páginas. Las validaciones responden `422` con el formato uniforme y `loc` en el parámetro de query correspondiente (por ejemplo, `["query", "end_date"]` si el fin precede al inicio).
 
+La [verificación de HU15](verificacion-hu15.md) vincula los cinco criterios de aceptación con las pruebas de contrato, frontend y revisión manual. La consulta se integra en la ruta protegida `/historial`.
+
 ### Recordatorios (`/reminders`)
 
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
