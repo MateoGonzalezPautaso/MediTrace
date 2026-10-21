@@ -6,7 +6,14 @@ from fastapi import APIRouter, Query
 
 from app.api.deps import ConsentedUser, CurrentUser, DbSession
 from app.core.timezone import account_today, account_zone, as_utc
-from app.schemas.dose import DayDosesRead, DosePostpone, DoseRead, DoseSkip
+from app.schemas.dose import (
+    MAX_HISTORY_OFFSET,
+    DayDosesRead,
+    DosePostpone,
+    DoseRead,
+    DoseSkip,
+    HistoryDosesRead,
+)
 from app.schemas.medication import MedicationRead
 from app.services import dose_service
 
@@ -63,6 +70,60 @@ async def list_day_doses(
         timezone=zone.key,
         available_until=dose_service.lookahead_limit(current_user),
         doses=[_to_read(item, zone) for item in agenda],
+    )
+
+
+@router.get(
+    "/history",
+    response_model=HistoryDosesRead,
+    responses={
+        401: {"description": "Falta el token de acceso."},
+        422: {"description": "El período o los parámetros de paginación no son válidos."},
+    },
+)
+async def list_history_doses(
+    db: DbSession,
+    current_user: CurrentUser,
+    start_date: Annotated[
+        date,
+        Query(
+            ge=MIN_AGENDA_DATE,
+            le=MAX_AGENDA_DATE,
+            description="Primer día del período, inclusive, en la zona de la cuenta (AAAA-MM-DD).",
+        ),
+    ],
+    end_date: Annotated[
+        date,
+        Query(
+            ge=MIN_AGENDA_DATE,
+            le=MAX_AGENDA_DATE,
+            description="Último día del período, inclusive, en la zona de la cuenta (AAAA-MM-DD).",
+        ),
+    ],
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0, le=MAX_HISTORY_OFFSET)] = 0,
+) -> HistoryDosesRead:
+    """Historial por fecha programada, de más reciente a más antigua (HU15).
+
+    La consulta completa las tomas faltantes del período con el mismo límite de
+    generación de la agenda. Sin consentimiento vigente solo lee lo ya guardado.
+    Los estados son autorreportes: una toma no registrada nunca se supone omitida.
+    """
+    history = await dose_service.list_history_doses(
+        db, current_user, start_date, end_date, limit=limit, offset=offset
+    )
+    zone = account_zone(current_user.timezone)
+    return HistoryDosesRead(
+        start_date=start_date,
+        end_date=end_date,
+        today=account_today(current_user.timezone),
+        timezone=zone.key,
+        available_until=dose_service.lookahead_limit(current_user),
+        generation_limited_by_consent=history.generation_limited_by_consent,
+        doses=[_to_read(item, zone) for item in history.doses],
+        limit=limit,
+        offset=offset,
+        has_more=history.has_more,
     )
 
 

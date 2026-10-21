@@ -1,6 +1,6 @@
 # API de MediTrace
 
-Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado). Este documento resume el contrato al 20/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
+Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado). Este documento resume el contrato al 21/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
 
 ## Convenciones
 
@@ -82,17 +82,51 @@ Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08).
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
 | GET | `/doses?date=AAAA-MM-DD` | Sí | No | `200` `{date, today, timezone, available_until, doses}` | `422` fecha inválida o fuera de 1900–2100 |
+| GET | `/doses/history?start_date=AAAA-MM-DD&end_date=AAAA-MM-DD` | Sí | No | `200` `HistoryDosesRead`, historial por período con paginación | `422` fechas inválidas o fuera de 1900–2100, inicio posterior al fin o paginación inválida |
 | POST | `/doses/{id}/taken` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada o es de un día posterior |
 | POST | `/doses/{id}/postpone` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada u omitida; `422` el recordatorio no es posterior a la toma y a este momento, pasa de 24 horas, o el cuerpo no trae exactamente uno de `minutes` y `remind_at` |
 | POST | `/doses/{id}/skipped` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como omitida o es de un día posterior; `422` motivo inválido |
 
-Devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma trae `id`, `treatment_id`, `scheduled_at` (instante en UTC), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `skip_reason`, `skip_reason_label` y `skip_note` (el motivo de una omisión, o `null`), `remind_at` (cuándo se vuelve a recordar una toma pospuesta, en UTC; `null` en cualquier otro estado), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
+`GET /doses` devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma (`DoseRead`, compartido con el historial) trae `id`, `treatment_id`, `scheduled_at` (instante en UTC), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `skip_reason`, `skip_reason_label` y `skip_note` (el motivo de una omisión, o `null`), `remind_at` (cuándo se vuelve a recordar una toma pospuesta, en UTC; `null` en cualquier otro estado), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
 
 - La consulta genera las tomas que faltan hasta ese día, a lo sumo 90 días después de hoy (`available_until`). Un día posterior llega con la lista vacía. Si el consentimiento no está vigente, no genera nada nuevo y muestra lo que ya existía.
 - Toda toma empieza como `not_registered` y el sistema nunca la pasa sola a `skipped` (HU14).
 - `POST /doses/{id}/taken` (HU12) la registra como realizada, sin cuerpo. `registered_at` lo pone el servidor, así que no se puede cargar un registro con otra hora. Acepta tomas de hoy, incluso de más tarde, y de días anteriores; las de un día posterior responden `409`. Es un autorreporte: no verifica la ingesta. Queda en la auditoría como `dose_taken`, sin el nombre del medicamento.
 - `POST /doses/{id}/postpone` (HU13) la pospone: queda `postponed`, **no** se registra como realizada y se vuelve a recordar en `remind_at`. El cuerpo lleva uno solo de `{"minutes": 15}` (de 1 a 1440, contados desde ahora o desde el horario de la toma, lo que sea más tarde) o `{"remind_at": …}` (instante con zona horaria, posterior a la toma y a este momento, y a lo sumo 24 horas después). Acepta tomas de cualquier día, antes o después de su horario, y se puede volver a posponer para mover el aviso. `registered_at` guarda cuándo se pospuso. La auditoría guarda `dose_postponed`.
 - `POST /doses/{id}/skipped` (HU14) la registra como omitida. El cuerpo es opcional: `{"reason": …, "note": …}`. `reason` es uno de `forgot` («Me la olvidé»), `not_available` («No la tenía»), `unwanted_effect` («Efecto no deseado»), `professional_advice` («Indicación profesional») u `other` («Otro»), o `null` sin motivo. `note` es el texto del motivo `other`, obligatorio con ese motivo y de hasta 200 caracteres; con cualquier otro responde `422` en `note`. Las mismas reglas de fecha que una toma realizada. Una toma omitida no cuenta como realizada: registrar uno de los dos estados reemplaza al otro, y registrarla como realizada borra el motivo. Una toma pospuesta (HU13) también se puede registrar como omitida, y pierde el recordatorio (`remind_at` vuelve a `null`). La auditoría guarda `dose_skipped` sin el motivo ni el texto.
+
+#### Historial por período (HU15)
+
+```http
+GET /api/v1/doses/history?start_date=2026-10-15&end_date=2026-10-21&limit=50&offset=0
+```
+
+| Parámetro | Tipo | Por defecto | Regla |
+|---|---|---|---|
+| `start_date` | fecha `AAAA-MM-DD` | obligatorio | Entre `1900-01-01` y `2100-12-31`, inclusive |
+| `end_date` | fecha `AAAA-MM-DD` | obligatorio | Mismos límites; no anterior a `start_date` |
+| `limit` | entero | 50 | Entre 1 y 200 |
+| `offset` | entero | 0 | Entre 0 y `9223372036854775807` (máximo de entero de 64 bits) |
+
+Ambos extremos son días completos del calendario de la cuenta. El filtro se aplica a `scheduled_at`, desde el inicio de `start_date` hasta el inicio del día siguiente a `end_date` (exclusivo), con la zona horaria de la cuenta y sus cambios de horario de verano. `registered_at` y `remind_at` no cambian el período de una toma: si se registró otro día o se pospuso hasta después de medianoche, sigue perteneciendo al día programado.
+
+La respuesta `HistoryDosesRead` contiene:
+
+| Campo | Contenido |
+|---|---|
+| `start_date`, `end_date` | Período consultado |
+| `today`, `timezone` | Día actual y zona horaria de la cuenta |
+| `available_until` | Último día para el que se pueden generar tomas por adelantado: hoy más 90 días |
+| `doses` | Página de `DoseRead`, ordenada por `scheduled_at DESC, id DESC` |
+| `limit`, `offset` | Paginación aplicada |
+| `has_more` | Si hay otra página dentro del mismo período |
+| `generation_limited_by_consent` | `true` si no hay consentimiento vigente de la versión actual y no se completan nuevas tomas |
+
+La consulta filtra por la cuenta autenticada y completa las tomas pendientes hasta el fin solicitado, sujeto al horizonte de 90 días y al consentimiento. No genera días previos a la configuración inicial de horarios ni inventa tomas fuera del horizonte. Se admiten fechas futuras válidas; `available_until` limita la generación, sin excluir filas ya existentes del período solicitado, y permite distinguir la parte aún no generada de una ausencia confirmada de tomas. Tras revocar el consentimiento se siguen leyendo las tomas existentes, sin crear nuevas; `generation_limited_by_consent` señala la falta de consentimiento vigente incluso si el período ya estaba generado y no significa que esté vacío.
+
+El historial muestra el estado actual guardado de cada toma, con los cuatro estados separados, motivo de omisión cuando existe y fecha/hora de registro. Conserva el medicamento y la cantidad fijados al editar un tratamiento, y los medicamentos eliminados del catálogo siguen visibles en sus tomas. `registered_at` es la hora del autorreporte, no una verificación de ingesta. Una toma sin registrar nunca se convierte automáticamente en omitida.
+
+La paginación no incluye total ni promete una instantánea inmutable: nuevas tomas pueden desplazar páginas. Las validaciones responden `422` con el formato uniforme y `loc` en el parámetro de query correspondiente (por ejemplo, `["query", "end_date"]` si el fin precede al inicio).
 
 ### Recordatorios (`/reminders`)
 
