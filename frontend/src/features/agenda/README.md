@@ -28,14 +28,17 @@ Cada fecha tiene carga, error y reintento propios; un fallo no oculta los días 
 
 El aviso enlaza a `/agenda?fecha=AAAA-MM-DD&toma=ID`. `AgendaPage` lee el enlace una vez: abre ese día en la vista Día sin cambiar la preferencia guardada, `AgendaDoseList` destaca la toma con «Toma del recordatorio» (ícono y texto, además del borde) y le pasa el foco; después se limpian los parámetros para que recargar no vuelva a saltar. Un enlace mal formado se ignora. El recordatorio no registra nada: la toma sigue «No registrada».
 
+## Historial de tomas (HU15)
+
+Día y Semana ofrecen «Consultar historial de tomas» hacia `/historial`, también disponible en el menú compartido. La pantalla consulta un período con paginación y muestra los estados y detalles guardados. Ver [`../doses/README.md`](../doses/README.md).
+
 ## Integraciones pendientes
 
 | Función | Evidencia actual | Comportamiento visible |
 | --- | --- | --- |
-| Historial | HU15 sin endpoints. | «Historial · en progreso» en ambas vistas, sin enlace ficticio. |
 | Según necesidad | El modelo actual de tratamiento requiere `frequency_hours`; ver `docs/decisiones/0001-hu17-segun-necesidad.md`. | Registro deshabilitado y aviso de función en progreso. |
 | Stock y reposición | `backend/app/services/stock_service.py` es un placeholder. | Panel en Día y bloque compacto en Semana; sin cantidades ni alertas de faltantes ficticias, gestión deshabilitada. |
 
-Para conectar el resto hacen falta los contratos y endpoints reales de estas historias. El cliente no genera tomas a partir de horarios ni infiere omisiones: eso lo resuelve el backend. Los ejemplos de persona, medicamentos y estados del wireframe no se incluyen en producción.
+Para las funciones pendientes hacen falta sus contratos y endpoints reales. El cliente no genera tomas a partir de horarios ni infiere omisiones: eso lo resuelve el backend. Los ejemplos de persona, medicamentos y estados del wireframe no se incluyen en producción.
 
 Los tests de `frontend/tests/AgendaPage.test.tsx`, `AgendaDoseList.test.tsx`, `PostponeForm.test.tsx`, `AgendaPeriodPicker.test.tsx`, `AgendaWeek.test.tsx` y `AuthNavigation.test.tsx` verifican selección de días/semanas y tarjetas mediante Enter/Espacio, selección sin cambiar de vista, reselección sin consultas, independencia de abrir/reintentar, recuentos y foco tras seleccionar, respuesta tardía tras una selección más reciente, fallo y reintento del día elegido, conservación del día relativo, exploración frente a confirmación/cancelación, foco y limpieza en StrictMode, semanas entre meses/años y año bisiesto, límites del calendario, elección inicial y guardada de vista, almacenamiento bloqueado, apertura/foco del día y conservación de sus detalles, tomas de cada fecha, consultas iniciales sin duplicar el día seleccionado, límite de dos vistas previas con 1/2/3/10/30 tomas, leyenda exacta y singular/plural, recuentos del día seleccionado y actualización al cambiar fecha/registrar una realizada, recuentos no disponibles en carga/error/fuera del horizonte frente a ceros en vacío real, herramientas pendientes deshabilitadas, reintento aislado, respuestas tardías, zonas horarias, historial eliminado, indisponibilidad, acciones de cada toma (realizada, omitida y pospuesta, con consentimiento requerido y una acción por vez), semántica accesible y protección/retorno/cierre de sesión. jsdom usa un shim mínimo de `dialog`; modalidad, Escape, foco atrapado, fondo y scroll se verifican en Chrome. La cobertura del área completa de las tarjetas y los toques se verifican en navegador, no en jsdom. Las respuestas sintéticas se usan exclusivamente en tests y QA de navegador.

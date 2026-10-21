@@ -4,7 +4,7 @@ import { getLoginDestination } from '../src/utils/authNavigation';
 
 describe('Login destination', () => {
   it.each([
-    '/agenda', '/agenda?fecha=2026-10-12#contenido-principal', '/medicamentos', '/tratamientos', '/tratamientos/nuevo', '/tratamientos/7',
+    '/agenda', '/historial', '/HISTORIAL/', '/historial#contenido-principal', '/agenda?fecha=2026-10-12#contenido-principal', '/medicamentos', '/tratamientos', '/tratamientos/nuevo', '/tratamientos/7',
     '/tratamientos/7/horarios', '/tratamientos/7/editar', '/privacidad', '/tratamientos/7?vista=detalle#contenido-principal',
   ])('preserves an existing private destination: %s', (returnTo) => {
     expect(getLoginDestination({ returnTo })).toBe(returnTo);

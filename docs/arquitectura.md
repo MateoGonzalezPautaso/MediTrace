@@ -63,14 +63,16 @@ frontend/src/
 ├── services/               api.ts (cliente Axios + interceptores), accessTokenStore, refreshLock,
 │                           errors.ts y un servicio por recurso
 ├── hooks/                  lógica de formularios y datos (useMedications, useTreatmentForm, …)
-├── features/               pantallas por dominio: auth, home, agenda, medications, treatments, privacy
+├── features/               pantallas por dominio: auth, home, agenda, doses, medications, treatments, privacy
 ├── components/layout/      MainLayout, ProtectedRoute
 ├── components/ui/          Button, TextField, TimeField, Alert, ConsentCheckbox
 ├── types/                  contratos de la API
 └── utils/                  utilidades (authNavigation, credentials, date, …)
 ```
 
-Rutas públicas: `/`, `/login`, `/registro`. Privadas (bajo `ProtectedRoute`): `/agenda`, `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:id/editar`, `/tratamientos/:treatmentId/horarios`, `/medicamentos`, `/privacidad`. Cualquier otra ruta redirige a `/`. El comportamiento de navegación vigente está resumido en [`ui-decisions.md`](ui-decisions.md#estado-vigente-20102026).
+Rutas públicas: `/`, `/login`, `/registro`. Privadas (bajo `ProtectedRoute`): `/agenda`, `/historial`, `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:id/editar`, `/tratamientos/:treatmentId/horarios`, `/medicamentos`, `/privacidad`. Cualquier otra ruta redirige a `/`. El comportamiento de navegación vigente está resumido en [`ui-decisions.md`](ui-decisions.md#estado-vigente-21102026).
+
+HU15 consulta `GET /doses/history` mediante `services/doseService.ts` y `hooks/useDoseHistory.ts`. La pantalla de `features/doses/` conserva un borrador de fechas separado del período y la página confirmados, agrupa por día programado en la zona de la cuenta y descarta respuestas tardías. El historial muestra el estado guardado de cada toma; el dashboard de seguimiento pertenece a HU16. Ver la [verificación de HU15](verificacion-hu15.md).
 
 ## Sesión
 

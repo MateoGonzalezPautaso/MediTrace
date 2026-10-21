@@ -14,8 +14,9 @@ how far each treatment got:
 * Changing the medication or the quantity of a treatment (HU09) fixes the old
   values on its past and registered doses (``fix_history``), so the history
   keeps what was indicated then. The rest follow the treatment.
-* Reading the agenda of a day extends the window up to that day (at most
-  ``DOSE_LOOKAHEAD_DAYS`` ahead), from where it stopped. A person who did not open
+* Reading the agenda of a day or the history of a period extends the window up to
+  the requested end day (at most ``DOSE_LOOKAHEAD_DAYS`` ahead), from where it
+  stopped. A person who did not open
   the app for a while still finds those days with their doses "no registrada".
 
 The system never decides a dose was skipped: every dose starts and stays
@@ -82,6 +83,15 @@ class AgendaDose:
     @property
     def quantity(self) -> Decimal:
         return self.dose.quantity if self.dose.quantity is not None else self.treatment.quantity
+
+
+@dataclass(frozen=True)
+class DoseHistoryPage:
+    """A history page with its continuation and dose-generation consent state."""
+
+    doses: list[AgendaDose]
+    has_more: bool
+    generation_limited_by_consent: bool
 
 
 @dataclass(frozen=True)
@@ -209,7 +219,7 @@ async def regenerate_doses(
     treatment.doses_generated_until = until
 
 
-async def extend_doses(db: AsyncSession, user: User, through: date) -> None:
+async def extend_doses(db: AsyncSession, user: User, through: date) -> bool:
     """Generate the doses of every treatment of the account up to ``through``.
 
     Runs on reads, so it skips the writing when the consent is not standing: the
@@ -218,10 +228,14 @@ async def extend_doses(db: AsyncSession, user: User, through: date) -> None:
     of ``doses`` backs it, and the loser just reads what the other one stored. A
     schedule change takes the same lock (``schedule_service.replace_schedule``),
     so this never extends a treatment with times that are being replaced.
+
+    Returns whether consent allowed generation, even if the window was already
+    current. The history uses this to distinguish missing consent from an empty
+    period, without fetching the consent state a second time.
     """
     consent = await get_consent_status(db, user.id)
     if not (consent.granted and consent.is_current_version):
-        return
+        return False
 
     zone = account_zone(user.timezone)
     now = utc_now()
@@ -249,7 +263,7 @@ async def extend_doses(db: AsyncSession, user: User, through: date) -> None:
         )
     )
     if not treatments:
-        return
+        return True
     # The times of all of them in one query.
     times_of: defaultdict[int, list[time]] = defaultdict(list)
     rows = await db.execute(
@@ -271,6 +285,7 @@ async def extend_doses(db: AsyncSession, user: User, through: date) -> None:
         await db.commit()
     except IntegrityError:
         await db.rollback()
+    return True
 
 
 async def list_day_doses(db: AsyncSession, user: User, day: date) -> list[AgendaDose]:
@@ -293,6 +308,54 @@ async def list_day_doses(db: AsyncSession, user: User, day: date) -> list[Agenda
         .order_by(Dose.scheduled_at, Medication.name, Dose.id)
     )
     return [AgendaDose(dose, treatment, medication) for dose, treatment, medication in rows]
+
+
+async def list_history_doses(
+    db: AsyncSession,
+    user: User,
+    start_date: date,
+    end_date: date,
+    *,
+    limit: int,
+    offset: int,
+) -> DoseHistoryPage:
+    """Doses scheduled within a local calendar period, newest first (HU15).
+
+    A registration or postponed reminder on another day does not move a dose to
+    that day. Existing rows remain readable without consent and beyond the
+    generation horizon, including doses of logically deleted medications.
+    """
+    if start_date > end_date:
+        raise validation_error(
+            ("end_date",),
+            "La fecha de finalización no puede ser anterior a la fecha de inicio.",
+            location="query",
+        )
+
+    generation_allowed = await extend_doses(db, user, end_date)
+    zone = account_zone(user.timezone)
+    rows = (
+        await db.execute(
+            select(Dose, Treatment, Medication)
+            .join(Treatment, Dose.treatment_id == Treatment.id)
+            .join(Medication, DOSE_MEDICATION_ID == Medication.id)
+            .where(
+                Dose.user_id == user.id,
+                Dose.scheduled_at >= start_of_day(start_date, zone),
+                Dose.scheduled_at < end_of_day(end_date, zone),
+            )
+            .order_by(Dose.scheduled_at.desc(), Dose.id.desc())
+            .limit(limit + 1)
+            .offset(offset)
+        )
+    ).all()
+    return DoseHistoryPage(
+        doses=[
+            AgendaDose(dose, treatment, medication) for dose, treatment, medication in rows[:limit]
+        ],
+        has_more=len(rows) > limit,
+        generation_limited_by_consent=not generation_allowed,
+    )
 
 
 async def get_owned_dose(

@@ -43,6 +43,31 @@ export interface DayDoses {
   doses: Dose[];
 }
 
+/** Inclusive calendar dates, interpreted in the account's time zone by the API. */
+export interface DoseHistoryPeriod {
+  readonly start_date: string;
+  readonly end_date: string;
+}
+
+export interface DoseHistoryQuery extends DoseHistoryPeriod {
+  limit?: number;
+  offset?: number;
+}
+
+/** A page of the saved dose states, matching HistoryDosesRead in the backend. */
+export interface DoseHistory extends DoseHistoryPeriod {
+  today: string;
+  timezone: string;
+  /** Generation horizon; existing records beyond it remain readable. */
+  available_until: string;
+  /** Reading is still allowed when consent prevents generating missing doses. */
+  generation_limited_by_consent: boolean;
+  doses: Dose[];
+  limit: number;
+  offset: number;
+  has_more: boolean;
+}
+
 // al final del archivo
 /** Cuándo volver a recordar una toma: en N minutos o en un instante exacto, nunca los dos. */
 export type DosePostponeRequest = { minutes: number } | { remind_at: string };

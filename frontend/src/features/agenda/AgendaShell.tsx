@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, LockKeyhole, LogOut, Pill } from 'lucide-react';
+import { CalendarDays, ClipboardList, History, LockKeyhole, LogOut, Pill } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -9,7 +9,7 @@ interface AgendaShellProps {
   children: ReactNode;
   isLoggingOut: boolean;
   onLogout: () => void;
-  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications';
+  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history';
 }
 
 export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 'agenda' }: AgendaShellProps) {
@@ -35,7 +35,12 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
             {activeSection === 'medications' ? <Pill size={20} aria-hidden="true" /> : null}
             Medicamentos
           </Link>
-          {['Stock', 'Historial', 'Cuidadores', 'Compartir resumen'].map((label) => (
+          <span className="agenda-navigation-pending">Stock<small>En progreso</small></span>
+          <Link to="/historial" aria-current={activeSection === 'history' ? 'page' : undefined} className={activeSection === 'history' ? 'agenda-navigation-active' : undefined}>
+            {activeSection === 'history' ? <History size={20} aria-hidden="true" /> : null}
+            Historial
+          </Link>
+          {['Cuidadores', 'Compartir resumen'].map((label) => (
             <span key={label} className="agenda-navigation-pending">
               {label}<small>En progreso</small>
             </span>

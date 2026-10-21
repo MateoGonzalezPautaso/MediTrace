@@ -1,4 +1,5 @@
 import { Package, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import { Button } from '../../components/ui/Button';
 import type { useNextReminder } from '../../hooks/useNextReminder';
@@ -38,7 +39,7 @@ export function AgendaWeekSupport({ nextReminder, ...props }: AgendaWeekSupportP
       <section className="agenda-week-guidance" aria-labelledby="agenda-week-choice-title">
         <div>
           <h2 id="agenda-week-choice-title" className="text-base font-semibold">Vos decidís</h2>
-          <p className="mt-1 text-sm text-muted">Historial · en progreso</p>
+          <Link to="/historial" className="history-text-link mt-1">Consultar historial de tomas</Link>
         </div>
         <p className="text-sm text-muted">Al registrar una omisión podés agregar un motivo, si querés. Tu historia conserva lo que informás y no supone lo que pasó.</p>
       </section>

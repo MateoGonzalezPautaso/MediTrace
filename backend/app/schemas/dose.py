@@ -28,6 +28,8 @@ SKIP_REASON_LABELS: dict[SkipReason, str] = {
 
 MIN_POSTPONE_MINUTES = 1
 MAX_POSTPONE_MINUTES = 24 * 60
+# PostgreSQL and SQLite offsets must fit a signed 64-bit integer.
+MAX_HISTORY_OFFSET = 2**63 - 1
 
 
 class DosePostpone(BaseModel):
@@ -150,3 +152,28 @@ class DayDosesRead(BaseModel):
         )
     )
     doses: list[DoseRead]
+
+
+class HistoryDosesRead(BaseModel):
+    """A page of doses within an inclusive period of the account's calendar."""
+
+    start_date: date
+    end_date: date
+    today: date = Field(description="Hoy en la zona horaria de la cuenta.")
+    timezone: str = Field(description="Zona horaria de la cuenta para leer fechas y horarios.")
+    available_until: date = Field(
+        description=(
+            "Último día para el que se generan tomas por adelantado. No limita la lectura "
+            "de registros existentes ni garantiza que ya se hayan generado todas las tomas."
+        )
+    )
+    generation_limited_by_consent: bool = Field(
+        description=(
+            "Sin consentimiento vigente no se generan tomas nuevas, pero se pueden "
+            "consultar las que ya están guardadas."
+        )
+    )
+    doses: list[DoseRead]
+    limit: int = Field(ge=1, le=200)
+    offset: int = Field(ge=0, le=MAX_HISTORY_OFFSET)
+    has_more: bool = Field(description="Hay más tomas del período después de esta página.")

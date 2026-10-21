@@ -7,13 +7,21 @@ import { App } from '../src/App';
 import type * as AuthServiceModule from '../src/services/authService';
 import type * as TreatmentServiceModule from '../src/services/treatmentService';
 import type * as MedicationServiceModule from '../src/services/medicationService';
+import type * as DoseServiceModule from '../src/services/doseService';
 import { clearAccessToken, getAccessToken } from '../src/services/accessTokenStore';
+import { historyPage } from './fixtures/doseHistory';
+import type { DoseHistoryQuery } from '../src/types/dose';
 
 const refreshSessionMock = vi.hoisted(() => vi.fn());
 const loginUserMock = vi.hoisted(() => vi.fn());
 const logoutUserMock = vi.hoisted(() => vi.fn());
 const listTreatmentsMock = vi.hoisted(() => vi.fn());
 const listMedicationsMock = vi.hoisted(() => vi.fn());
+const getDoseHistoryMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../src/services/doseService', async (importOriginal) => ({
+  ...await importOriginal<typeof DoseServiceModule>(), getDoseHistory: getDoseHistoryMock,
+}));
 
 vi.mock('../src/services/authService', async (importOriginal) => ({
   ...await importOriginal<typeof AuthServiceModule>(),
@@ -59,9 +67,43 @@ beforeEach(() => {
   logoutUserMock.mockReset().mockResolvedValue({ message: 'Sesión cerrada.' });
   listTreatmentsMock.mockReset().mockResolvedValue([]);
   listMedicationsMock.mockReset().mockResolvedValue([]);
+  getDoseHistoryMock.mockReset().mockImplementation((query: DoseHistoryQuery) => Promise.resolve(historyPage(query)));
 });
 
 describe('Authentication navigation', () => {
+  it.each(['/historial', '/HISTORIAL/'])('protects history, restores its destination and selects its menu at %s', async (path) => {
+    const user = userEvent.setup();
+    renderAt(path);
+    await screen.findByRole('heading', { name: 'Iniciá sesión' });
+    expect(getDoseHistoryMock).not.toHaveBeenCalled();
+    await signIn(user);
+    expect(await screen.findByRole('heading', { name: 'Historial de tomas' })).toBeInTheDocument();
+    await screen.findByText('Realizada');
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+    expect(screen.getByRole('main')).toHaveFocus();
+    expect(document.title).toBe('Historial de tomas | MediTrace');
+    expect(screen.getByRole('link', { name: 'Historial' })).toHaveAttribute('aria-current', 'page');
+    await user.click(screen.getByRole('link', { name: 'Agenda' }));
+    expect(await screen.findByRole('heading', { name: 'Tu agenda de hoy' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Consultar historial de tomas' })).toHaveAttribute('href', '/historial');
+    await user.click(screen.getByRole('link', { name: 'Consultar historial de tomas' }));
+    await screen.findByRole('heading', { name: 'Historial de tomas' });
+    await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    await screen.findByRole('heading', { name: /Más claridad/ });
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('does not request history while the session is restoring', async () => {
+    let finish: ((session: typeof SESSION) => void) | undefined;
+    refreshSessionMock.mockReturnValue(new Promise<typeof SESSION>((resolve) => { finish = resolve; }));
+    renderAt('/historial');
+    expect(screen.getByText('Verificando tu sesión…')).toBeInTheDocument();
+    expect(getDoseHistoryMock).not.toHaveBeenCalled();
+    await act(async () => { finish?.(SESSION); });
+    await screen.findByText('Realizada');
+    expect(screen.getByRole('heading', { name: 'Historial de tomas' })).toBeInTheDocument();
+  });
+
   it('protects the agenda, returns there after login and closes the session from its sidebar', async () => {
     const user = userEvent.setup();
     renderAt('/agenda');

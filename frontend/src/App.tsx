@@ -4,6 +4,7 @@ import { MainLayout } from './components/layout/MainLayout';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { AuthProvider } from './context/AuthProvider';
 import { AgendaPage } from './features/agenda/AgendaPage';
+import { DoseHistoryPage } from './features/doses/DoseHistoryPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
 import { RegistrationRoute } from './features/auth/RegistrationRoute';
@@ -29,6 +30,7 @@ export function App() {
 
           <Route element={<ProtectedRoute />}>
             <Route path="/agenda" element={<AgendaPage />} />
+            <Route path="/historial" element={<DoseHistoryPage />} />
             <Route path="/medicamentos" element={<MedicationsPage />} />
             <Route path="/tratamientos/nuevo" element={<TreatmentPage />} />
             <Route path="/tratamientos" element={<TreatmentListPage />} />
