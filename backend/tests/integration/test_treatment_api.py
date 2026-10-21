@@ -52,7 +52,10 @@ async def test_creates_and_persists_treatment_for_authenticated_user(
     payload = {
         **VALID_TREATMENT, "medication_id": medication_id,
         "is_continuous": continuous,
-        "end_date": None if continuous else VALID_TREATMENT["end_date"],
+        # Fechas relativas a hoy: con fechas fijas el tratamiento pasa a «finished»
+        # cuando llega el fin y el test falla según el día en que se corre.
+        "start_date": day(-7),
+        "end_date": None if continuous else day(7),
     }
     response = await client.post("/api/v1/treatments", headers=headers, json=payload)
     assert response.status_code == 201
