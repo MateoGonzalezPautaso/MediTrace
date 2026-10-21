@@ -106,7 +106,7 @@ Cada regla vive en un solo archivo. Si cambia una regla, se edita ese archivo y 
 | [`AGENTS.md`](AGENTS.md) | Agentes | Índice y reglas de todo el repo: producto, idiomas, privacidad y Git | Una regla que vale para backend y frontend |
 | [`backend/AGENTS.md`](backend/AGENTS.md) | Agentes | Capas, errores, base de datos, migraciones y tests del backend | La arquitectura o una convención del backend |
 | [`frontend/AGENTS.md`](frontend/AGENTS.md) | Agentes | Alcance de las tareas de UI, arquitectura, estilos, sesión y comandos del frontend | La arquitectura o una convención del frontend |
-| [`docs/ai-development-rules.md`](docs/ai-development-rules.md) | Agentes y equipo | Stack, accesibilidad, Definition of Done y estado de los requisitos del producto | El stack, la DoD o el estado de un requisito |
+| [`docs/ai-development-rules.md`](docs/ai-development-rules.md) | Agentes y equipo | Stack, accesibilidad y estado de los requisitos del producto | El stack, las pautas de accesibilidad o el estado de un requisito |
 | [`.agents/skills/meditrace-frontend/`](.agents/skills/meditrace-frontend/README.md) | Agentes | La skill de frontend: procedimiento, referencias y scripts | El procedimiento de UI, o rutas, componentes compartidos, sesión o errores del frontend (`references/repository-map.md`) |
 | [`docs/ai-frontend-workflow.md`](docs/ai-frontend-workflow.md) | Equipo | Cómo pedirle una tarea de UI a un agente, con prompts de ejemplo | La forma de trabajar el frontend con un agente |
 | [`docs/ui-decisions.md`](docs/ui-decisions.md) | Agentes y equipo | Decisiones visuales adoptadas | Se adopta una decisión visual |
@@ -146,3 +146,5 @@ Una historia está terminada cuando:
 - Cumple la accesibilidad comprometida (WCAG 2.2 AA): teclado y foco visible; no depende solo del color; contraste de 4.5:1 en texto y 3:1 en controles; usable con zoom al 200%; objetivos de al menos 24×24 px; formularios con etiquetas y errores comprensibles; nombre, rol y estado correctos para lectores de pantalla; axe sin errores críticos.
 - Usa solo datos sintéticos.
 - Está desplegada en el entorno de prueba y se puede demostrar al PO.
+
+Todavía no hay entorno de prueba, así que el último punto está pendiente en todas las historias. El detalle está en [`docs/estado-historias.md`](docs/estado-historias.md).

@@ -2,21 +2,21 @@
 
 Estás participando como desarrollador senior en **MediTrace**, un sistema de gestión y seguimiento de tratamientos farmacológicos. El objetivo es escribir código limpio, accesible, seguro y mantenible, respetando la arquitectura, la Definition of Done y el enmarque normativo del proyecto.
 
-Este documento tiene dos partes: las **reglas para el agente** que valen en todo el repo además de [`AGENTS.md`](../AGENTS.md) (stack, accesibilidad y Definition of Done) y los **requisitos del producto** (qué tiene que cumplir MediTrace), con su estado actual. Producto, idiomas, privacidad y Git están en [`AGENTS.md`](../AGENTS.md); las reglas de cada área, en [`backend/AGENTS.md`](../backend/AGENTS.md) y [`frontend/AGENTS.md`](../frontend/AGENTS.md). Antes de asumir que algo existe, verificalo en el código. El estado por historia está en [`estado-historias.md`](estado-historias.md).
+Este documento tiene dos partes: las **reglas para el agente** que valen en todo el repo además de [`AGENTS.md`](../AGENTS.md) (stack y accesibilidad; la Definition of Done está en [`CONTRIBUTING.md`](../CONTRIBUTING.md#definition-of-done)) y los **requisitos del producto** (qué tiene que cumplir MediTrace), con su estado actual. Producto, idiomas, privacidad y Git están en [`AGENTS.md`](../AGENTS.md); las reglas de cada área, en [`backend/AGENTS.md`](../backend/AGENTS.md) y [`frontend/AGENTS.md`](../frontend/AGENTS.md). Antes de asumir que algo existe, verificalo en el código. El estado por historia está en [`estado-historias.md`](estado-historias.md).
 
 ## Reglas para el agente
 
 ### Stack y arquitectura
 
 - **Backend:** Python 3.11 + FastAPI.
-- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.0 async (asyncpg). El esquema lo manejan las migraciones de Alembic: un cambio de modelo va con su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.1 async (asyncpg). El esquema lo manejan las migraciones de Alembic: un cambio de modelo va con su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 - **Frontend:** React + Vite + TypeScript estricto + Tailwind CSS 4. De Radix UI solo están instalados `@radix-ui/react-label` y `@radix-ui/react-slot`; revisá `frontend/package.json` antes de usar otro primitive y justificá cualquier dependencia nueva.
 - **Capas del backend:** endpoints → services → models/schemas, sin repositorios. Detalle en [`backend/AGENTS.md`](../backend/AGENTS.md).
 - **Estructura:** respetar `backend/app/...` y `frontend/src/...` (ver [`arquitectura.md`](arquitectura.md)).
 
 ### Accesibilidad (WCAG 2.2 AA)
 
-Todo componente de frontend tiene que cumplir la Definition of Done de accesibilidad:
+Todo componente de frontend tiene que cumplir estas pautas, que la Definition of Done resume:
 
 1. **Teclado:** navegación completa sin mouse ni gestos táctiles.
 2. **Foco visible:** indicador siempre visible (`focus-visible`).
@@ -30,19 +30,11 @@ Los tests con axe no certifican cumplimiento completo: hace falta revisión manu
 
 ### Verificación final (Definition of Done)
 
-Antes de entregar, verificá que:
-
-- Cumple todos los criterios de aceptación de la historia de usuario.
-- La lógica principal tiene su prueba unitaria o de integración, y los checks de la CI pasan (ver [`README.md`](../README.md#desarrollo-y-checks)).
-- Los componentes visuales cumplen las pautas WCAG 2.2 comprometidas.
-- Usa solo datos sintéticos.
-- Respeta la estructura modular del proyecto.
-
-La DoD completa del equipo está en [`CONTRIBUTING.md`](../CONTRIBUTING.md) y en la plantilla de PR.
+Antes de entregar, verificá la Definition of Done del equipo, que está solo en [`CONTRIBUTING.md`](../CONTRIBUTING.md#definition-of-done). Los checks de la CI se corren como dice [`README.md`](../README.md#desarrollo-y-checks).
 
 ## Requisitos del producto
 
-Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (derechos del paciente). Estado verificado contra el código al 15/10/2026.
+Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (derechos del paciente). Estado verificado contra el código al 20/10/2026.
 
 | Requisito | Estado | Dónde / cuándo |
 |---|---|---|
@@ -56,7 +48,7 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Control de acceso granular y revocable para cuidadores | Pendiente | HU21–HU24 (Sprint 3). |
 | Generación automática de tomas a partir de los horarios | Implementado | HU08 (Sprint 2). `app/services/dose_service.py`, en la zona horaria de cada cuenta. |
 | Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Parcial | HU11 (Sprint 2): recordatorios de tomas por Web Push y correo, con APScheduler en `app/tasks/scheduler.py`. Las tomas pospuestas (HU13) se recuerdan a la nueva hora. Pendientes: alertas de stock y al cuidador (HU20, HU24). |
-| Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Parcial | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13 (Sprint 2). |
+| Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Implementado | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13, `POST /doses/{id}/postpone`. |
 | Resúmenes compartibles sin PDF en el servidor | Pendiente | HU25–HU26 (Sprint 4). Hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |
 | Revocación explícita del enlace compartido | Pendiente | HU28 (Sprint 4). |

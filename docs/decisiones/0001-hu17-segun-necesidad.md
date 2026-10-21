@@ -40,8 +40,8 @@ MediTrace organiza lo que indicó un profesional y no da consejos clínicos. Por
 
 ## Impacto
 
-- **Migración de Alembic:** agrega `schedule_type` con valor por defecto `fixed`, vuelve opcional `frequency_hours` y reemplaza el check de frecuencia. El downgrade solo es seguro si no quedan tratamientos `as_needed`.
-- **Backend:** esquemas de tratamiento, validación de horarios (HU06), generación de tomas (HU08) y el endpoint de registro manual.
+- **Migración de Alembic:** agrega `schedule_type` con valor por defecto `fixed`, vuelve opcional `frequency_hours` y reemplaza el check de frecuencia. Si la toma manual se marca con `scheduled_at` en `NULL`, también vuelve opcional esa columna de `doses`, que hoy es obligatoria (`backend/app/models/dose.py`). El downgrade solo es seguro si no quedan tratamientos `as_needed`.
+- **Backend:** esquemas de tratamiento, validación de horarios (HU06), generación de tomas (HU08), recordatorios (HU11) y posponer (HU13), que hoy suponen que toda toma tiene `scheduled_at`, y el endpoint de registro manual.
 - **Frontend:** formulario y detalle del tratamiento, agenda e historial.
 - **Tests:** crear un `as_needed` sin frecuencia, rechazar uno `fixed` sin frecuencia, rechazar horarios en un `as_needed`, que HU08 no le genere tomas y que la toma manual aparezca en el historial.
-- **Orden de trabajo:** conviene implementar HU17 después de HU08, porque usa su tabla de tomas.
+- **Orden de trabajo:** HU17 usa la tabla de tomas de HU08, que ya está en `main`.

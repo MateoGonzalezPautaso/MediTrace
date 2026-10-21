@@ -4,10 +4,10 @@ Este archivo tiene las reglas que valen para todo el repo. Inspeccionar el códi
 
 ## Qué leer según la tarea
 
-- **Siempre:** este archivo y [`docs/ai-development-rules.md`](docs/ai-development-rules.md) (stack, accesibilidad, Definition of Done y requisitos del producto).
+- **Siempre:** este archivo y [`docs/ai-development-rules.md`](docs/ai-development-rules.md) (stack, accesibilidad y requisitos del producto).
 - **Backend:** [`backend/AGENTS.md`](backend/AGENTS.md).
 - **Frontend:** [`frontend/AGENTS.md`](frontend/AGENTS.md), que define el alcance autorizado y el criterio de las tareas de UI. Para implementar wireframes o mejorar pantallas, responsive, accesibilidad o animaciones, activar además la skill [`.agents/skills/meditrace-frontend/`](.agents/skills/meditrace-frontend/SKILL.md).
-- **Ramas, commits y PR:** [`CONTRIBUTING.md`](CONTRIBUTING.md).
+- **Ramas, commits, PR y Definition of Done:** [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 Cada regla vive en un solo archivo. Si dos archivos se contradicen, avisar en vez de elegir uno.
 

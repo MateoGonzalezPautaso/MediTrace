@@ -7,7 +7,7 @@ Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Inform
 ## Tecnologías
 
 - **Backend:** Python 3.11 + FastAPI.
-- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.0 async (asyncpg). El esquema lo manejan las migraciones de Alembic: al arrancar, el contenedor del backend aplica las pendientes (`alembic upgrade head`).
+- **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.1 async (asyncpg). El esquema lo manejan las migraciones de Alembic: al arrancar, el contenedor del backend aplica las pendientes (`alembic upgrade head`).
 - **Frontend:** React 18 + TypeScript + Vite + Tailwind CSS 4. De Radix UI se usan solo los primitives instalados (`Label` y `Slot`).
 - **Contenedores:** Docker con Compose v2.
 
@@ -33,16 +33,16 @@ Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Inform
    cp .env.example .env
    ```
 
-   Compose funciona sin `.env`: todas las variables de desarrollo ya están en `docker-compose.yml`. Del `.env` de la raíz solo toma `SECRET_KEY`; el resto se lista como referencia. Si vas a correr el backend sin Docker, usá `backend/.env.example` → `backend/.env`.
+   Compose funciona sin `.env`: todas las variables de desarrollo ya están en `docker-compose.yml`. Del `.env` de la raíz toma `SECRET_KEY` y las variables de recordatorios (`FRONTEND_URL`, `VAPID_*`, `SMTP_*` y `MAIL_FROM`); el resto se lista como referencia. Si vas a correr el backend sin Docker, usá `backend/.env.example` → `backend/.env`.
 
    **Recordatorios (HU11).** Para que salgan las notificaciones del navegador y los correos, completá en ese `.env` las variables de la sección «Recordatorios» de `.env.example`:
 
-   - `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`: generalas una vez con `cd backend && python scripts/generate_vapid_keys.py`. Cambiarlas obliga a reactivar las notificaciones en cada navegador.
+   - `VAPID_PUBLIC_KEY` y `VAPID_PRIVATE_KEY`: generalas una vez con `cd backend && python scripts/generate_vapid_keys.py` (necesita las dependencias del backend instaladas) o, con los contenedores levantados, con `docker compose exec backend python scripts/generate_vapid_keys.py`. Cambiarlas obliga a reactivar las notificaciones en cada navegador.
    - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD` y `MAIL_FROM`: los datos de tu servidor de correo. Con Gmail: `smtp.gmail.com`, `587`, `starttls`, tu cuenta y una contraseña de aplicación de Google.
 
    Sin esas variables la app funciona igual y la pantalla de configuración muestra esos canales como no disponibles. Nunca las subas al repositorio.
 
-   `ENVIRONMENT` vale `development` en Compose. Con cualquier otro valor (`production`, `staging`, …) el backend **se niega a arrancar** si `SECRET_KEY` sigue siendo la de ejemplo o si `REFRESH_COOKIE_SECURE` es `false`.
+   `ENVIRONMENT` vale `development` en Compose. Con cualquier otro valor (`production`, `staging`, …) el backend **se niega a arrancar** si `SECRET_KEY` sigue siendo la de ejemplo, si `REFRESH_COOKIE_SECURE` es `false` o si hay `SMTP_HOST` con `SMTP_SECURITY=none`.
 
 3. Levantá el entorno:
 
@@ -173,7 +173,7 @@ Para correr el frontend fuera de Docker contra el backend local, copiá `fronten
 Si cambiás un modelo del backend, generá la migración, revisala a mano e incluila en el mismo PR:
 
 ```bash
-docker compose exec backend alembic revision --autogenerate -m "agregar tabla de tomas"
+docker compose exec backend alembic revision --autogenerate -m "add stock items"
 docker compose exec backend alembic upgrade head
 ```
 
