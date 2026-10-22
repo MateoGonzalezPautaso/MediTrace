@@ -1,4 +1,16 @@
 import { api } from './api';
+
+export interface AsNeededDosePayload {
+  treatment_id: number;
+  quantity: string;
+  occurred_at: string;
+  client_request_id: string;
+}
+
+export async function registerAsNeededDose(payload: AsNeededDosePayload): Promise<Dose> {
+  const response = await api.post<Dose>('/doses/as-needed', payload);
+  return response.data;
+}
 import type { DayDoses, Dose, DoseHistory, DoseHistoryQuery, DosePostponeRequest, DoseSkip } from '../types/dose';
 
 /** Tomas de un día ("AAAA-MM-DD") en orden cronológico (HU08). */

@@ -27,6 +27,10 @@ Resumen de cómo se comporta hoy la app; el detalle y los motivos están en las 
 
 ## Decisiones implementadas
 
+### Compatibilidad del historial con HU17 — 22 de octubre de 2026
+
+Al integrar `main` para preparar la PR de HU16, se conservan las tomas según necesidad de HU17 junto al resumen, calendario y timeline. El backend filtra y ordena por `COALESCE(scheduled_at, occurred_at)` y obtiene el resumen global y la página en la misma sentencia. La timeline usa el mismo instante, conserva «Según necesidad · Sin horario programado» y permite compartir un punto con una toma programada del mismo minuto, sin llamar programado al grupo mixto. Agenda conserva sus recuentos separados. Se ajusta la prueba de HU17 para consultar un día cerrado y se agregan regresiones de orden/paginación/conteo mixto y punto compartido. Pasan Ruff, 676 tests backend sobre SQLite en memoria (4 omitidos), 640 tests frontend, tipos, lint y build. Chrome con datos sintéticos en 1440 y 390 px: fuente visible, punto compartido, carga adicional y foco, sin desbordes ni errores JavaScript; dos auditorías axe sin infracciones. Capturas y reporte en `/tmp/meditrace-pr/`, fuera de Git. La verificación de PostgreSQL del resultado integrado queda para la CI remota.
+
 ### Resumen con barras horizontales — 22 de octubre de 2026
 
 - **Composición:** `DoseHistorySummary` reemplaza la barra segmentada y los cuatro recuentos en columnas por un gráfico de barras horizontales inspirado en la referencia del usuario. Conserva el total del período y los cuatro estados en su orden habitual. Todas las barras parten de cero y comparten una escala con divisiones enteras, ajustada al mayor recuento; cada etiqueta tiene ícono y texto, y cada barra su cantidad exacta a la derecha. Se reutilizan los colores actuales y la trama de «No registradas». Los valores cero no reciben una longitud mínima artificial. Sin puntajes ni interpretación clínica.
@@ -412,3 +416,17 @@ Corrige los problemas P1, P2, P4, P5 y el doble punto de fechas del QA en Chromi
 ### Enlace al historial en la agenda semanal — 21 de octubre de 2026
 
 - El bloque «Vos decidís» usa una columna ajustada al contenido desde 44 rem, en lugar de los 10 rem fijos que cortaban el enlace al historial. El texto explicativo se alinea arriba. En tamaños menores se conserva una sola columna.
+
+### HU17 Según necesidad — 21 de octubre de 2026
+
+- Se conserva la composición de alta/edición de tratamientos, agenda Día/Semana e
+  historial. El alta permite elegir frecuencia fija o según necesidad; la edición
+  conserva ese tipo. La cantidad, duración y consentimiento siguen siendo reales.
+- Los tratamientos según necesidad no muestran frecuencia ni acceso a configurar
+  horarios. El registro se abre en línea desde la herramienta existente de la
+  agenda, consulta tratamientos propios y permite cantidad, fecha y hora en la
+  zona de la cuenta. Incluye carga, vacío con acceso al alta, reintento, validación,
+  rechazo del servidor, consentimiento, éxito, Escape y retorno de foco.
+- La agenda y el historial identifican la toma como según necesidad. El resumen
+  diario cuenta por separado estos registros y conserva los cuatro recuentos
+  exclusivos de tomas programadas. No agrega porcentajes ni interpretaciones.

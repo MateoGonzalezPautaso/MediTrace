@@ -50,6 +50,18 @@ describe('Dose history timeline', () => {
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
 
+  it('groups a manual intake with its scheduled minute while keeping its source explicit', () => {
+    render(<DoseHistoryList timeZone={ZONE} doses={[
+      dose(1, '2026-10-21T23:00:00Z'),
+      dose(2, '2026-10-21T23:00:00Z', { scheduled_at: null, occurred_at: '2026-10-21T20:00:00-03:00' }),
+    ]} />);
+    expect(screen.getAllByRole('heading', { level: 4 })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 4 })).toHaveTextContent('20:00 2 tomas');
+    expect(screen.getByRole('heading', { level: 4 })).not.toHaveTextContent('programadas');
+    expect(screen.getByRole('article', { name: 'Medicamento sintético 2' })).toHaveTextContent('Según necesidad · Sin horario programado');
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+  });
+
   it('groups by the account zone and scheduled minute across a daylight-saving fold', () => {
     render(<DoseHistoryList timeZone="Europe/Madrid" doses={[
       dose(1, '2026-10-25T01:30:00Z'),

@@ -1,4 +1,5 @@
 import type { Dose } from '../../types/dose';
+import { doseInstant } from '../../utils/dose';
 import { formatQuantity } from '../../utils/treatment';
 import { formatTimeInZone } from '../../utils/zonedTime';
 import { formatFullDate } from '../agenda/agendaCalendar';
@@ -30,8 +31,8 @@ function DoseDetails({ dose, timeZone }: { dose: Dose; timeZone: string }) {
 export function DoseHistoryList({ doses, timeZone }: DoseHistoryListProps) {
   const days = new Map<string, Map<string, HistoryMoment>>();
   for (const dose of doses) {
-    const date = historyDate(dose.scheduled_at, timeZone);
-    const time = formatTimeInZone(dose.scheduled_at, timeZone);
+    const date = historyDate(doseInstant(dose), timeZone);
+    const time = formatTimeInZone(doseInstant(dose), timeZone);
     let moments = days.get(date);
     if (!moments) { moments = new Map(); days.set(date, moments); }
     const moment = moments.get(time);
@@ -47,8 +48,8 @@ export function DoseHistoryList({ doses, timeZone }: DoseHistoryListProps) {
           const headingId = `history-moment-${date}-${moment.time.replace(':', '')}`;
           return <li key={moment.time} className="history-moment" aria-labelledby={headingId}>
             <h4 id={headingId} className="history-moment-heading">
-              <time dateTime={moment.doses[0].scheduled_at}>{moment.time}</time>{' '}
-              <span>{moment.doses.length} {moment.doses.length === 1 ? 'toma programada' : 'tomas programadas'}</span>
+              <time dateTime={doseInstant(moment.doses[0])}>{moment.time}</time>{' '}
+              <span>{moment.doses.length} {moment.doses.length === 1 ? 'toma' : 'tomas'}{moment.doses.every((dose) => dose.scheduled_at !== null) ? (moment.doses.length === 1 ? ' programada' : ' programadas') : ''}</span>
             </h4>
             <span className="history-moment-marker" aria-hidden="true" />
             <ul className="history-moment-doses" aria-label={`Tomas de las ${moment.time}`} role="list">
@@ -64,6 +65,7 @@ export function DoseHistoryList({ doses, timeZone }: DoseHistoryListProps) {
                       <span className={`agenda-status ${className}`}><Icon size={16} aria-hidden="true" />{label}</span>
                     </div>
                     <p className="text-sm text-muted">Cantidad: {formatQuantity(dose.quantity)}</p>
+                    {dose.scheduled_at === null ? <p className="text-sm font-semibold">Según necesidad · Sin horario programado</p> : null}
                     <div className="history-dose-detail text-sm text-muted"><DoseDetails dose={dose} timeZone={timeZone} /></div>
                   </article>
                 </li>;

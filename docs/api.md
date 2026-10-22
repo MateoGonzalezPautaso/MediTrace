@@ -108,7 +108,7 @@ GET /api/v1/doses/history?start_date=2026-10-15&end_date=2026-10-21&limit=50&off
 | `limit` | entero | 50 | Entre 1 y 200 |
 | `offset` | entero | 0 | Entre 0 y `9223372036854775807` (máximo de entero de 64 bits) |
 
-Ambos extremos son días completos del calendario de la cuenta. El filtro se aplica a `scheduled_at`, desde el inicio de `start_date` hasta el inicio del día siguiente a `end_date` (exclusivo), con la zona horaria de la cuenta y sus cambios de horario de verano. `registered_at` y `remind_at` no cambian el período de una toma: si se registró otro día o se pospuso hasta después de medianoche, sigue perteneciendo al día programado.
+Ambos extremos son días completos del calendario de la cuenta. El filtro se aplica a `scheduled_at` para tomas programadas y a `occurred_at` para las tomas según necesidad, desde el inicio de `start_date` hasta el inicio del día siguiente a `end_date` (exclusivo), con la zona horaria de la cuenta y sus cambios de horario de verano. `registered_at` y `remind_at` no cambian el período de una toma: si se registró otro día o se pospuso hasta después de medianoche, sigue perteneciendo al día programado o declarado.
 
 La respuesta `HistoryDosesRead` contiene:
 
@@ -119,7 +119,7 @@ La respuesta `HistoryDosesRead` contiene:
 | `last_selectable_date` | Ayer en la zona de la cuenta; hoy y futuro no se admiten |
 | `summary` | `{total, counts: {taken, skipped, postponed, not_registered}}` del período completo, independiente de la página |
 | `available_until` | Último día para el que se pueden generar tomas por adelantado: hoy más 90 días |
-| `doses` | Página de `DoseRead`, ordenada por `scheduled_at DESC, id DESC` |
+| `doses` | Página de `DoseRead`, ordenada por `COALESCE(scheduled_at, occurred_at) DESC, id DESC` |
 | `limit`, `offset` | Paginación aplicada |
 | `has_more` | Si hay otra página dentro del mismo período |
 | `generation_limited_by_consent` | `true` si no hay consentimiento vigente de la versión actual y no se completan nuevas tomas |
@@ -218,3 +218,49 @@ En el backend, una regla de negocio usa `validation_error(...)` de `app/api/erro
 | `offset` | entero | 0 | ≥ 0 |
 
 No hay metadatos de total ni enlaces de página: la respuesta es la lista.
+
+## HU17 Tratamientos y tomas según necesidad
+
+`POST /treatments` acepta `schedule_type`: `fixed` (por defecto, compatible con
+clientes anteriores) o `as_needed`. El detalle y listado devuelven este campo.
+Un tratamiento `as_needed` omite `frequency_hours` o lo envía como `null`; uno
+`fixed` requiere la frecuencia positiva vigente. El tipo se elige al crear y se
+conserva en la edición. `PATCH /treatments/{id}` permite editar los demás campos de
+un tratamiento según necesidad con frecuencia nula; rechaza frecuencia u horarios
+fijos en él. Los tratamientos existentes conservan el tipo `fixed`.
+
+`GET /treatments/{id}/schedule` para un `as_needed` devuelve `frequency_hours: null`,
+`required_times: 0` y `times: []`. Intentar guardar horarios devuelve 422.
+
+### Registrar una toma manual
+
+`POST /doses/as-needed`, con sesión y consentimiento vigente, devuelve 201:
+
+```json
+{
+  "treatment_id": 12,
+  "quantity": "0.5",
+  "occurred_at": "2026-10-21T12:30:00-03:00",
+  "client_request_id": "dc9c0039-854d-46d0-8d1e-fd7892e81979"
+}
+```
+
+El tratamiento debe ser propio y de tipo `as_needed`. La cantidad es positiva y
+admite la misma precisión que el tratamiento. `occurred_at` incluye zona horaria,
+no puede ser futura y debe pertenecer al período del tratamiento, interpretado en
+la zona de la cuenta. Se permite registrar una toma pasada de un tratamiento
+finalizado si ocurrió dentro de ese período.
+
+La respuesta es `DoseRead`: `scheduled_at: null`, `occurred_at` en UTC, estado
+`taken`, cantidad y medicamento fijados en la toma. `registered_at` es el instante
+del registro en el servidor; no se confunde con la hora declarada de la toma.
+`client_request_id` es un UUID de la operación: repetirlo con el mismo contenido
+devuelve la misma toma, sin duplicar datos ni auditoría. Reutilizarlo con otro
+contenido devuelve 409. La identidad siempre sale de la sesión.
+
+Agenda e historial incluyen estas tomas por `occurred_at`; las programadas siguen
+ordenándose por `scheduled_at`. Los consumidores deben usar el instante no nulo y
+mostrar la distinción. Una toma manual no se pospone ni se convierte en omitida.
+No genera horarios, pendientes ni recordatorios. Para HU16, los recuentos de tomas
+programadas deben filtrar `scheduled_at IS NOT NULL`; las manuales se cuentan por
+separado, sin incluirlas en el denominador de un porcentaje de tomas programadas.

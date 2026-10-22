@@ -113,7 +113,7 @@ export function DoseHistoryPage() {
               <h2 ref={resultRef} tabIndex={-1} id="history-results-title" className="history-results-heading text-xl font-semibold">Detalle de las tomas</h2>
               {history.doses.length > 0 ? <p className="text-sm text-muted">Mostrando {history.doses.length} de {history.summary.total} tomas</p> : null}
             </div>
-            <p className="mt-1 text-sm text-muted">De la más reciente a la más antigua. Las tomas de la misma fecha y hora comparten un punto.</p>
+            <p className="mt-1 text-sm text-muted">De la más reciente a la más antigua, por horario programado o por fecha y hora de la toma según necesidad. Las tomas de la misma fecha y hora comparten un punto.</p>
             {history.doses.length > 0 ? <DoseHistoryList doses={history.doses} timeZone={history.timezone} /> : <div className="history-empty">
               <History size={30} aria-hidden="true" className="text-focus" />
               <h3 className="mt-3 text-lg font-semibold">{consentLimited ? 'No hay tomas guardadas para mostrar' : 'No hay tomas programadas en este período'}</h3>

@@ -6,7 +6,8 @@ export interface TreatmentDetail {
   id: number;
   medication: Medication;
   quantity: string;
-  frequency_hours: number;
+  schedule_type?: 'fixed' | 'as_needed';
+  frequency_hours: number | null;
   start_date: string;
   end_date: string | null;
   is_continuous: boolean;
@@ -19,7 +20,8 @@ export interface TreatmentDetail {
 export interface TreatmentPayload {
   medication_id: number;
   quantity: string;
-  frequency_hours: number;
+  schedule_type?: 'fixed' | 'as_needed';
+  frequency_hours: number | null;
   start_date: string;
   end_date: string | null;
   is_continuous: boolean;

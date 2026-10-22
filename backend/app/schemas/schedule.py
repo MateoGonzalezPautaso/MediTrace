@@ -108,13 +108,13 @@ class ScheduleUpdate(BaseModel):
 
 class ScheduleRead(BaseModel):
     treatment_id: int
-    frequency_hours: int
+    frequency_hours: int | None
     times: list[time]
 
     @computed_field  # type: ignore[prop-decorator]
     @property
     def required_times(self) -> int:
-        return required_times_per_day(self.frequency_hours)
+        return 0 if self.frequency_hours is None else required_times_per_day(self.frequency_hours)
 
     @field_serializer("times")
     def serialize_times(self, times: list[time]) -> list[str]:

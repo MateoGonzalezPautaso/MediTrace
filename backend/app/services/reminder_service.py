@@ -382,6 +382,7 @@ async def next_reminder(db: AsyncSession, user: User) -> NextReminderRead:
             .where(
                 Dose.user_id == user.id,
                 Dose.status.in_(REMINDED_STATUSES),
+                Dose.scheduled_at.is_not(None),
                 REMIND_AT > now,
                 REMIND_AT <= now + timedelta(days=NEXT_REMINDER_DAYS),
                 DoseReminder.id.is_(None),
@@ -438,6 +439,7 @@ async def _due_doses(db: AsyncSession, now: datetime) -> list[DueDose]:
         )
         .where(
             Dose.status.in_(REMINDED_STATUSES),
+            Dose.scheduled_at.is_not(None),
             REMIND_AT <= now,
             REMIND_AT > now - grace,
             DoseReminder.id.is_(None),

@@ -16,7 +16,9 @@ export interface Dose {
   id: number;
   treatment_id: number;
   /** Instante de la toma en UTC. */
-  scheduled_at: string;
+  scheduled_at: string | null;
+  /** Self-reported intake time for an unscheduled dose (HU17). */
+  occurred_at?: string | null;
   /** Horario de la toma en la zona de la cuenta, "HH:MM". */
   local_time: string;
   status: DoseStatus;

@@ -98,6 +98,13 @@ class Dose(Base):
             name="ck_dose_fixed_medication",
         ),
         CheckConstraint("quantity IS NULL OR quantity > 0", name="ck_dose_quantity_positive"),
+        UniqueConstraint("user_id", "client_request_id", name="uq_doses_user_client_request"),
+        CheckConstraint(
+            "(scheduled_at IS NOT NULL AND occurred_at IS NULL AND client_request_id IS NULL) OR "
+            "(scheduled_at IS NULL AND occurred_at IS NOT NULL AND client_request_id IS NOT NULL "
+            "AND status = 'taken' AND medication_id IS NOT NULL AND quantity IS NOT NULL)",
+            name="ck_dose_origin",
+        ),
         # Same account as the dose, like the medication of a treatment.
         ForeignKeyConstraint(
             ["medication_id", "user_id"],
@@ -112,7 +119,7 @@ class Dose(Base):
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
     )
     treatment_id: Mapped[int] = mapped_column(ForeignKey("treatments.id", ondelete="CASCADE"))
-    scheduled_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(
         String(16), default=DoseStatus.NOT_REGISTERED.value,
         server_default=DoseStatus.NOT_REGISTERED.value,
@@ -137,3 +144,5 @@ class Dose(Base):
     # follows the treatment: future doses take the treatment's current values.
     medication_id: Mapped[int | None] = mapped_column(nullable=True, default=None)
     quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True, default=None)
+    occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    client_request_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))

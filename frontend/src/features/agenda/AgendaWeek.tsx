@@ -5,6 +5,7 @@ import { ArrowRight } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { useDayDoses } from '../../hooks/useDayDoses';
 import type { DayDoses, Dose } from '../../types/dose';
+import { doseInstant } from '../../utils/dose';
 import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
 import { formatFullDate, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate } from './agendaCalendar';
 
@@ -36,7 +37,7 @@ function WeekDoseItems({ doses }: { doses: Dose[] }) {
     <ol className="agenda-week-dose-items">
       {doses.map((dose) => (
         <li key={dose.id} className="agenda-week-dose">
-          <time dateTime={dose.scheduled_at} className="agenda-week-dose-time">{dose.local_time}</time>
+          <time dateTime={doseInstant(dose)} className="agenda-week-dose-time">{dose.local_time}</time>
           <p className="agenda-week-dose-name" title={dose.medication.name}>{dose.medication.name}</p>
         </li>
       ))}

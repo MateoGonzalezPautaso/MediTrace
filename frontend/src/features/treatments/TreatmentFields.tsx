@@ -6,6 +6,7 @@ import type { TreatmentFormErrors, TreatmentFormField, TreatmentFormValues } fro
 import type { Medication } from '../../types/medication';
 
 interface TreatmentFieldsProps {
+  allowScheduleType?: boolean;
   medications: Medication[];
   values: TreatmentFormValues;
   errors: TreatmentFormErrors;
@@ -18,7 +19,7 @@ interface TreatmentFieldsProps {
  * edición de un tratamiento (HU07 y HU09), así las etiquetas, la ayuda y los
  * mensajes de error son idénticos en las dos pantallas.
  */
-export function TreatmentFields({ medications, values, errors, isSubmitting, onChange }: TreatmentFieldsProps) {
+export function TreatmentFields({ medications, values, errors, isSubmitting, onChange, allowScheduleType = false }: TreatmentFieldsProps) {
   const id = useId();
   const medicationId = `medication-${id}`;
   const continuousId = `continuous-${id}`;
@@ -27,6 +28,17 @@ export function TreatmentFields({ medications, values, errors, isSubmitting, onC
     <>
       <fieldset className="treatment-create-section">
         <legend className="text-xl font-semibold">Medicamento y toma</legend>
+        {allowScheduleType ? (
+          <label className="flex flex-col gap-2 font-semibold" htmlFor={`schedule-type-${id}`}>
+            Tipo de tratamiento
+            <select id={`schedule-type-${id}`} name="schedule_type" value={values.schedule_type ?? 'fixed'}
+              disabled={isSubmitting} onChange={(event) => onChange('schedule_type', event.target.value === 'as_needed' ? 'as_needed' : 'fixed')}
+              className="min-h-12 w-full rounded-md border border-control-border bg-surface px-3 py-2 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+              <option value="fixed">Con frecuencia fija</option>
+              <option value="as_needed">Según necesidad</option>
+            </select>
+          </label>
+        ) : values.schedule_type === 'as_needed' ? <p>Tratamiento según necesidad, sin horarios fijos.</p> : null}
         <div className="flex flex-col gap-2">
           <label htmlFor={medicationId} className="font-semibold text-ink">
             Medicamento <span aria-hidden="true" className="text-danger">*</span>
@@ -55,11 +67,11 @@ export function TreatmentFields({ medications, values, errors, isSubmitting, onC
             min="0.001" max="999999999.999" step="0.001" value={values.quantity}
             hint="Indicá la cantidad en las unidades de tu medicamento (por ejemplo, comprimidos o ml), según tu indicación profesional."
             onChange={(value) => onChange('quantity', value)} error={errors.quantity} isSubmitting={isSubmitting} />
-          <TextField appearance="brand" label="Frecuencia (cada cuántas horas)" name="frequency_hours" type="number"
+          {values.schedule_type !== 'as_needed' && <TextField appearance="brand" label="Frecuencia (cada cuántas horas)" name="frequency_hours" type="number"
             autoComplete="off" min="1" max="2147483647" step="1" value={values.frequency_hours}
             hint="Por ejemplo, 8 para cada 8 horas o 24 para una vez al día."
             onChange={(value) => onChange('frequency_hours', value)}
-            error={errors.frequency_hours} isSubmitting={isSubmitting} />
+            error={errors.frequency_hours} isSubmitting={isSubmitting} />}
         </div>
       </fieldset>
       <fieldset className="treatment-create-section">
