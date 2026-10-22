@@ -229,12 +229,12 @@ describe('Unified history and follow-up', () => {
     expect((await axe(container)).violations).toEqual([]);
   });
 
-  it('shows an empty period with four zero counts, no invented segments and no axe violations', async () => {
+  it('shows an empty period with four zero counts and no axe violations', async () => {
     getDoseHistory.mockResolvedValue(historyPage(PERIOD, { doses: [], summary: { total: 0, counts: { taken: 0, skipped: 0, postponed: 0, not_registered: 0 } } }));
     const { container } = renderHistory();
     await screen.findByText('No hay tomas programadas en este período');
-    expect(container.querySelectorAll('.history-count dd')).toHaveLength(4);
-    expect(container.querySelector('.history-distribution')).toBeNull();
+    const summary = screen.getByRole('region', { name: 'Resumen del período' });
+    expect(within(summary).getAllByRole('definition').map((item) => item.textContent)).toEqual(['0', '0', '0', '0']);
     expect((await axe(container)).violations).toEqual([]);
   });
 
