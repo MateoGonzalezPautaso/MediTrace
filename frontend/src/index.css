@@ -22,6 +22,20 @@
 }
 
 @layer components {
+  .history-period-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1.25rem; }
+  .history-range-trigger { max-width: 100%; text-align: left; }
+  .history-range-trigger span { min-width: 0; white-space: normal; }
+  .history-range-trigger svg { flex-shrink: 0; }
+  .history-presets { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .history-presets [aria-pressed="true"] { background: var(--color-landing-soft); border-color: var(--color-focus); color: var(--color-focus); }
+  .history-calendar-selection { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: 1rem; padding: .75rem; background: var(--color-landing-soft); border-radius: .5rem; font-size: .875rem; }
+  .history-calendar-selection span, .history-calendar-selection strong { display: block; }
+  .history-calendar-selection strong { margin-top: .25rem; }
+  .agenda-calendar-days .agenda-calendar-day[data-range="true"] { background: var(--color-landing-soft); border-radius: 0; }
+  .agenda-calendar-days .agenda-calendar-day[data-endpoint="true"] { background: var(--color-focus); color: var(--color-surface); border-radius: .375rem; font-weight: 700; }
+  .agenda-calendar-days .agenda-calendar-day[data-endpoint="true"]:hover { background: var(--color-brand); }
+  .agenda-calendar-actions { flex-wrap: wrap; gap: .75rem; }
+  @media (max-width: 24rem) { .history-calendar-selection { grid-template-columns: minmax(0, 1fr); } }
   .history-content { max-width: 78rem; }
   .history-filter { margin-top: 2rem; padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .75rem; background: var(--color-surface); }
   .history-period-form { display: grid; align-items: start; gap: 1rem; margin-top: 1.25rem; }
