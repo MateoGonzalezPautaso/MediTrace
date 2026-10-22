@@ -7,6 +7,7 @@ import { useMedications } from '../../hooks/useMedications';
 import type { Medication, MedicationPayload } from '../../types/medication';
 import { MedicationForm } from './MedicationForm';
 import { MedicationItem } from './MedicationItem';
+import { CatalogSearch } from './CatalogSearch';
 
 export function MedicationsPage() {
   const {
@@ -15,6 +16,7 @@ export function MedicationsPage() {
     loadError,
     reload,
     createMedication,
+    addFromCatalog,
     updateMedication,
     removeMedication,
   } = useMedications();
@@ -59,7 +61,7 @@ export function MedicationsPage() {
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Mis medicamentos</h1>
           <p className="mt-2 max-w-2xl text-muted">
-            Registrá el nombre y la presentación para usarlos en tus tratamientos.
+            Elegí medicamentos del catálogo compartido o cargalos manualmente para usarlos en tus tratamientos.
           </p>
           <a href="#medication-create" className="medication-form-link" onClick={(event) => { event.preventDefault(); focusCreateForm(); }}>
             Ir al formulario<ArrowDown className="size-4 shrink-0" aria-hidden="true" />
@@ -113,6 +115,11 @@ export function MedicationsPage() {
           <div className="medication-section-heading">
             <h2 id="agregar-titulo" className="text-xl font-semibold">Agregar medicamento</h2>
           </div>
+          <a href="#manual-medication" className="mb-4 inline-flex min-h-11 items-center font-semibold text-focus underline"
+            onClick={(event) => { event.preventDefault(); focusCreateForm(); }}>Cargar un medicamento manualmente</a>
+          <CatalogSearch selectedIds={medications.flatMap((item) => item.catalog_medication_id ? [item.catalog_medication_id] : [])}
+            onSelect={async (item) => { await addFromCatalog(item.id); }} />
+          <h3 id="manual-medication" className="mb-3 mt-8 text-lg font-semibold">Cargar manualmente</h3>
           <p className="mb-6 text-sm text-muted">
             Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.
           </p>

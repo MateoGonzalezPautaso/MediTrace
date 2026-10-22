@@ -66,3 +66,21 @@ El tratamiento finalizado se muestra en solo lectura, sin formulario ni campos h
 Los horarios solo se editan si existen. La cantidad de horarios requeridos se deriva de la frecuencia (`requiredTimesFor`, espeja `required_times_per_day`); no se autoajustan al cambiar la frecuencia, se validan al enviar para no alterar lo que la persona está escribiendo. Se conservan validación de fecha, mensajes `422` por campo y por grupo de horarios, consentimiento, bloqueo durante envío, foco al primer error y limpieza de la confirmación al editar. Tras el éxito se permanece en la página con una confirmación y un enlace al detalle; no se reinicia el formulario y el bloque de contexto (medicamento, presentación y configuración actual) muestra lo guardado, también después de volver a editar. Los estilos `treatment-full-actions` quedan locales al detalle. Sin endpoints faltantes ni cambios de backend. Los tests de `TreatmentEditPage.test.tsx` cubren encuadre, título, ocultar horarios sin horarios, bloqueo por frecuencia, validación de fecha, `422` por campo y de horarios, consentimiento, limpieza de confirmación, solo lectura de finalizados, reintentos, id inválido y navegación desde el detalle. Resultados y límites de QA en `docs/ui-decisions.md`.
 
 Desde el 15/10/2026, «Configurar horarios» y «Editar tratamiento» calculan los horarios desde el primero cuando la frecuencia reparte el día: cargar el horario 1 completa los vacíos y los ya calculados, y «Calcular desde el horario 1» recalcula todos. Detalle en `docs/ui-decisions.md` («Horarios calculados desde el primero»). Los horarios se escriben en formato 24 horas con `TimeField` («Horarios en formato 24 horas»).
+
+## Selección desde el catálogo compartido — 22/10/2026
+
+`TreatmentFields` conserva el selector de medicamentos personales y agrega
+`CatalogSearch` en alta y edición. La persona puede incorporar y seleccionar
+una presentación del VNM desde el mismo formulario, incluso con la lista
+personal vacía. `POST /medications/from-catalog` devuelve el id personal que
+recibe el contrato existente de tratamientos. La operación deshabilita el
+resto de los controles mientras guarda, mantiene los valores ya cargados y
+nunca completa cantidad, frecuencia ni horarios. La búsqueda funciona por
+Enter o botón, sin formularios anidados; muestra fuente, fecha, composición,
+forma, envase y laboratorio. La carga manual sigue disponible en Medicamentos.
+
+Después de seleccionar una presentación desde un tratamiento, el buscador se
+cierra, muestra una confirmación y devuelve el foco al selector de medicamento.
+Esto mantiene accesibles los campos de cantidad y frecuencia sin recorrer
+los resultados. La mejora pasó los 72 tests de las pantallas afectadas, tipos,
+lint, build y la revisión de navegador.

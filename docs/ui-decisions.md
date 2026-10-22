@@ -430,3 +430,56 @@ Corrige los problemas P1, P2, P4, P5 y el doble punto de fechas del QA en Chromi
 - La agenda y el historial identifican la toma como según necesidad. El resumen
   diario cuenta por separado estos registros y conserva los cuatro recuentos
   exclusivos de tomas programadas. No agrega porcentajes ni interpretaciones.
+
+
+## Catálogo compartido del VNM — 22/10/2026
+
+Se conserva la composición de Medicamentos: lista personal y tarjeta de alta,
+apiladas en celular. La tarjeta incorpora búsqueda por nombre, composición,
+laboratorio o código; la carga manual conserva su formulario y un enlace previo
+a los resultados para acceder sin recorrerlos. Las tarjetas muestran nombre,
+composición, forma, envase y laboratorio para distinguir presentaciones de una
+misma marca. Los códigos ausentes no se inventan; la composición truncada se
+advierte con texto. La fuente y la fecha de extracción se muestran después de
+buscar, junto al alcance de la información de disponibilidad.
+
+`CatalogSearch` usa controles nativos, botón o Enter para buscar y paginación
+servidor de a 20. Descarta respuestas tardías y permite reintentar; los errores
+reciben foco y los de consentimiento enlazan a privacidad. Al terminar la
+búsqueda se enfoca el recuento; después de agregar se vuelve al buscador. Las
+selecciones compartidas son de solo lectura y conservan su copia personal; se
+mantienen edición y borrado de manuales y la confirmación de eliminación.
+
+El mismo componente aparece en `TreatmentFields`, tanto en alta como edición,
+dentro de un desplegable nativo inicialmente abierto. El alta permite empezar
+con la lista personal vacía. La selección agrega y elige la opción personal sin
+completar cantidad, frecuencia ni horarios ni borrar campos ya escritos. Se
+bloquean controles y envío mientras se guarda la selección. No se agregaron
+rutas, dependencias, cambios de sesión, tokens ni layouts. `.catalog-*` limita
+los estilos nuevos a esta función.
+
+Verificación: tipos, lint, 647 tests y build de frontend aprobados en el
+contenedor con las dependencias del lockfile. Backend: ruff, 682 tests aprobados
+y 5 omitidos por necesitar PostgreSQL en SQLite; 687 aprobados en PostgreSQL
+15 sobre una base descartable, incluidos migraciones y concurrencia. La
+migración `0010` se aplicó en desarrollo y se importaron 15.866 presentaciones;
+repetir la carga fue idempotente y se conservaron los conteos previos de
+medicamentos, tratamientos y tomas. La suite emite warnings previos de React
+`act` en Agenda; el build conserva la advertencia de tamaño del bundle.
+
+QA con Chromium 155 y respuestas de API sintéticas aisladas: Medicamentos a
+1440×1000, 768×1024, 390×844 y 320×740; alta de tratamiento a 1440×1000, 390×844
+y 320×740; edición en escritorio. Se revisaron presentación extensa, composición
+incompleta, paginación, selección por teclado, datos importados de solo lectura,
+lista personal vacía, búsqueda vacía, error de red y consentimiento, bloqueo de
+envío, texto al 200% a 768 y 320 CSS px y movimiento reducido. Sin desbordamiento
+general ni errores JavaScript. Catorce auditorías axe en navegador sin
+infracciones. Capturas, script y reporte en `/tmp/meditrace-catalog-qa/`, fuera de
+Git. No se probó lector de pantalla, dispositivo físico ni zoom nativo; axe no
+certifica cumplimiento completo de WCAG.
+
+Después de seleccionar una presentación desde un tratamiento, el buscador se
+cierra, muestra una confirmación y devuelve el foco al selector de medicamento.
+Esto mantiene accesibles los campos de cantidad y frecuencia sin recorrer
+los resultados. La mejora pasó los 72 tests de las pantallas afectadas, tipos,
+lint, build y la revisión de navegador.

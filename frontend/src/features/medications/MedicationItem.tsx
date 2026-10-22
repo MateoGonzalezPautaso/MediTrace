@@ -108,6 +108,10 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
         <div className="min-w-0">
           <h3 className="text-lg font-semibold break-words">{medication.name}</h3>
           <p className="mt-1 text-muted break-words">{medication.presentation}</p>
+          {medication.catalog_snapshot ? <>
+            <p className="mt-2 text-sm text-muted">Del catálogo · {medication.catalog_snapshot.laboratory}</p>
+            {medication.catalog_snapshot.composition_is_truncated ? <p className="mt-1 text-sm font-medium">Composición incompleta en la fuente importada. Verificá el envase.</p> : null}
+          </> : null}
         </div>
       </div>
 
@@ -162,7 +166,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
         </div>
       ) : (
         <div className="medication-item-actions">
-          <Button
+          {!medication.catalog_medication_id ? <Button
             appearance="brand"
             data-action="edit"
             type="button"
@@ -175,7 +179,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
           >
             <Pencil className="size-4 shrink-0" aria-hidden="true" />
             Editar
-          </Button>
+          </Button> : <p className="text-sm text-muted">Datos del catálogo de solo lectura.</p>}
           <Button
             appearance="brand"
             data-action="delete"

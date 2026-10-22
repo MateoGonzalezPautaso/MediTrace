@@ -1,6 +1,6 @@
 # Medicamentos
 
-`/medicamentos` presenta el catálogo personal y el formulario de alta siempre visible. Usa `AgendaShell`, con Medicamentos como sección actual, el logo real y los tokens existentes. No agrega dependencias.
+`/medicamentos` presenta la lista personal, la búsqueda compartida del VNM y el formulario de alta manual. Usa `AgendaShell`, con Medicamentos como sección actual, el logo real y los tokens existentes. No agrega dependencias.
 
 ## Composición y accesibilidad
 
@@ -23,10 +23,43 @@
 | Editar | `PATCH /medications/{id}` | Actualiza los dos campos existentes; no envía una edición sin cambios. |
 | Eliminar | `DELETE /medications/{id}` | Requiere confirmación; conserva el elemento ante un rechazo. |
 
-`types/medication.ts` devuelve `id`, `name`, `presentation` y `created_at`. No incluye stock, estado clínico, dosis ni asociaciones a tratamientos. La pantalla no infiere esas propiedades. Los duplicados, el rechazo de eliminación por un tratamiento activo y el consentimiento requerido se comunican desde los errores reales de la API. Esta composición no necesita contratos nuevos.
+`types/medication.ts` devuelve `id`, `name`, `presentation`, `created_at` y los datos opcionales `catalog_medication_id` y `catalog_snapshot`. No incluye stock, estado clínico, dosis ni asociaciones a tratamientos. La pantalla no infiere esas propiedades. Los duplicados, el rechazo de eliminación por un tratamiento activo y el consentimiento requerido se comunican desde los errores reales de la API.
 
-Los datos sintéticos pertenecen exclusivamente a tests y sesiones aisladas de navegador; la pantalla usa los servicios de producción y el manejo existente de sesión. La integración no modifica backend, contratos ni infraestructura.
+Los datos sintéticos pertenecen exclusivamente a tests y sesiones aisladas de navegador; la pantalla usa los servicios de producción y el manejo existente de sesión. La feature agrega el catálogo y su importación en el backend, con la migración `0010`.
 
 ## Verificación
 
 Tests de interacción en `frontend/tests/MedicationsPage.test.tsx`: operaciones reales de los servicios, validación, errores, consentimiento, foco, Escape, encuadre, variantes de URL y respuestas tardías de carga. El QA visual y las capturas se guardan fuera de Git; el resumen de la verificación realizada figura en `docs/ui-decisions.md`. Axe no certifica cumplimiento completo de WCAG.
+
+## Catálogo compartido — 22/10/2026
+
+`CatalogSearch.tsx` usa `services/catalogService.ts` y `types/catalog.ts` para
+consultar `GET /medication-catalog` y agregar mediante
+`POST /medications/from-catalog`. La búsqueda explícita funciona con Enter y
+botón; consulta de a 20 resultados, cancela pedidos anteriores y descarta sus
+respuestas tardías. Muestra composición, forma, envase, laboratorio, código de
+barras opcional y procedencia fechada. Advierte composiciones incompletas.
+El enlace de carga manual permanece antes de los resultados para acceder al
+formulario sin recorrer toda la lista.
+
+Las selecciones mantienen una copia personal, son de solo lectura y pueden
+eliminarse con las reglas existentes. `useMedications.addFromCatalog` combina
+las altas con una lista pendiente sin perderlas ni duplicarlas. Reincorporar un
+producto existente recupera la misma selección. Buscar no completa dosis.
+
+El componente se reutiliza dentro de `TreatmentFields` en alta y edición;
+no anida formularios. Seleccionar agrega una opción personal y la elige sin
+borrar el resto del formulario. Durante esa escritura se deshabilitan el envío
+y los controles. El alta permite empezar con la lista personal vacía.
+
+El foco pasa al recuento al terminar una búsqueda, al aviso después de un
+rechazo y al buscador después de agregar. Los errores de consentimiento
+incluyen el enlace real a privacidad. La fuente y las actualizaciones están en
+[`docs/catalogo-medicamentos.md`](../../../../docs/catalogo-medicamentos.md).
+Tests nuevos: `CatalogSearch.test.tsx`, además de las regresiones existentes.
+
+Después de seleccionar una presentación desde un tratamiento, el buscador se
+cierra, muestra una confirmación y devuelve el foco al selector de medicamento.
+Esto mantiene accesibles los campos de cantidad y frecuencia sin recorrer
+los resultados. La mejora pasó los 72 tests de las pantallas afectadas, tipos,
+lint, build y la revisión de navegador.

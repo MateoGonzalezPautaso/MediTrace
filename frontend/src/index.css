@@ -1078,3 +1078,12 @@ html[data-high-contrast="true"] {
     .treatment-schedule-actions > button { width: auto; }
   }
 }
+
+/* Shared catalog search in medications and treatment forms. */
+.catalog-search { min-width: 0; }
+.catalog-search-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; margin-top: 1rem; }
+.catalog-search-controls > label { flex-basis: 14rem; }
+.catalog-result { display: flex; flex-wrap: wrap; align-items: start; gap: 1rem; padding: 1rem; border: 1px solid var(--color-control-border); border-radius: 0.75rem; background: var(--color-surface); overflow-wrap: anywhere; }
+.catalog-result > div { flex-basis: 15rem; }
+.catalog-result > button { max-width: 100%; white-space: normal; }
+.catalog-treatment { min-width: 0; border-top: 1px solid var(--color-control-border); }
