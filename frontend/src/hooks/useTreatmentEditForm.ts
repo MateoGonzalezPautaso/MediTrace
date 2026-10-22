@@ -196,7 +196,7 @@ export function useTreatmentEditForm(
       await onSubmit({
         medication_id: Number(values.medication_id),
         quantity: values.quantity,
-        frequency_hours: frequencyHours,
+        frequency_hours: values.schedule_type === 'as_needed' ? null : frequencyHours,
         start_date: values.start_date,
         end_date: values.is_continuous ? null : values.end_date,
         is_continuous: values.is_continuous,

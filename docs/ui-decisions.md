@@ -380,3 +380,17 @@ Corrige los problemas P1, P2, P4, P5 y el doble punto de fechas del QA en Chromi
 ### Enlace al historial en la agenda semanal — 21 de octubre de 2026
 
 - El bloque «Vos decidís» usa una columna ajustada al contenido desde 44 rem, en lugar de los 10 rem fijos que cortaban el enlace al historial. El texto explicativo se alinea arriba. En tamaños menores se conserva una sola columna.
+
+### HU17 Según necesidad — 21 de octubre de 2026
+
+- Se conserva la composición de alta/edición de tratamientos, agenda Día/Semana e
+  historial. El alta permite elegir frecuencia fija o según necesidad; la edición
+  conserva ese tipo. La cantidad, duración y consentimiento siguen siendo reales.
+- Los tratamientos según necesidad no muestran frecuencia ni acceso a configurar
+  horarios. El registro se abre en línea desde la herramienta existente de la
+  agenda, consulta tratamientos propios y permite cantidad, fecha y hora en la
+  zona de la cuenta. Incluye carga, vacío con acceso al alta, reintento, validación,
+  rechazo del servidor, consentimiento, éxito, Escape y retorno de foco.
+- La agenda y el historial identifican la toma como según necesidad. El resumen
+  diario cuenta por separado estos registros y conserva los cuatro recuentos
+  exclusivos de tomas programadas. No agrega porcentajes ni interpretaciones.

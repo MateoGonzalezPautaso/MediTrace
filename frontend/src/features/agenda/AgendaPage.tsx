@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Construction, Package, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Construction, Package } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -6,6 +6,10 @@ import { Button } from '../../components/ui/Button';
 import { useDayDoses } from '../../hooks/useDayDoses';
 import { useNextReminder } from '../../hooks/useNextReminder';
 import type { Dose } from '../../types/dose';
+import { doseInstant } from '../../utils/dose';
+import { browserTimeZone } from '../../utils/timeZone';
+import { historyDate } from '../doses/historyDates';
+import { AsNeededSection } from './AsNeededSection';
 import { AgendaDaySummary } from './AgendaDaySummary';
 import { AgendaDosesSection } from './AgendaDosesSection';
 import { AgendaNextReminder } from './AgendaNextReminder';
@@ -66,6 +70,12 @@ export function AgendaPage() {
     setDoseUpdates((current) => current + 1);
   }
 
+  function handleAsNeededRegistered(dose: Dose) {
+    setSelectedDate(historyDate(doseInstant(dose), day?.timezone ?? browserTimeZone() ?? 'UTC'));
+    reloadDoses();
+    setDoseUpdates((current) => current + 1);
+  }
+
   function openDay(value: string) {
     focusDayOnOpen.current = true;
     setSelectedDate(value);
@@ -119,13 +129,7 @@ export function AgendaPage() {
           <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={handleDoseUpdated}
             onDosePostponed={handleDoseUpdated} headingRef={dayHeadingRef} targetDoseId={opening?.doseId ?? null} />
 
-          <section className="mt-6" aria-labelledby="agenda-as-needed-title">
-            <h2 id="agenda-as-needed-title" className="text-xl font-semibold">Según necesidad</h2>
-            <p id="agenda-as-needed-help" className="mt-2 text-sm text-muted">Las tomas sin horario fijo no generan pendientes. Su consulta y registro están en progreso.</p>
-            <Button appearance="brand" variant="secondary" disabled className="mt-3" aria-describedby="agenda-as-needed-help">
-              <Plus size={20} aria-hidden="true" /> Registrar toma según necesidad
-            </Button>
-          </section>
+          <AsNeededSection ready={day !== null} timeZone={day?.timezone ?? browserTimeZone() ?? 'UTC'} onRegistered={handleAsNeededRegistered} />
         </div>
 
         <aside className="agenda-summary" aria-label="Resumen del día y ayuda">
@@ -149,7 +153,7 @@ export function AgendaPage() {
           </section>
         </aside>
       </div>}
-      {isWeekView && <AgendaWeekSupport selectedDate={selectedDate} day={day} loadError={dosesError} nextReminder={nextReminder} />}
+      {isWeekView && <AgendaWeekSupport selectedDate={selectedDate} day={day} loadError={dosesError} nextReminder={nextReminder} onAsNeededRegistered={handleAsNeededRegistered} />}
       <footer className="agenda-footer">
         Los registros son autorreportes: no verifican la ingesta. MediTrace no realiza diagnósticos ni ajusta dosis; no sustituye la consulta profesional ni los canales de urgencia.
       </footer>

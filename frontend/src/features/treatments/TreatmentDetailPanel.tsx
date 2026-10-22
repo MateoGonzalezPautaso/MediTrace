@@ -45,7 +45,7 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
           </div>
         </dl>
         <div className="mt-5" aria-live="polite" aria-busy={isLoading}>
-          {isLoading ? <p className="text-muted">Cargando los horarios…</p> : loadError !== null ? (
+          {treatment.schedule_type === 'as_needed' ? <p>Sin horarios fijos. Registrá cada toma desde la agenda.</p> : isLoading ? <p className="text-muted">Cargando los horarios…</p> : loadError !== null ? (
             <div className="flex flex-col items-start gap-3">
               <Alert tone="error" title="No pudimos cargar los horarios"><p>{loadError}</p></Alert>
               <Button appearance="brand" variant="secondary" onClick={reload}>Reintentar horarios</Button>
@@ -79,7 +79,7 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
               <Link to={`/tratamientos/${treatment.id}/editar`}><Pencil size={19} aria-hidden="true" />Editar tratamiento</Link>
             </Button>
           ) : null}
-          {treatment.status === 'active' && !hasNoSchedule ? (
+          {treatment.schedule_type !== 'as_needed' && treatment.status === 'active' && !hasNoSchedule ? (
             <Button appearance="brand" asChild>
               <Link to={`/tratamientos/${treatment.id}/horarios`}><Clock size={19} aria-hidden="true" />Configurar horarios</Link>
             </Button>
@@ -91,7 +91,7 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
         <Info size={21} className="mt-0.5 shrink-0" aria-hidden="true" />
         <div>
           <h3 className="font-semibold">Funciones en progreso</h3>
-          <p className="mt-1 text-sm">La indicación transcripta y el registro de tomas según necesidad todavía no están disponibles.</p>
+          <p className="mt-1 text-sm">La indicación transcripta todavía no está disponible.</p>
         </div>
       </div>
     </section>

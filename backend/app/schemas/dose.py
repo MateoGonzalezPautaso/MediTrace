@@ -1,8 +1,9 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Self
+from typing import Annotated, Self
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from app.models.dose import MAX_SKIP_NOTE_LENGTH, DoseStatus, SkipReason
 from app.schemas.medication import MedicationRead
@@ -61,12 +62,16 @@ class DosePostpone(BaseModel):
             raise ValueError("La hora del nuevo recordatorio tiene que incluir la zona horaria.")
         return self
 
+
 class DoseRead(BaseModel):
     """One dose of the agenda, with what it takes to show it."""
 
     id: int
     treatment_id: int
-    scheduled_at: datetime = Field(description="Instante de la toma, en UTC.")
+    scheduled_at: datetime | None = Field(
+        description="Hora programada; nula si es según necesidad."
+    )
+    occurred_at: datetime | None = None
     local_time: str = Field(
         description="Horario de la toma en la zona horaria de la cuenta (HH:MM).",
         examples=["08:00"],
@@ -78,9 +83,7 @@ class DoseRead(BaseModel):
     skip_reason: SkipReason | None = Field(
         default=None, description="Motivo de la omisión, si la persona lo indicó (HU14)."
     )
-    skip_note: str | None = Field(
-        default=None, description="Texto libre del motivo «Otro»."
-    )
+    skip_note: str | None = Field(default=None, description="Texto libre del motivo «Otro».")
     remind_at: datetime | None = Field(
         default=None,
         description="Cuándo se vuelve a recordar la toma. Solo si está pospuesta, en UTC.",
@@ -88,15 +91,31 @@ class DoseRead(BaseModel):
     medication: MedicationRead
     quantity: Decimal
 
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field
     @property
     def status_label(self) -> str:
         return STATUS_LABELS[self.status]
 
-    @computed_field  # type: ignore[prop-decorator]
+    @computed_field
     @property
     def skip_reason_label(self) -> str | None:
         return None if self.skip_reason is None else SKIP_REASON_LABELS[self.skip_reason]
+
+
+class AsNeededDoseCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    treatment_id: Annotated[int, Field(strict=True, gt=0)]
+    quantity: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3)]
+    occurred_at: datetime
+    client_request_id: UUID
+
+    @field_validator("occurred_at")
+    @classmethod
+    def validate_timezone(cls, value: datetime) -> datetime:
+        if value.tzinfo is None:
+            raise ValueError("La fecha y hora tienen que incluir la zona horaria.")
+        return value
 
 
 class DoseSkip(BaseModel):

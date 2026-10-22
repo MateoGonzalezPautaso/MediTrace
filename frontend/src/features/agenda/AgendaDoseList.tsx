@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { registerDoseSkipped, registerDoseTaken } from '../../services/doseService';
 import { extractErrorMessage, extractValidationIssues, isConsentRequiredError, issueRootField } from '../../services/errors';
 import type { DayDoses, Dose, DoseSkip } from '../../types/dose';
+import { doseInstant } from '../../utils/dose';
 import { formatQuantity } from '../../utils/treatment';
 import { formatFullDate } from './agendaCalendar';
 import { DoseSkipForm } from './DoseSkipForm';
@@ -201,7 +202,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
           const isTarget = dose.id === targetDoseId;
           return (
             <li key={dose.id} className={isTarget ? 'agenda-dose-item agenda-dose-target' : 'agenda-dose-item'}>
-              <p className="agenda-dose-time"><time dateTime={dose.scheduled_at}>{dose.local_time}</time></p>
+              <p className="agenda-dose-time"><time dateTime={doseInstant(dose)}>{dose.local_time}</time></p>
               <div className="agenda-dose-body">
                 <h3 className="agenda-dose-name focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus" tabIndex={-1}
                   ref={(element) => { if (element) headings.current.set(dose.id, element); else headings.current.delete(dose.id); }}>
@@ -210,13 +211,14 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                 {isTarget && <p className="agenda-dose-target-label"><BellRing size={16} aria-hidden="true" /> Toma del recordatorio</p>}
                 <p className="mt-1 text-sm text-muted">
                   Cantidad: {formatQuantity(dose.quantity)}
+                  {dose.scheduled_at === null ? ' · Según necesidad, sin horario programado.' : ''}
                   {dose.status === 'not_registered' ? ' · Todavía no registraste qué ocurrió.' : ''}
                   {dose.status === 'skipped' ? skipReasonText(dose) : ''}
                   {(dose.status === 'taken' || dose.status === 'skipped') && dose.registered_at != null ? ` · ${registeredText(dose.registered_at, day)}` : ''}
                   {dose.status === 'postponed' && dose.remind_at != null ? ` · ${reminderText(dose.remind_at, day)} Todavía no la registraste como realizada.` : ''}
                   {deleted ? ' · Medicamento eliminado de tu lista.' : ''}
                 </p>
-                {(canRegister || canPostpone) && !skipFormOpen && (
+                {dose.scheduled_at !== null && (canRegister || canPostpone) && !skipFormOpen && (
                   <div className="mt-3 flex flex-wrap gap-3">
                     {canRegister && dose.status !== 'taken' && (
                       <Button appearance="brand" aria-disabled={registeringThis === 'taken' || undefined} disabled={registeringThis !== null && registeringThis !== 'taken'}

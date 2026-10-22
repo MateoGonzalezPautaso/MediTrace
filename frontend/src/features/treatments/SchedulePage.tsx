@@ -95,7 +95,7 @@ function ScheduleContent({ treatmentId }: { treatmentId: number }) {
             <Button appearance="brand" type="button" variant="secondary" onClick={handleReload}>Reintentar</Button>
           </div>
         ) : (
-          <ScheduleForm savedTimes={schedule.times} requiredTimes={schedule.required_times}
+          schedule.frequency_hours === null ? <p>Este tratamiento es según necesidad y no lleva horarios fijos.</p> : <ScheduleForm savedTimes={schedule.times} requiredTimes={schedule.required_times}
             frequencyHours={schedule.frequency_hours} onSubmit={handleSave} onEdit={() => setSaved(null)} />
         )}
       </div>

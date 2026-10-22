@@ -1,6 +1,6 @@
 # 0001. Tratamientos «según necesidad» (HU17)
 
-- **Estado:** propuesta, a confirmar por el equipo antes de implementar HU17.
+- **Estado:** adoptada para la implementación local de HU17, autorizada el 21/10/2026; pendiente de revisión del equipo.
 - **Fecha:** 2026-10-12.
 - **Historias relacionadas:** HU17 (esta), HU05 (cargar tratamiento), HU06 (horarios), HU08 (generar tomas), HU10 (agenda), HU12 (registrar toma) y HU15 (historial).
 
@@ -39,6 +39,16 @@ MediTrace organiza lo que indicó un profesional y no da consejos clínicos. Por
 - **Agregar la columna ahora, antes de HU17.** Con Alembic, sumarla después es una migración chica. Es mejor que entre con la historia y sus tests.
 
 ## Impacto
+
+### Implementación local del 21/10/2026
+
+Se eligió `scheduled_at = NULL` para las tomas manuales y un campo separado
+`occurred_at` para la hora declarada. `registered_at` conserva su significado de
+hora del registro. La cantidad y el medicamento se fijan en cada toma, y un UUID
+de operación permite reintentar sin duplicarla. Las tomas manuales se muestran en
+agenda e historial por su hora declarada, se cuentan por separado y no se envían
+al scheduler. El tipo de tratamiento se define al crear y se conserva al editar;
+la conversión entre tipos queda fuera de esta historia. Contratos en `docs/api.md`.
 
 - **Migración de Alembic:** agrega `schedule_type` con valor por defecto `fixed`, vuelve opcional `frequency_hours` y reemplaza el check de frecuencia. Si la toma manual se marca con `scheduled_at` en `NULL`, también vuelve opcional esa columna de `doses`, que hoy es obligatoria (`backend/app/models/dose.py`). El downgrade solo es seguro si no quedan tratamientos `as_needed`.
 - **Backend:** esquemas de tratamiento, validación de horarios (HU06), generación de tomas (HU08), recordatorios (HU11) y posponer (HU13), que hoy suponen que toda toma tiene `scheduled_at`, y el endpoint de registro manual.

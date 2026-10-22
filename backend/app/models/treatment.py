@@ -26,7 +26,9 @@ class Treatment(Base):
     __table_args__ = (
         CheckConstraint("quantity > 0", name="ck_treatment_quantity_positive"),
         CheckConstraint(
-            "frequency_hours > 0 AND frequency_hours <= 720",
+            "(schedule_type = 'fixed' AND frequency_hours IS NOT NULL "
+            "AND frequency_hours > 0 AND frequency_hours <= 720) OR "
+            "(schedule_type = 'as_needed' AND frequency_hours IS NULL)",
             name="ck_treatment_frequency_range",
         ),
         CheckConstraint(
@@ -50,7 +52,7 @@ class Treatment(Base):
     )
     medication_id: Mapped[int] = mapped_column(index=True)
     quantity: Mapped[Decimal] = mapped_column(Numeric(12, 3))
-    frequency_hours: Mapped[int]
+    frequency_hours: Mapped[int | None]
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     is_continuous: Mapped[bool] = mapped_column(Boolean)
@@ -61,6 +63,7 @@ class Treatment(Base):
         DateTime(timezone=True), nullable=True, default=None
     )
     medication: Mapped[Medication] = relationship(lazy="raise")
+    schedule_type: Mapped[str] = mapped_column(default="fixed", server_default="fixed")
 
     def is_active_on(self, today: date) -> bool:
         """Whether the treatment is still running on ``today``, the account's date.

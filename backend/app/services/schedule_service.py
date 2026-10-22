@@ -47,6 +47,8 @@ async def replace_schedule(
     # (``dose_service.extend_doses`` locks the same row) would add days with the
     # old times. Two saves of the same schedule are serialized the same way.
     treatment = await get_owned_treatment(db, user, treatment_id, for_update=True)
+    if treatment.schedule_type == "as_needed":
+        raise validation_error(("times",), "Según necesidad no lleva horarios fijos.")
     if not treatment.is_active_on(account_today(user.timezone)):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

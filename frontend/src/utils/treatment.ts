@@ -6,7 +6,8 @@ export function formatQuantity(quantity: string): string {
   return new Intl.NumberFormat('es-AR', { maximumFractionDigits: 3 }).format(Number(quantity));
 }
 
-export function formatFrequency(hours: number): string {
+export function formatFrequency(hours: number | null): string {
+  if (hours === null) return 'Según necesidad';
   return hours === 1 ? 'Cada hora' : `Cada ${hours} horas`;
 }
 

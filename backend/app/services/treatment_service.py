@@ -113,9 +113,7 @@ _DOSE_FIELDS = ("frequency_hours", "start_date", "end_date")
 _SHOWN_FIELDS = ("medication_id", "quantity")
 
 
-async def _replace_times(
-    db: AsyncSession, treatment_id: int, times: list[time]
-) -> None:
+async def _replace_times(db: AsyncSession, treatment_id: int, times: list[time]) -> None:
     """Swap the stored times of a treatment for ``times``."""
     await db.execute(
         delete(TreatmentSchedule).where(TreatmentSchedule.treatment_id == treatment_id)
@@ -179,9 +177,22 @@ async def update_treatment(
     # The times are checked against the resulting frequency (not the stored one),
     # so changing the frequency and the times together is valid in one step.
     frequency_hours = changes.get("frequency_hours", treatment.frequency_hours)
+    if treatment.schedule_type == "as_needed":
+        if frequency_hours is not None:
+            raise validation_error(
+                ("frequency_hours",), "Según necesidad no lleva frecuencia fija."
+            )
+        if changes.get("times"):
+            raise validation_error(("times",), "Según necesidad no lleva horarios fijos.")
+    elif frequency_hours is None:
+        raise validation_error(("frequency_hours",), "Este campo no puede ser nulo.")
     previous_times = await dose_service.list_times(db, treatment.id)
     times = changes.get("times", previous_times)
-    if times and ("times" in changes or "frequency_hours" in changes):
+    if (
+        frequency_hours is not None
+        and times
+        and ("times" in changes or "frequency_hours" in changes)
+    ):
         required = required_times_per_day(frequency_hours)
         if len(times) != required:
             raise validation_error(("times",), times_count_message(frequency_hours))

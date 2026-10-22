@@ -1,4 +1,5 @@
 import type { Dose } from '../../types/dose';
+import { doseInstant } from '../../utils/dose';
 import { formatQuantity } from '../../utils/treatment';
 import { formatTimeInZone } from '../../utils/zonedTime';
 import { formatFullDate } from '../agenda/agendaCalendar';
@@ -25,7 +26,7 @@ function DoseDetails({ dose, timeZone }: { dose: Dose; timeZone: string }) {
 export function DoseHistoryList({ doses, timeZone }: DoseHistoryListProps) {
   const groups = new Map<string, Dose[]>();
   for (const dose of doses) {
-    const date = historyDate(dose.scheduled_at, timeZone);
+    const date = historyDate(doseInstant(dose), timeZone);
     const group = groups.get(date);
     if (group) group.push(dose);
     else groups.set(date, [dose]);
@@ -41,11 +42,12 @@ export function DoseHistoryList({ doses, timeZone }: DoseHistoryListProps) {
               const { Icon, label, className } = DOSE_STATUS_STYLES[dose.status];
               return (
                 <li key={dose.id} className="history-dose">
-                  <time className="history-dose-time" dateTime={dose.scheduled_at}>{formatTimeInZone(dose.scheduled_at, timeZone)}</time>
+                  <time className="history-dose-time" dateTime={doseInstant(dose)}>{formatTimeInZone(doseInstant(dose), timeZone)}</time>
                   <div className="history-dose-medication">
                     <h4 className="font-semibold">{dose.medication.name}</h4>
                     <p className="text-sm text-muted">{dose.medication.presentation}</p>
                     <p className="mt-1 text-sm text-muted">Cantidad: {formatQuantity(dose.quantity)}</p>
+                    {dose.scheduled_at === null && <p className="mt-1 text-sm font-semibold">Según necesidad · Sin horario programado</p>}
                   </div>
                   <div className="history-dose-detail">
                     <span className={`agenda-status ${className}`}><Icon size={16} aria-hidden="true" />{label}</span>

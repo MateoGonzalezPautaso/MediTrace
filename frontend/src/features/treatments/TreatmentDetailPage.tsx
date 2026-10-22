@@ -80,7 +80,7 @@ function LoadedTreatment({ treatment, headingRef }: {
 }) {
   const { schedule, isLoading, loadError, reload } = useTreatmentSchedule(treatment.id);
   const hasNoSchedule = !isLoading && loadError === null && schedule !== null && schedule.times.length === 0;
-  const canConfigure = !isLoading && loadError === null && schedule !== null && !hasNoSchedule;
+  const canConfigure = treatment.schedule_type !== 'as_needed' && !isLoading && loadError === null && schedule !== null && !hasNoSchedule;
 
   return (
     <>
@@ -122,7 +122,7 @@ function LoadedTreatment({ treatment, headingRef }: {
           </dl>
         </section>
         <div className="mt-5" aria-live="polite" aria-busy={isLoading}>
-          {isLoading ? <p className="text-muted">Cargando los horarios…</p> : loadError !== null ? (
+          {treatment.schedule_type === 'as_needed' ? <p>Sin horarios fijos. Registrá cada toma desde la agenda.</p> : isLoading ? <p className="text-muted">Cargando los horarios…</p> : loadError !== null ? (
             <div className="flex flex-col items-start gap-3">
               <Alert tone="error" title="No pudimos cargar los horarios"><p>{loadError}</p></Alert>
               <Button appearance="brand" variant="secondary" onClick={reload}>Reintentar horarios</Button>
