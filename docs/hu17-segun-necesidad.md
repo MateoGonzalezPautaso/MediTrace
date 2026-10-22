@@ -1,6 +1,6 @@
 # HU17 Gestionar tomas según necesidad
 
-Implementación local sobre `feature/HU17-gestionar-tomas-segun-necesidad`.
+Implementada en el Sprint 2 (PR #33).
 
 ## Recorrido
 
