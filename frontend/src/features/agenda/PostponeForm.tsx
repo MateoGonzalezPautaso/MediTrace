@@ -8,6 +8,7 @@ import { postponeDose } from '../../services/doseService';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
 import { formatTimeInput, padTimeInput } from '../../utils/timeInput';
 import type { Dose, DosePostponeRequest } from '../../types/dose';
+import { doseInstant } from '../../utils/dose';
 import { formatTimeInZone, zonedTimeToInstant } from '../../utils/zonedTime';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
@@ -46,8 +47,8 @@ function localDate(instant: Date, timeZone: string): string {
  * El backend valida que sea posterior y que no pase de 24 horas.
  */
 function exactReminder(dose: Dose, time: string, timeZone: string): string {
-  const base = Math.max(Date.now(), new Date(dose.scheduled_at).getTime());
-  let candidate = zonedTimeToInstant(localDate(new Date(dose.scheduled_at), timeZone), time, timeZone);
+  const base = Math.max(Date.now(), new Date(doseInstant(dose)).getTime());
+  let candidate = zonedTimeToInstant(localDate(new Date(doseInstant(dose)), timeZone), time, timeZone);
   while (candidate.getTime() <= base) {
     candidate = new Date(candidate.getTime() + DAY_MS);
     candidate = zonedTimeToInstant(localDate(candidate, timeZone), time, timeZone);

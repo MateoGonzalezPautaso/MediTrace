@@ -1,9 +1,11 @@
-import { Package, Plus } from 'lucide-react';
+import { Package } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Button } from '../../components/ui/Button';
 import type { useNextReminder } from '../../hooks/useNextReminder';
-import type { DayDoses } from '../../types/dose';
+import type { DayDoses, Dose } from '../../types/dose';
+import { browserTimeZone } from '../../utils/timeZone';
+import { AsNeededSection } from './AsNeededSection';
 import { AgendaDaySummary } from './AgendaDaySummary';
 import { AgendaNextReminder } from './AgendaNextReminder';
 
@@ -12,9 +14,10 @@ interface AgendaWeekSupportProps {
   day: DayDoses | null;
   loadError: string | null;
   nextReminder: ReturnType<typeof useNextReminder>;
+  onAsNeededRegistered: (dose: Dose) => void;
 }
 
-export function AgendaWeekSupport({ nextReminder, ...props }: AgendaWeekSupportProps) {
+export function AgendaWeekSupport({ nextReminder, onAsNeededRegistered, ...props }: AgendaWeekSupportProps) {
   return (
     <section className="agenda-week-support" aria-label="Resumen y herramientas de la agenda">
       <AgendaDaySummary {...props} compact />
@@ -28,11 +31,7 @@ export function AgendaWeekSupport({ nextReminder, ...props }: AgendaWeekSupportP
             <p id="agenda-week-stock-help">Los avisos de stock y la gestión de reposición todavía no están disponibles.</p>
             <Button appearance="brand" variant="secondary" disabled aria-describedby="agenda-week-stock-help">Gestionar reposición</Button>
           </section>
-          <section className="agenda-week-tool" aria-labelledby="agenda-week-as-needed-title">
-            <h3 id="agenda-week-as-needed-title"><Plus size={20} aria-hidden="true" /> Según necesidad</h3>
-            <p id="agenda-week-as-needed-help">Las tomas sin horario fijo no generan pendientes. Su consulta y registro están en progreso.</p>
-            <Button appearance="brand" variant="secondary" disabled aria-describedby="agenda-week-as-needed-help">Registrar toma según necesidad</Button>
-          </section>
+          <AsNeededSection ready={props.day !== null} timeZone={props.day?.timezone ?? browserTimeZone() ?? 'UTC'} onRegistered={onAsNeededRegistered} />
         </div>
       </section>
 

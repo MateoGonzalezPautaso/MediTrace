@@ -242,3 +242,22 @@ Estos modelos existen como archivos vacíos (con un comentario `# Planned`) y **
 | `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
 
 El stock (HU18–HU20) todavía no tiene archivo de modelo; solo existe `app/services/stock_service.py` como placeholder.
+
+## HU17 Tratamientos según necesidad
+
+Migración `0009_as_needed_treatments_and_manual_doses.py`, generada desde Alembic
+y revisada: agrega `treatments.schedule_type`, con valor inicial `fixed` para los
+datos existentes. El check de frecuencia exige 1–720 horas para `fixed` y `NULL`
+para `as_needed`. Estos últimos no usan `treatment_schedules` ni generan tomas.
+
+`doses.scheduled_at` pasa a ser nullable. `occurred_at` guarda la hora declarada de
+una toma según necesidad; `registered_at` sigue guardando la hora del registro.
+El check `ck_dose_origin` exige exactamente una hora de origen: programada o
+manual. La manual exige estado `taken`, medicamento y cantidad propios, además de
+un `client_request_id`. El índice único `(user_id, client_request_id)` evita
+duplicados al reintentar una operación. Las tomas programadas conservan estos dos
+campos nuevos en `NULL`, sin alterar su comportamiento ni su historial.
+
+La auditoría `dose_as_needed` se registra en la misma transacción, solo con ids.
+El downgrade a 0008 se rechaza si existen tratamientos o tomas según necesidad;
+no descarta registros para volver al esquema anterior.

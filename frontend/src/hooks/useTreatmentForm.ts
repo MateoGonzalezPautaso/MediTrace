@@ -12,6 +12,7 @@ import type { ApiValidationIssue } from '../services/errors';
 import type { TreatmentDetail, TreatmentPayload } from '../types/treatment';
 
 export interface TreatmentFormValues {
+  schedule_type?: 'fixed' | 'as_needed';
   medication_id: string;
   quantity: string;
   frequency_hours: string;
@@ -59,7 +60,8 @@ export function treatmentFormValues(treatment: TreatmentDetail): TreatmentFormVa
   return {
     medication_id: String(treatment.medication.id),
     quantity: treatment.quantity,
-    frequency_hours: String(treatment.frequency_hours),
+    schedule_type: treatment.schedule_type ?? 'fixed',
+    frequency_hours: treatment.frequency_hours === null ? '' : String(treatment.frequency_hours),
     start_date: treatment.start_date,
     end_date: treatment.end_date ?? '',
     is_continuous: treatment.is_continuous,
@@ -74,7 +76,7 @@ export function validateTreatmentForm(values: TreatmentFormValues): TreatmentFor
   if (!/^\d{1,9}(\.\d{1,3})?$/.test(values.quantity) || Number(values.quantity) <= 0) {
     errors.quantity = 'Ingresá una cantidad mayor que cero, con hasta 9 enteros y 3 decimales.';
   }
-  if (!/^[1-9]\d*$/.test(values.frequency_hours) || Number(values.frequency_hours) > 2147483647) {
+  if (values.schedule_type !== 'as_needed' && (!/^[1-9]\d*$/.test(values.frequency_hours) || Number(values.frequency_hours) > 720)) {
     errors.frequency_hours = 'Ingresá una frecuencia válida en horas enteras y mayor que cero.';
   }
   if (!isValidDate(values.start_date)) {
@@ -136,7 +138,8 @@ export function useTreatmentForm(onSubmit: (payload: TreatmentPayload) => Promis
       await onSubmit({
         medication_id: Number(values.medication_id),
         quantity: values.quantity,
-        frequency_hours: Number(values.frequency_hours),
+        frequency_hours: values.schedule_type === 'as_needed' ? null : Number(values.frequency_hours),
+        ...(values.schedule_type === 'as_needed' ? { schedule_type: 'as_needed' as const } : {}),
         start_date: values.start_date,
         end_date: values.is_continuous ? null : values.end_date,
         is_continuous: values.is_continuous,

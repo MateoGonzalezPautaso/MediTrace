@@ -49,7 +49,7 @@ from app.models.medication import Medication
 from app.models.treatment import Treatment
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
-from app.schemas.dose import MAX_POSTPONE_MINUTES, DosePostpone
+from app.schemas.dose import MAX_POSTPONE_MINUTES, AsNeededDoseCreate, DosePostpone
 from app.services.audit_service import record_audit
 from app.services.consent_service import get_consent_status
 from app.tasks.dose_calculator import dose_instants
@@ -111,6 +111,7 @@ class DoseRule:
 # treatment's. The agenda and the reminders (HU11) use the same ones.
 DOSE_MEDICATION_ID = func.coalesce(Dose.medication_id, Treatment.medication_id)
 DOSE_QUANTITY = func.coalesce(Dose.quantity, Treatment.quantity)
+DOSE_INSTANT = func.coalesce(Dose.scheduled_at, Dose.occurred_at)
 
 
 def _horizon(zone: ZoneInfo, days: int, now: datetime) -> datetime:
@@ -145,6 +146,8 @@ async def _materialize(
     ``rule`` defaults to the treatment's current one.
     """
     rule = rule or DoseRule.of(treatment)
+    if treatment.schedule_type == "as_needed":
+        return
     instants = dose_instants(
         start_date=rule.start_date,
         end_date=rule.end_date,
@@ -241,15 +244,14 @@ async def extend_doses(db: AsyncSession, user: User, through: date) -> bool:
     now = utc_now()
     target = min(end_of_day(through, zone), _horizon(zone, DOSE_LOOKAHEAD_DAYS, now))
     has_times = (
-        select(TreatmentSchedule.id)
-        .where(TreatmentSchedule.treatment_id == Treatment.id)
-        .exists()
+        select(TreatmentSchedule.id).where(TreatmentSchedule.treatment_id == Treatment.id).exists()
     )
     treatments = list(
         await db.scalars(
             select(Treatment)
             .where(
                 Treatment.user_id == user.id,
+                Treatment.schedule_type == "fixed",
                 or_(
                     Treatment.doses_generated_until < target,
                     # Times saved before doses existed (migration 0003).
@@ -302,10 +304,10 @@ async def list_day_doses(db: AsyncSession, user: User, day: date) -> list[Agenda
         .join(Medication, DOSE_MEDICATION_ID == Medication.id)
         .where(
             Dose.user_id == user.id,
-            Dose.scheduled_at >= start_of_day(day, zone),
-            Dose.scheduled_at < end_of_day(day, zone),
+            DOSE_INSTANT >= start_of_day(day, zone),
+            DOSE_INSTANT < end_of_day(day, zone),
         )
-        .order_by(Dose.scheduled_at, Medication.name, Dose.id)
+        .order_by(DOSE_INSTANT, Medication.name, Dose.id)
     )
     return [AgendaDose(dose, treatment, medication) for dose, treatment, medication in rows]
 
@@ -341,10 +343,10 @@ async def list_history_doses(
             .join(Medication, DOSE_MEDICATION_ID == Medication.id)
             .where(
                 Dose.user_id == user.id,
-                Dose.scheduled_at >= start_of_day(start_date, zone),
-                Dose.scheduled_at < end_of_day(end_date, zone),
+                DOSE_INSTANT >= start_of_day(start_date, zone),
+                DOSE_INSTANT < end_of_day(end_date, zone),
             )
-            .order_by(Dose.scheduled_at.desc(), Dose.id.desc())
+            .order_by(DOSE_INSTANT.desc(), Dose.id.desc())
             .limit(limit + 1)
             .offset(offset)
         )
@@ -395,6 +397,8 @@ def _ensure_not_a_later_day(user: User, dose: Dose) -> None:
     record. A dose later today can be registered: taking it a bit early is common.
     """
     zone = account_zone(user.timezone)
+    if dose.scheduled_at is None:
+        raise HTTPException(409, "Una toma según necesidad ya es un registro realizado.")
     if as_utc(dose.scheduled_at) >= end_of_day(local_today(zone), zone):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=FUTURE_DOSE_DETAIL)
 
@@ -505,6 +509,61 @@ async def postpone_dose(
     )
     await db.commit()
     return item
+
+
+async def register_as_needed(
+    db: AsyncSession, user: User, payload: AsNeededDoseCreate
+) -> AgendaDose:
+    """Record a self-reported intake, preserving its medication and quantity.
+
+    The request key makes a retry after a lost response safe. The treatment lock
+    serializes registrations and edits of the same treatment on PostgreSQL.
+    """
+    from app.services.treatment_service import get_owned_treatment
+
+    treatment = await get_owned_treatment(db, user, payload.treatment_id, for_update=True)
+    existing = await db.scalar(
+        select(Dose).where(
+            Dose.user_id == user.id, Dose.client_request_id == payload.client_request_id
+        )
+    )
+    occurred_at = as_utc(payload.occurred_at)
+    if existing is not None:
+        if (
+            existing.treatment_id != treatment.id
+            or existing.quantity != payload.quantity
+            or as_utc(existing.occurred_at) != occurred_at
+        ):
+            raise HTTPException(409, "Este identificador ya se utilizó para otro registro.")
+        return await get_owned_dose(db, user, existing.id)
+    if treatment.schedule_type != "as_needed":
+        raise validation_error(("treatment_id",), "Elegí un tratamiento según necesidad.")
+    zone = account_zone(user.timezone)
+    day = occurred_at.astimezone(zone).date()
+    if occurred_at > utc_now():
+        raise validation_error(("occurred_at",), "No podés registrar una toma en el futuro.")
+    if day < treatment.start_date or (treatment.end_date is not None and day > treatment.end_date):
+        raise validation_error(
+            ("occurred_at",), "La toma debe estar dentro del período del tratamiento."
+        )
+    dose = Dose(
+        user_id=user.id,
+        treatment_id=treatment.id,
+        scheduled_at=None,
+        occurred_at=occurred_at,
+        client_request_id=payload.client_request_id,
+        status=DoseStatus.TAKEN.value,
+        registered_at=utc_now(),
+        medication_id=treatment.medication_id,
+        quantity=payload.quantity,
+    )
+    db.add(dose)
+    await db.flush()
+    record_audit(
+        db, AuditAction.DOSE_AS_NEEDED, user_id=user.id, resource_type="dose", resource_id=dose.id
+    )
+    await db.commit()
+    return await get_owned_dose(db, user, dose.id)
 
 
 async def fix_history(db: AsyncSession, treatment: Treatment) -> None:

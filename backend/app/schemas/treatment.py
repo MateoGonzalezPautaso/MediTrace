@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 from decimal import Decimal
 from enum import StrEnum
-from typing import TYPE_CHECKING, Annotated, Self
+from typing import TYPE_CHECKING, Annotated, Literal, Self
 
 from pydantic import (
     BaseModel,
@@ -32,7 +32,8 @@ class TreatmentCreate(BaseModel):
 
     medication_id: Annotated[int, Field(strict=True, gt=0)]
     quantity: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3)]
-    frequency_hours: Annotated[int, Field(strict=True, ge=1, le=MAX_FREQUENCY_HOURS)]
+    schedule_type: Literal["fixed", "as_needed"] = "fixed"
+    frequency_hours: Annotated[int | None, Field(strict=True, ge=1, le=MAX_FREQUENCY_HOURS)] = None
     start_date: date
     end_date: date | None = None
     is_continuous: Annotated[bool, Field(strict=True)]
@@ -47,6 +48,12 @@ class TreatmentCreate(BaseModel):
     # Every duration problem is reported at ``end_date``, the field to correct.
     @model_validator(mode="after")
     def validate_duration(self) -> Self:
+        if self.schedule_type == "fixed" and self.frequency_hours is None:
+            raise field_error(type(self).__name__, "frequency_hours", "Indicá la frecuencia.")
+        if self.schedule_type == "as_needed" and self.frequency_hours is not None:
+            raise field_error(
+                type(self).__name__, "frequency_hours", "Según necesidad no lleva frecuencia fija."
+            )
         message: str | None = None
         if self.is_continuous and self.end_date is not None:
             message = "Un tratamiento continuo no puede tener fecha de finalización."
@@ -106,7 +113,6 @@ class TreatmentUpdate(BaseModel):
         required = (
             "medication_id",
             "quantity",
-            "frequency_hours",
             "start_date",
             "is_continuous",
             "times",
@@ -146,7 +152,8 @@ class TreatmentDetailRead(BaseModel):
     id: int
     medication: MedicationRead
     quantity: Decimal
-    frequency_hours: int
+    schedule_type: Literal["fixed", "as_needed"] = "fixed"
+    frequency_hours: int | None
     start_date: date
     end_date: date | None
     is_continuous: bool
@@ -160,6 +167,7 @@ class TreatmentDetailRead(BaseModel):
             id=treatment.id,
             medication=MedicationRead.model_validate(treatment.medication),
             quantity=treatment.quantity,
+            schedule_type=treatment.schedule_type,
             frequency_hours=treatment.frequency_hours,
             start_date=treatment.start_date,
             end_date=treatment.end_date,

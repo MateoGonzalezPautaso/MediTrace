@@ -37,7 +37,7 @@ export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
   return (
     <form ref={formRef} noValidate aria-label="Crear tratamiento" aria-busy={isSubmitting}
       onSubmit={(event) => void handleSubmit(event)} className="treatment-create-form">
-      <TreatmentFields medications={medications} values={values} errors={errors}
+      <TreatmentFields allowScheduleType medications={medications} values={values} errors={errors}
         isSubmitting={isSubmitting} onChange={handleChange} />
       <div className="treatment-create-actions">
         <div aria-live="assertive" aria-atomic="true">
@@ -47,7 +47,7 @@ export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
             </Alert>
           ) : null}
         </div>
-        <p className="text-sm text-muted">Después de crear el tratamiento, podés configurar los horarios de las tomas.</p>
+        <p className="text-sm text-muted">{values.schedule_type === 'as_needed' ? 'Vas a poder registrar cada toma desde la agenda. No se generan pendientes ni recordatorios automáticos.' : 'Después de crear el tratamiento, podés configurar los horarios de las tomas.'}</p>
         <Button appearance="brand" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Crear tratamiento'}</Button>
       </div>
     </form>

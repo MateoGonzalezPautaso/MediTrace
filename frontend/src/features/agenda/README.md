@@ -36,7 +36,7 @@ Día y Semana ofrecen «Consultar historial de tomas» hacia `/historial`, tambi
 
 | Función | Evidencia actual | Comportamiento visible |
 | --- | --- | --- |
-| Según necesidad | El modelo actual de tratamiento requiere `frequency_hours`; ver `docs/decisiones/0001-hu17-segun-necesidad.md`. | Registro deshabilitado y aviso de función en progreso. |
+| Según necesidad (HU17) | `schedule_type=as_needed`, frecuencia nula y `POST /doses/as-needed`; ver `docs/hu17-segun-necesidad.md`. | Formulario real en Día y Semana; guarda cantidad, fecha y hora y actualiza agenda e historial. No genera pendientes ni recordatorios. |
 | Stock y reposición | `backend/app/services/stock_service.py` es un placeholder. | Panel en Día y bloque compacto en Semana; sin cantidades ni alertas de faltantes ficticias, gestión deshabilitada. |
 
 Para las funciones pendientes hacen falta sus contratos y endpoints reales. El cliente no genera tomas a partir de horarios ni infiere omisiones: eso lo resuelve el backend. Los ejemplos de persona, medicamentos y estados del wireframe no se incluyen en producción.

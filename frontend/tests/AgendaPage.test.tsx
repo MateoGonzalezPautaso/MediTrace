@@ -80,7 +80,8 @@ describe('Daily agenda in progress', () => {
     expect(screen.getByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
     expect(screen.getAllByText('No disponible')).toHaveLength(4);
     expect(await screen.findByRole('heading', { name: 'No hay tomas programadas para este día' })).toBeInTheDocument();
-    for (const name of ['Registrar toma según necesidad', 'Gestionar reposición']) {
+    expect(screen.getByRole('button', { name: 'Registrar toma según necesidad' })).toBeEnabled();
+    for (const name of ['Gestionar reposición']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
     expect(screen.getByRole('link', { name: 'Ver mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
@@ -241,7 +242,8 @@ describe('Day and week views', () => {
     expect(screen.getByRole('heading', { name: 'Según necesidad' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Vos decidís' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Consultar historial de tomas' })).toHaveAttribute('href', '/historial');
-    for (const name of ['Gestionar reposición', 'Registrar toma según necesidad']) {
+    expect(screen.getByRole('button', { name: 'Registrar toma según necesidad' })).toBeEnabled();
+    for (const name of ['Gestionar reposición']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
     expect(screen.getByText(/Sin registro no significa omitida/)).toBeInTheDocument();

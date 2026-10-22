@@ -8,6 +8,7 @@ from app.api.deps import ConsentedUser, CurrentUser, DbSession
 from app.core.timezone import account_today, account_zone, as_utc
 from app.schemas.dose import (
     MAX_HISTORY_OFFSET,
+    AsNeededDoseCreate,
     DayDosesRead,
     DosePostpone,
     DoseRead,
@@ -25,12 +26,16 @@ MAX_AGENDA_DATE = date(2100, 12, 31)
 
 
 def _to_read(item: dose_service.AgendaDose, zone: ZoneInfo) -> DoseRead:
-    scheduled_at = as_utc(item.dose.scheduled_at)
+    scheduled_at = as_utc(item.dose.scheduled_at) if item.dose.scheduled_at else None
+    occurred_at = as_utc(item.dose.occurred_at) if item.dose.occurred_at else None
+    instant = scheduled_at or occurred_at
+    assert instant is not None
     return DoseRead(
         id=item.dose.id,
         treatment_id=item.treatment.id,
         scheduled_at=scheduled_at,
-        local_time=scheduled_at.astimezone(zone).strftime("%H:%M"),
+        occurred_at=occurred_at,
+        local_time=instant.astimezone(zone).strftime("%H:%M"),
         status=item.dose.status,
         registered_at=as_utc(item.dose.registered_at) if item.dose.registered_at else None,
         skip_reason=item.dose.skip_reason,
@@ -39,6 +44,14 @@ def _to_read(item: dose_service.AgendaDose, zone: ZoneInfo) -> DoseRead:
         quantity=item.quantity,
         remind_at=as_utc(item.dose.postponed_until) if item.dose.postponed_until else None,
     )
+
+
+@router.post("/as-needed", response_model=DoseRead, status_code=201)
+async def register_as_needed(
+    payload: AsNeededDoseCreate, db: DbSession, current_user: ConsentedUser
+) -> DoseRead:
+    item = await dose_service.register_as_needed(db, current_user, payload)
+    return _to_read(item, account_zone(current_user.timezone))
 
 
 @router.get("", response_model=DayDosesRead)

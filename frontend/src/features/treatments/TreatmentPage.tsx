@@ -45,8 +45,8 @@ export function TreatmentPage() {
                   ? 'Tratamiento continuo, sin fecha de finalización.'
                   : `Finalización: ${formatEffectiveDate(created.end_date)}.`}
               </p>
-              <Link to={`/tratamientos/${created.id}/horarios`} className="treatment-text-link mt-2 underline">
-                Configurar los horarios de las tomas
+              <Link to={created.schedule_type === 'as_needed' ? '/agenda' : `/tratamientos/${created.id}/horarios`} className="treatment-text-link mt-2 underline">
+                {created.schedule_type === 'as_needed' ? 'Ir a la agenda para registrar una toma' : 'Configurar los horarios de las tomas'}
               </Link>
             </Alert>
           </div>

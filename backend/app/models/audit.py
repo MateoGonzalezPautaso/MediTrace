@@ -24,6 +24,7 @@ class AuditAction(StrEnum):
     TREATMENT_UPDATED = "treatment_updated"
     SCHEDULE_UPDATED = "schedule_updated"
     DOSE_TAKEN = "dose_taken"
+    DOSE_AS_NEEDED = "dose_as_needed"
     DOSE_SKIPPED = "dose_skipped"
     DOSE_POSTPONED = "dose_postponed"
     REMINDER_SETTINGS_UPDATED = "reminder_settings_updated"

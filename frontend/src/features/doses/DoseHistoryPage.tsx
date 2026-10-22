@@ -64,7 +64,7 @@ export function DoseHistoryPage() {
 
       <section className="history-results" aria-labelledby="history-results-title" aria-busy={isLoading}>
         <h2 ref={resultRef} tabIndex={-1} id="history-results-title" className="history-results-heading text-xl font-semibold">{period === null ? 'Tomas del período' : `Del ${formatEffectiveDate(period.start_date)} al ${formatEffectiveDate(period.end_date)}`}</h2>
-        <p className="mt-1 text-sm text-muted">De la más reciente a la más antigua, según la fecha y hora programadas.</p>
+        <p className="mt-1 text-sm text-muted">De la más reciente a la más antigua, según la hora programada o la fecha y hora de la toma según necesidad.</p>
         <div role="status" className="mt-4 text-sm text-muted">
           {isLoading ? 'Consultando tus tomas…' : loadError !== null ? 'La consulta no se pudo completar.' : history !== null ? `Página ${query.page}. ${history.doses.length} ${history.doses.length === 1 ? 'toma en esta página' : 'tomas en esta página'}.` : ''}
         </div>
