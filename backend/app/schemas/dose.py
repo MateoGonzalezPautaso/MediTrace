@@ -154,12 +154,26 @@ class DayDosesRead(BaseModel):
     doses: list[DoseRead]
 
 
+class DoseHistoryCounts(BaseModel):
+    taken: int = Field(ge=0)
+    skipped: int = Field(ge=0)
+    postponed: int = Field(ge=0)
+    not_registered: int = Field(ge=0)
+
+
+class DoseHistorySummary(BaseModel):
+    total: int = Field(ge=0)
+    counts: DoseHistoryCounts
+
+
 class HistoryDosesRead(BaseModel):
     """A page of doses within an inclusive period of the account's calendar."""
 
     start_date: date
     end_date: date
     today: date = Field(description="Hoy en la zona horaria de la cuenta.")
+    last_selectable_date: date = Field(description="Último día cerrado que se puede consultar.")
+    summary: DoseHistorySummary
     timezone: str = Field(description="Zona horaria de la cuenta para leer fechas y horarios.")
     available_until: date = Field(
         description=(

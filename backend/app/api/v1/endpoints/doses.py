@@ -103,10 +103,10 @@ async def list_history_doses(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0, le=MAX_HISTORY_OFFSET)] = 0,
 ) -> HistoryDosesRead:
-    """Historial por fecha programada, de más reciente a más antigua (HU15).
+    """Historial y resumen de días cerrados, por fecha programada (HU15–HU16).
 
-    La consulta completa las tomas faltantes del período con el mismo límite de
-    generación de la agenda. Sin consentimiento vigente solo lee lo ya guardado.
+    Solo admite días anteriores a hoy en la zona de la cuenta. Completa faltantes
+    con consentimiento vigente; sin él solo lee lo ya guardado.
     Los estados son autorreportes: una toma no registrada nunca se supone omitida.
     """
     history = await dose_service.list_history_doses(
@@ -116,9 +116,11 @@ async def list_history_doses(
     return HistoryDosesRead(
         start_date=start_date,
         end_date=end_date,
-        today=account_today(current_user.timezone),
+        today=history.today,
+        last_selectable_date=history.last_selectable_date,
+        summary=history.summary,
         timezone=zone.key,
-        available_until=dose_service.lookahead_limit(current_user),
+        available_until=history.available_until,
         generation_limited_by_consent=history.generation_limited_by_consent,
         doses=[_to_read(item, zone) for item in history.doses],
         limit=limit,

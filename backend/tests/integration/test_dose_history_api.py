@@ -8,6 +8,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import consent_service, dose_service
 from tests.integration.test_dose_api import (
     EVERY_8_HOURS,
     FROZEN_NOW,
@@ -43,18 +44,20 @@ async def history(
 
 
 async def test_period_is_inclusive_and_shows_the_newest_scheduled_doses_first(
-    client: AsyncClient,
+    client: AsyncClient, set_now: SetNow,
 ) -> None:
     headers = await register(client)
     await add_treatment(client, headers, times=EVERY_8_HOURS)
 
+    set_now(FROZEN_NOW + timedelta(days=2))
     body = await history(client, headers, TODAY - timedelta(days=1), TODAY + timedelta(days=1))
 
     assert body["start_date"] == "2026-10-11"
     assert body["end_date"] == "2026-10-13"
-    assert body["today"] == "2026-10-12"
+    assert body["today"] == "2026-10-14"
+    assert body["last_selectable_date"] == "2026-10-13"
     assert body["timezone"] == "America/Argentina/Buenos_Aires"
-    assert body["available_until"] == (TODAY + timedelta(days=90)).isoformat()
+    assert body["available_until"] == (TODAY + timedelta(days=92)).isoformat()
     assert (body["limit"], body["offset"], body["has_more"]) == (50, 0, False)
     assert body["generation_limited_by_consent"] is False
     assert [dose["scheduled_at"] for dose in body["doses"]] == [
@@ -70,7 +73,7 @@ async def test_period_is_inclusive_and_shows_the_newest_scheduled_doses_first(
 
 
 async def test_history_preserves_every_state_registration_and_optional_skip_reason(
-    client: AsyncClient,
+    client: AsyncClient, set_now: SetNow,
 ) -> None:
     headers = await register(client)
     await add_treatment(
@@ -93,7 +96,12 @@ async def test_history_preserves_every_state_registration_and_optional_skip_reas
         )
         assert response.status_code == 200
 
-    shown = {dose["local_time"]: dose for dose in (await history(client, headers))["doses"]}
+    set_now(FROZEN_NOW + timedelta(days=1))
+    body = await history(client, headers)
+    assert body["summary"] == {"total": 6, "counts": {
+        "taken": 1, "skipped": 3, "postponed": 1, "not_registered": 1,
+    }}
+    shown = {dose["local_time"]: dose for dose in body["doses"]}
 
     assert [(time, shown[time]["status"], shown[time]["status_label"]) for time in shown] == [
         ("20:00", "not_registered", "No registrada"),
@@ -141,6 +149,7 @@ async def test_filter_uses_the_scheduled_day_instead_of_registration_or_reminder
     assert taken.status_code == 200
     assert taken.json()["registered_at"] == "2026-10-14T00:30:00Z"
 
+    set_now(FROZEN_NOW + timedelta(days=2))
     selected = await history(client, headers)
     next_day = await history(client, headers, TODAY + timedelta(days=1), TODAY + timedelta(days=1))
 
@@ -174,6 +183,7 @@ async def test_local_day_boundaries_include_midnight_on_both_dst_changes(
         start_date=day - timedelta(days=1),
     )
 
+    set_now(datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc))
     body = await history(client, headers, day, day)
 
     assert body["timezone"] == "Europe/Madrid"
@@ -182,12 +192,13 @@ async def test_local_day_boundaries_include_midnight_on_both_dst_changes(
 
 
 async def test_pagination_is_stable_when_several_doses_share_the_same_time(
-    client: AsyncClient,
+    client: AsyncClient, set_now: SetNow,
 ) -> None:
     headers = await register(client)
     for name in ("Medicamento Gamma", "Medicamento Alfa", "Medicamento Beta"):
         await add_treatment(client, headers, name=name, frequency_hours=24, times=["08:00"])
     end = TODAY + timedelta(days=1)
+    set_now(FROZEN_NOW + timedelta(days=2))
     complete = await history(client, headers, TODAY, end)
     expected = sorted(
         complete["doses"], key=lambda dose: (dose["scheduled_at"], dose["id"]), reverse=True
@@ -206,12 +217,13 @@ async def test_pagination_is_stable_when_several_doses_share_the_same_time(
 
 
 async def test_default_page_size_and_generation_are_independent_of_the_page_size(
-    client: AsyncClient, db_session: AsyncSession
+    client: AsyncClient, db_session: AsyncSession, set_now: SetNow
 ) -> None:
     headers = await register(client)
     await add_treatment(client, headers, times=EVERY_8_HOURS)
     end = TODAY + timedelta(days=20)
 
+    set_now(FROZEN_NOW + timedelta(days=21))
     first = await history(client, headers, TODAY, end)
     stored = await count_doses(db_session)
     second = await history(client, headers, TODAY, end, offset=50)
@@ -224,10 +236,13 @@ async def test_default_page_size_and_generation_are_independent_of_the_page_size
     assert stored == await count_doses(db_session) == 63
 
 
-async def test_large_valid_offsets_return_an_empty_page(client: AsyncClient) -> None:
+async def test_large_valid_offsets_return_an_empty_page(
+    client: AsyncClient, set_now: SetNow
+) -> None:
     headers = await register(client)
     await add_treatment(client, headers, times=EVERY_8_HOURS)
 
+    set_now(FROZEN_NOW + timedelta(days=1))
     for offset in (2**31, 2**63 - 1):
         body = await history(client, headers, offset=offset)
         assert body["doses"] == []
@@ -255,27 +270,39 @@ async def test_read_fills_unvisited_days_once_without_marking_any_dose_skipped(
     assert await count_doses(db_session) == stored == 63
 
 
-async def test_generation_stops_at_the_account_lookahead_limit(
-    client: AsyncClient, db_session: AsyncSession
+@pytest.mark.parametrize("delta", [0, 1, 120])
+@pytest.mark.parametrize("field", ["start_date", "end_date"])
+async def test_today_and_future_are_rejected_before_generating(
+    client: AsyncClient, db_session: AsyncSession, field: str, delta: int
 ) -> None:
     headers = await register(client)
-    await add_treatment(client, headers, frequency_hours=24, times=["08:00"])
-    last = TODAY + timedelta(days=90)
-
-    body = await history(client, headers, last - timedelta(days=1), last + timedelta(days=30))
+    await add_treatment(client, headers, times=EVERY_8_HOURS)
     stored = await count_doses(db_session)
-    later = await history(client, headers, last + timedelta(days=1), last + timedelta(days=30))
+    yesterday = (TODAY - timedelta(days=1)).isoformat()
+    value = (TODAY + timedelta(days=delta)).isoformat()
+    params = {"start_date": yesterday, "end_date": value}
+    if field == "start_date":
+        params = {"start_date": value, "end_date": value}
+    response = await client.get(URL, headers=headers, params=params)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", field]
+    assert await count_doses(db_session) == stored
 
-    assert body["available_until"] == last.isoformat()
-    assert [dose["scheduled_at"][:10] for dose in body["doses"]] == [
-        last.isoformat(), (last - timedelta(days=1)).isoformat()
-    ]
-    assert later["doses"] == []
-    assert stored == await count_doses(db_session) == 91
+
+async def test_closed_day_limit_uses_the_account_zone_instead_of_utc(
+    client: AsyncClient,
+) -> None:
+    headers = await register(client)
+    body = await history(client, headers, TODAY - timedelta(days=1), TODAY - timedelta(days=1))
+    assert body["today"] == "2026-10-12"
+    assert body["last_selectable_date"] == "2026-10-11"
+    assert body["summary"] == {"total": 0, "counts": {
+        "taken": 0, "skipped": 0, "postponed": 0, "not_registered": 0,
+    }}
 
 
 async def test_revoked_consent_preserves_read_access_without_generating_more_doses(
-    client: AsyncClient, db_session: AsyncSession
+    client: AsyncClient, db_session: AsyncSession, set_now: SetNow
 ) -> None:
     headers = await register(client)
     await add_treatment(client, headers, times=EVERY_8_HOURS)
@@ -283,6 +310,7 @@ async def test_revoked_consent_preserves_read_access_without_generating_more_dos
     revoked = await client.post("/api/v1/consent/revoke", headers=headers)
     assert revoked.status_code == 200
 
+    set_now(FROZEN_NOW + timedelta(days=21))
     existing = await history(client, headers)
     absent = await history(client, headers, TODAY + timedelta(days=20), TODAY + timedelta(days=20))
 
@@ -294,13 +322,13 @@ async def test_revoked_consent_preserves_read_access_without_generating_more_dos
 
 
 async def test_medication_and_quantity_survive_treatment_edits_and_catalog_deletion(
-    client: AsyncClient,
+    client: AsyncClient, set_now: SetNow,
 ) -> None:
     headers = await register(client)
     treatment_id = await add_treatment(
         client, headers, name="Medicamento anterior", times=EVERY_8_HOURS
     )
-    before = await history(client, headers)
+    before = await agenda(client, headers, TODAY)
     old_medication = before["doses"][0]["medication"]["id"]
     replacement = await client.post(
         "/api/v1/medications",
@@ -317,10 +345,13 @@ async def test_medication_and_quantity_survive_treatment_edits_and_catalog_delet
     deleted = await client.delete(f"/api/v1/medications/{old_medication}", headers=headers)
     assert deleted.status_code == 204
 
+    set_now(FROZEN_NOW + timedelta(days=2))
     past = await history(client, headers)
     future = await history(client, headers, TODAY + timedelta(days=1), TODAY + timedelta(days=1))
 
-    assert [dose["id"] for dose in past["doses"]] == [dose["id"] for dose in before["doses"]]
+    assert [dose["id"] for dose in past["doses"]] == [
+        dose["id"] for dose in reversed(before["doses"])
+    ]
     assert {dose["medication"]["name"] for dose in past["doses"]} == {"Medicamento anterior"}
     assert all(dose["medication"]["deleted_at"] is not None for dose in past["doses"])
     assert {Decimal(dose["quantity"]) for dose in past["doses"]} == {Decimal("1")}
@@ -329,13 +360,14 @@ async def test_medication_and_quantity_survive_treatment_edits_and_catalog_delet
 
 
 async def test_other_accounts_doses_are_never_listed_or_generated_for_the_reader(
-    client: AsyncClient, db_session: AsyncSession
+    client: AsyncClient, db_session: AsyncSession, set_now: SetNow
 ) -> None:
     owner = await register(client)
     await add_treatment(client, owner, times=EVERY_8_HOURS)
     stored = await count_doses(db_session)
     other = await register(client, "synthetic.other@example.com")
 
+    set_now(FROZEN_NOW + timedelta(days=41))
     body = await history(client, other, TODAY, TODAY + timedelta(days=40))
 
     assert body["doses"] == []
@@ -351,9 +383,15 @@ async def test_history_requires_authentication(client: AsyncClient) -> None:
 
 
 @pytest.mark.parametrize("day", [date(1900, 1, 1), date(2100, 12, 31)])
-async def test_allowed_date_boundaries_and_an_empty_history(client: AsyncClient, day: date) -> None:
+async def test_allowed_date_boundaries_and_an_empty_history(
+    client: AsyncClient, day: date, set_now: SetNow
+) -> None:
     headers = await register(client)
 
+    set_now(
+        datetime.combine(day + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc)
+        + timedelta(hours=12)
+    )
     body = await history(client, headers, day, day, limit=200)
 
     assert body["doses"] == []
@@ -394,3 +432,63 @@ async def test_invalid_query_fields_have_safe_structured_errors(
     errors = response.json()["detail"]
     assert ["query", field] in [error["loc"] for error in errors]
     assert all(set(error) == {"type", "loc", "msg"} for error in errors)
+
+
+async def test_global_counts_include_more_than_200_doses_and_survive_an_empty_page(
+    client: AsyncClient, set_now: SetNow
+) -> None:
+    headers = await register(client)
+    await add_treatment(client, headers, times=EVERY_8_HOURS)
+    set_now(FROZEN_NOW + timedelta(days=81))
+    end = TODAY + timedelta(days=79)
+    expected = {"total": 240, "counts": {
+        "taken": 0, "skipped": 0, "postponed": 0, "not_registered": 240,
+    }}
+    pages = [await history(client, headers, TODAY, end, limit=200, offset=offset)
+             for offset in (0, 200, 400)]
+    assert [page["summary"] for page in pages] == [expected] * 3
+    assert [len(page["doses"]) for page in pages] == [200, 40, 0]
+    assert [page["has_more"] for page in pages] == [True, False, False]
+    assert len({dose["id"] for page in pages for dose in page["doses"]}) == 240
+
+
+async def test_finished_treatments_are_included_in_summary_and_detail(
+    client: AsyncClient, set_now: SetNow
+) -> None:
+    headers = await register(client)
+    await add_treatment(client, headers, frequency_hours=24, times=["08:00"], end_date=TODAY)
+    set_now(FROZEN_NOW + timedelta(days=10))
+    body = await history(client, headers)
+    assert body["summary"]["total"] == len(body["doses"]) == 1
+    assert body["summary"]["counts"]["not_registered"] == 1
+
+
+async def test_outdated_consent_preserves_global_counts_without_generating_missing_days(
+    client: AsyncClient, db_session: AsyncSession, set_now: SetNow,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = await register(client)
+    await add_treatment(client, headers, times=EVERY_8_HOURS)
+    stored = await count_doses(db_session)
+    monkeypatch.setattr(consent_service, "POLICY_VERSION", "synthetic-new-policy")
+    set_now(FROZEN_NOW + timedelta(days=30))
+    existing = await history(client, headers)
+    absent = await history(client, headers, TODAY + timedelta(days=20), TODAY + timedelta(days=20))
+    assert existing["summary"]["total"] == len(existing["doses"]) == 3
+    assert existing["generation_limited_by_consent"] is True
+    assert absent["summary"]["total"] == len(absent["doses"]) == 0
+    assert absent["generation_limited_by_consent"] is True
+    assert await count_doses(db_session) == stored
+
+
+async def test_history_metadata_uses_one_account_day_when_a_request_crosses_midnight(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await register(client)
+    instants = iter([FROZEN_NOW, FROZEN_NOW + timedelta(days=1)])
+    monkeypatch.setattr(dose_service, "utc_now", lambda: next(instants))
+    yesterday = TODAY - timedelta(days=1)
+    body = await history(client, headers, yesterday, yesterday)
+    assert body["today"] == TODAY.isoformat()
+    assert body["last_selectable_date"] == yesterday.isoformat()
+    assert body["available_until"] == (TODAY + timedelta(days=90)).isoformat()
