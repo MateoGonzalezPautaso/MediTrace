@@ -40,7 +40,7 @@ MediTrace organiza lo que indicó un profesional y no da consejos clínicos. Por
 
 ## Impacto
 
-### Implementación local del 21/10/2026
+### Implementación del 21/10/2026
 
 Se eligió `scheduled_at = NULL` para las tomas manuales y un campo separado
 `occurred_at` para la hora declarada. `registered_at` conserva su significado de
