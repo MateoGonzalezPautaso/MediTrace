@@ -7,7 +7,9 @@ export function historyPage(
   const offset = overrides.offset ?? 0;
   return {
     ...period,
-    today: '2026-10-21',
+    today: '2026-10-22',
+    last_selectable_date: '2026-10-21',
+    summary: { total: 1, counts: { taken: 1, skipped: 0, postponed: 0, not_registered: 0 } },
     timezone: 'America/Argentina/Buenos_Aires',
     available_until: '2027-01-19',
     generation_limited_by_consent: false,
@@ -31,7 +33,7 @@ export function historyPage(
       quantity: '1',
       remind_at: null,
     }],
-    limit: 50,
+    limit: 10,
     offset,
     has_more: false,
     ...overrides,
