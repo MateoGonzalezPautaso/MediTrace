@@ -18,7 +18,7 @@ export function historyDate(instant: Date | string, timeZone: string): string {
 }
 
 export function initialHistoryPeriod(timeZone: string, now = new Date()): DoseHistoryPeriod {
-  const end_date = clampAgendaDate(historyDate(now, timeZone));
+  const end_date = lastHistoryDate(timeZone, now);
   return { start_date: clampAgendaDate(shiftDate(end_date, -6)), end_date };
 }
 

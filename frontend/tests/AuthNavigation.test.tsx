@@ -77,17 +77,17 @@ describe('Authentication navigation', () => {
     await screen.findByRole('heading', { name: 'Iniciá sesión' });
     expect(getDoseHistoryMock).not.toHaveBeenCalled();
     await signIn(user);
-    expect(await screen.findByRole('heading', { name: 'Historial de tomas' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Historial y seguimiento' })).toBeInTheDocument();
     await screen.findByText('Realizada');
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('main')).toHaveFocus();
-    expect(document.title).toBe('Historial de tomas | MediTrace');
+    expect(document.title).toBe('Historial y seguimiento | MediTrace');
     expect(screen.getByRole('link', { name: 'Historial' })).toHaveAttribute('aria-current', 'page');
     await user.click(screen.getByRole('link', { name: 'Agenda' }));
     expect(await screen.findByRole('heading', { name: 'Tu agenda de hoy' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Consultar historial de tomas' })).toHaveAttribute('href', '/historial');
     await user.click(screen.getByRole('link', { name: 'Consultar historial de tomas' }));
-    await screen.findByRole('heading', { name: 'Historial de tomas' });
+    await screen.findByRole('heading', { name: 'Historial y seguimiento' });
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     await screen.findByRole('heading', { name: /Más claridad/ });
     expect(getAccessToken()).toBeNull();
@@ -101,7 +101,7 @@ describe('Authentication navigation', () => {
     expect(getDoseHistoryMock).not.toHaveBeenCalled();
     await act(async () => { finish?.(SESSION); });
     await screen.findByText('Realizada');
-    expect(screen.getByRole('heading', { name: 'Historial de tomas' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Historial y seguimiento' })).toBeInTheDocument();
   });
 
   it('protects the agenda, returns there after login and closes the session from its sidebar', async () => {

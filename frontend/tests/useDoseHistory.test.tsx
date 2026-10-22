@@ -43,7 +43,7 @@ describe('useDoseHistory', () => {
     act(() => result.current.selectPeriod(PERIOD));
     expect(result.current.isLoading).toBe(true);
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getHistory).toHaveBeenCalledExactlyOnceWith({ ...PERIOD, limit: 50, offset: 0 });
+    expect(getHistory).toHaveBeenCalledExactlyOnceWith({ ...PERIOD, limit: 10, offset: 0 });
     expect(result.current.period).toEqual(PERIOD);
   });
 
@@ -81,8 +81,8 @@ describe('useDoseHistory', () => {
     expect(result.current.page).toBe(2);
     expect(result.current.history).toBeNull();
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getHistory).toHaveBeenLastCalledWith({ ...PERIOD, limit: 50, offset: 50 });
-    expect(result.current.history?.offset).toBe(50);
+    expect(getHistory).toHaveBeenLastCalledWith({ ...PERIOD, limit: 10, offset: 10 });
+    expect(result.current.history?.offset).toBe(10);
     expect(result.current.hasPreviousPage).toBe(true);
     expect(result.current.hasNextPage).toBe(false);
 
@@ -102,11 +102,11 @@ describe('useDoseHistory', () => {
     expect(result.current.offset).toBe(0);
     expect(result.current.history).toBeNull();
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getHistory).toHaveBeenLastCalledWith({ ...OTHER_PERIOD, limit: 50, offset: 0 });
+    expect(getHistory).toHaveBeenLastCalledWith({ ...OTHER_PERIOD, limit: 10, offset: 0 });
 
     act(() => result.current.selectPeriod(PERIOD));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(getHistory).toHaveBeenLastCalledWith({ ...PERIOD, limit: 50, offset: 0 });
+    expect(getHistory).toHaveBeenLastCalledWith({ ...PERIOD, limit: 10, offset: 0 });
     act(() => result.current.nextPage());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     act(() => result.current.selectPeriod(PERIOD));
@@ -131,9 +131,9 @@ describe('useDoseHistory', () => {
     act(() => result.current.reload());
     expect(result.current.isLoading).toBe(true);
     expect(result.current.loadError).toBeNull();
-    expect(getHistory).toHaveBeenLastCalledWith({ ...PERIOD, limit: 50, offset: 50 });
+    expect(getHistory).toHaveBeenLastCalledWith({ ...PERIOD, limit: 10, offset: 10 });
 
-    const empty = historyPage(PERIOD, { offset: 50, doses: [] });
+    const empty = historyPage(PERIOD, { offset: 10, doses: [] });
     await act(async () => retry.resolve(empty));
     expect(result.current.history).toEqual(empty);
     expect(result.current.isLoading).toBe(false);
@@ -210,7 +210,7 @@ describe('useDoseHistory', () => {
     act(() => result.current.nextPage());
     act(() => result.current.previousPage());
     await waitFor(() => expect(result.current.isLoading).toBe(false));
-    await act(async () => secondPage.resolve(historyPage(PERIOD, { offset: 50 })));
+    await act(async () => secondPage.resolve(historyPage(PERIOD, { offset: 10 })));
 
     expect(result.current.page).toBe(1);
     expect(result.current.history).toEqual(firstPage);

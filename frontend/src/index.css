@@ -28,6 +28,20 @@
   .history-range-trigger svg { flex-shrink: 0; }
   .history-presets { display: flex; flex-wrap: wrap; gap: .5rem; }
   .history-presets [aria-pressed="true"] { background: var(--color-landing-soft); border-color: var(--color-focus); color: var(--color-focus); }
+  .history-query-status { margin-block: 1rem; min-height: 1.25rem; }
+  .history-summary { padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .75rem; background: var(--color-surface); }
+  .history-summary-heading { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .75rem; }
+  .history-distribution { display: flex; gap: 3px; height: .875rem; margin-top: 1.25rem; overflow: hidden; border-radius: .3rem; background: var(--color-agenda-border); }
+  .history-segment { min-width: 3px; flex-basis: 0; background: currentColor; }
+  .history-state-taken { color: var(--color-focus); }
+  .history-state-skipped { color: var(--color-ink); }
+  .history-state-postponed { color: var(--color-agenda-warning); }
+  .history-state-not_registered { color: var(--color-muted); }
+  .history-segment.history-state-not_registered { background: repeating-linear-gradient(135deg, var(--color-muted) 0 3px, var(--color-control-border) 3px 5px); }
+  .history-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.25rem; }
+  .history-count dt { display: flex; gap: .5rem; align-items: center; font-size: .875rem; font-weight: 600; }
+  .history-count dt svg { flex-shrink: 0; }
+  .history-count dd { margin-top: .375rem; font-size: 1.75rem; font-weight: 700; line-height: 1.2; color: var(--color-ink); }
   .history-calendar-selection { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: 1rem; padding: .75rem; background: var(--color-landing-soft); border-radius: .5rem; font-size: .875rem; }
   .history-calendar-selection span, .history-calendar-selection strong { display: block; }
   .history-calendar-selection strong { margin-top: .25rem; }
@@ -35,12 +49,10 @@
   .agenda-calendar-days .agenda-calendar-day[data-endpoint="true"] { background: var(--color-focus); color: var(--color-surface); border-radius: .375rem; font-weight: 700; }
   .agenda-calendar-days .agenda-calendar-day[data-endpoint="true"]:hover { background: var(--color-brand); }
   .agenda-calendar-actions { flex-wrap: wrap; gap: .75rem; }
-  @media (max-width: 24rem) { .history-calendar-selection { grid-template-columns: minmax(0, 1fr); } }
+  @media (min-width: 42rem) { .history-counts { grid-template-columns: repeat(4, minmax(0, 1fr)); } .history-count + .history-count { border-left: 1px solid var(--color-agenda-border); padding-left: 1rem; } }
+  @media (max-width: 24rem) { .history-counts, .history-calendar-selection { grid-template-columns: minmax(0, 1fr); } .history-summary, .history-filter { padding: 1rem; } }
   .history-content { max-width: 78rem; }
   .history-filter { margin-top: 2rem; padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .75rem; background: var(--color-surface); }
-  .history-period-form { display: grid; align-items: start; gap: 1rem; margin-top: 1.25rem; }
-  .history-period-form > * { min-width: 0; }
-  .history-period-form input { max-width: 100%; }
   .history-guidance { display: flex; gap: .875rem; margin-top: 1.5rem; padding: 1.25rem; border-radius: .5rem; background: var(--color-landing-soft); color: var(--color-focus); }
   .history-results { margin-top: 2rem; }
   .history-results-heading:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 5px; border-radius: .25rem; }
@@ -57,10 +69,8 @@
   .history-pagination { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.5rem; }
   .history-empty { display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: 1.5rem; padding: 2.5rem 1.25rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
   .history-text-link { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--color-focus); font-size: .875rem; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-  @container agenda-content (min-width: 36rem) {
-    .history-period-form { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
-    .history-period-form > button { margin-top: 2.1rem; min-height: 3rem; }
-    .history-dose { grid-template-columns: 4rem minmax(0, 1fr) minmax(0, 1.15fr); gap: 1rem; }
+  @container agenda-content (min-width: 48rem) {
+    .history-dose { grid-template-columns: 4rem minmax(0, 1.2fr) minmax(0, .65fr) minmax(0, 1.4fr); gap: 1rem; }
   }
 
   .landing-shell {

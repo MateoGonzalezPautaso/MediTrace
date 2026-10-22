@@ -11,15 +11,15 @@ interface DoseHistoryListProps {
 }
 
 function DoseDetails({ dose, timeZone }: { dose: Dose; timeZone: string }) {
-  if (dose.status === 'not_registered') return <p>Todavía no registraste qué ocurrió.</p>;
-  if (dose.status === 'taken') return <p>{dose.registered_at === null ? 'Fecha de registro no disponible.' : <>Registrada el <time dateTime={dose.registered_at}>{historyTimestamp(dose.registered_at, timeZone)}</time>.</>}</p>;
-  if (dose.status === 'postponed') return <p>{dose.remind_at === null ? 'Nuevo recordatorio no disponible.' : <>Nuevo recordatorio: <time dateTime={dose.remind_at}>{historyTimestamp(dose.remind_at, timeZone)}</time>.</>}</p>;
-  return (
-    <div>
+  return <div>
+    {dose.status === 'not_registered' ? <p>Todavía no registraste qué ocurrió.</p> :
+      <p>{dose.registered_at === null ? 'Fecha de registro no disponible.' : <>Registrada el <time dateTime={dose.registered_at}>{historyTimestamp(dose.registered_at, timeZone)}</time>.</>}</p>}
+    {dose.status === 'postponed' ? <p>{dose.remind_at === null ? 'Nuevo recordatorio no disponible.' : <>Nuevo recordatorio: <time dateTime={dose.remind_at}>{historyTimestamp(dose.remind_at, timeZone)}</time>.</>}</p> : null}
+    {dose.status === 'skipped' ? <>
       <p>{dose.skip_reason_label === null ? 'Sin motivo registrado.' : `Motivo: ${dose.skip_reason_label}.`}</p>
       {dose.skip_reason === 'other' && dose.skip_note !== null ? <p className="history-note">{dose.skip_note}</p> : null}
-    </div>
-  );
+    </> : null}
+  </div>;
 }
 
 export function DoseHistoryList({ doses, timeZone }: DoseHistoryListProps) {
@@ -47,10 +47,8 @@ export function DoseHistoryList({ doses, timeZone }: DoseHistoryListProps) {
                     <p className="text-sm text-muted">{dose.medication.presentation}</p>
                     <p className="mt-1 text-sm text-muted">Cantidad: {formatQuantity(dose.quantity)}</p>
                   </div>
-                  <div className="history-dose-detail">
-                    <span className={`agenda-status ${className}`}><Icon size={16} aria-hidden="true" />{label}</span>
-                    <div className="mt-2 text-sm text-muted"><DoseDetails dose={dose} timeZone={timeZone} /></div>
-                  </div>
+                  <div className="history-dose-state"><span className={`agenda-status ${className}`}><Icon size={16} aria-hidden="true" />{label}</span></div>
+                  <div className="history-dose-detail text-sm text-muted"><DoseDetails dose={dose} timeZone={timeZone} /></div>
                 </li>
               );
             })}

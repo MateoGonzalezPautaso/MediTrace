@@ -5,7 +5,7 @@ import { extractErrorMessage, extractValidationIssues } from '../services/errors
 import type { ApiValidationIssue } from '../services/errors';
 import type { DoseHistory, DoseHistoryPeriod } from '../types/dose';
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 10;
 
 interface HistorySelection {
   period: DoseHistoryPeriod | null;
