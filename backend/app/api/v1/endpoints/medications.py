@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import ConsentedUser, CurrentUser, DbSession
+from app.schemas.catalog import MedicationFromCatalog
 from app.schemas.medication import MedicationCreate, MedicationRead, MedicationUpdate
 from app.services import medication_service
 
@@ -46,6 +47,20 @@ async def list_medications(
         db, current_user, limit=limit, offset=offset
     )
     return [MedicationRead.model_validate(m) for m in medications]
+
+
+@router.post("/from-catalog", response_model=MedicationRead, status_code=201,
+             responses=_WRITE_RESPONSES)
+async def add_from_catalog(
+    data: MedicationFromCatalog, response: Response, db: DbSession,
+    current_user: ConsentedUser,
+) -> MedicationRead:
+    medication, created = await medication_service.add_from_catalog(
+        db, current_user, data.catalog_medication_id
+    )
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return MedicationRead.model_validate(medication)
 
 
 @router.get("/{medication_id}", response_model=MedicationRead)
