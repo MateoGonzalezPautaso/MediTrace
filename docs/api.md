@@ -82,7 +82,7 @@ Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08).
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
 | GET | `/doses?date=AAAA-MM-DD` | Sí | No | `200` `{date, today, timezone, available_until, doses}` | `422` fecha inválida o fuera de 1900–2100 |
-| GET | `/doses/history?start_date=AAAA-MM-DD&end_date=AAAA-MM-DD` | Sí | No | `200` `HistoryDosesRead`, historial por período con paginación | `422` fechas inválidas o fuera de 1900–2100, inicio posterior al fin o paginación inválida |
+| GET | `/doses/history?start_date=AAAA-MM-DD&end_date=AAAA-MM-DD` | Sí | No | `200` `HistoryDosesRead`, resumen global y detalle paginado de días cerrados | `422` fechas inválidas, fuera de 1900–2100 o posteriores a ayer en la cuenta, inicio posterior al fin o paginación inválida |
 | POST | `/doses/{id}/taken` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada o es de un día posterior |
 | POST | `/doses/{id}/postpone` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada u omitida; `422` el recordatorio no es posterior a la toma y a este momento, pasa de 24 horas, o el cuerpo no trae exactamente uno de `minutes` y `remind_at` |
 | POST | `/doses/{id}/skipped` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como omitida o es de un día posterior; `422` motivo inválido |
@@ -95,7 +95,7 @@ Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08).
 - `POST /doses/{id}/postpone` (HU13) la pospone: queda `postponed`, **no** se registra como realizada y se vuelve a recordar en `remind_at`. El cuerpo lleva uno solo de `{"minutes": 15}` (de 1 a 1440, contados desde ahora o desde el horario de la toma, lo que sea más tarde) o `{"remind_at": …}` (instante con zona horaria, posterior a la toma y a este momento, y a lo sumo 24 horas después). Acepta tomas de cualquier día, antes o después de su horario, y se puede volver a posponer para mover el aviso. `registered_at` guarda cuándo se pospuso. La auditoría guarda `dose_postponed`.
 - `POST /doses/{id}/skipped` (HU14) la registra como omitida. El cuerpo es opcional: `{"reason": …, "note": …}`. `reason` es uno de `forgot` («Me la olvidé»), `not_available` («No la tenía»), `unwanted_effect` («Efecto no deseado»), `professional_advice` («Indicación profesional») u `other` («Otro»), o `null` sin motivo. `note` es el texto del motivo `other`, obligatorio con ese motivo y de hasta 200 caracteres; con cualquier otro responde `422` en `note`. Las mismas reglas de fecha que una toma realizada. Una toma omitida no cuenta como realizada: registrar uno de los dos estados reemplaza al otro, y registrarla como realizada borra el motivo. Una toma pospuesta (HU13) también se puede registrar como omitida, y pierde el recordatorio (`remind_at` vuelve a `null`). La auditoría guarda `dose_skipped` sin el motivo ni el texto.
 
-#### Historial por período (HU15)
+#### Historial y seguimiento por período (HU15–HU16)
 
 ```http
 GET /api/v1/doses/history?start_date=2026-10-15&end_date=2026-10-21&limit=50&offset=0
@@ -103,12 +103,12 @@ GET /api/v1/doses/history?start_date=2026-10-15&end_date=2026-10-21&limit=50&off
 
 | Parámetro | Tipo | Por defecto | Regla |
 |---|---|---|---|
-| `start_date` | fecha `AAAA-MM-DD` | obligatorio | Entre `1900-01-01` y `2100-12-31`, inclusive |
+| `start_date` | fecha `AAAA-MM-DD` | obligatorio | Entre `1900-01-01` y `2100-12-31`, inclusive, y hasta ayer en la zona de la cuenta |
 | `end_date` | fecha `AAAA-MM-DD` | obligatorio | Mismos límites; no anterior a `start_date` |
 | `limit` | entero | 50 | Entre 1 y 200 |
 | `offset` | entero | 0 | Entre 0 y `9223372036854775807` (máximo de entero de 64 bits) |
 
-Ambos extremos son días completos del calendario de la cuenta. El filtro se aplica a `scheduled_at`, desde el inicio de `start_date` hasta el inicio del día siguiente a `end_date` (exclusivo), con la zona horaria de la cuenta y sus cambios de horario de verano. `registered_at` y `remind_at` no cambian el período de una toma: si se registró otro día o se pospuso hasta después de medianoche, sigue perteneciendo al día programado.
+Ambos extremos son días completos del calendario de la cuenta. El filtro se aplica a `scheduled_at` para tomas programadas y a `occurred_at` para las tomas según necesidad, desde el inicio de `start_date` hasta el inicio del día siguiente a `end_date` (exclusivo), con la zona horaria de la cuenta y sus cambios de horario de verano. `registered_at` y `remind_at` no cambian el período de una toma: si se registró otro día o se pospuso hasta después de medianoche, sigue perteneciendo al día programado o declarado.
 
 La respuesta `HistoryDosesRead` contiene:
 
@@ -116,19 +116,23 @@ La respuesta `HistoryDosesRead` contiene:
 |---|---|
 | `start_date`, `end_date` | Período consultado |
 | `today`, `timezone` | Día actual y zona horaria de la cuenta |
+| `last_selectable_date` | Ayer en la zona de la cuenta; hoy y futuro no se admiten |
+| `summary` | `{total, counts: {taken, skipped, postponed, not_registered}}` del período completo, independiente de la página |
 | `available_until` | Último día para el que se pueden generar tomas por adelantado: hoy más 90 días |
-| `doses` | Página de `DoseRead`, ordenada por `scheduled_at DESC, id DESC` |
+| `doses` | Página de `DoseRead`, ordenada por `COALESCE(scheduled_at, occurred_at) DESC, id DESC` |
 | `limit`, `offset` | Paginación aplicada |
 | `has_more` | Si hay otra página dentro del mismo período |
 | `generation_limited_by_consent` | `true` si no hay consentimiento vigente de la versión actual y no se completan nuevas tomas |
 
-La consulta filtra por la cuenta autenticada y completa las tomas pendientes hasta el fin solicitado, sujeto al horizonte de 90 días y al consentimiento. No genera días previos a la configuración inicial de horarios ni inventa tomas fuera del horizonte. Se admiten fechas futuras válidas; `available_until` limita la generación, sin excluir filas ya existentes del período solicitado, y permite distinguir la parte aún no generada de una ausencia confirmada de tomas. Tras revocar el consentimiento se siguen leyendo las tomas existentes, sin crear nuevas; `generation_limited_by_consent` señala la falta de consentimiento vigente incluso si el período ya estaba generado y no significa que esté vacío.
+La consulta valida los días cerrados **antes de generar tomas**, sin recortar el período solicitado. Filtra por la cuenta autenticada y completa los faltantes hasta el fin solicitado con consentimiento vigente. No genera días previos a la configuración inicial de horarios. Tras revocar el consentimiento o quedar desactualizada su versión, se siguen leyendo las tomas existentes sin crear nuevas; `generation_limited_by_consent` señala esa limitación, incluso si el período ya estaba generado. La Agenda diaria conserva su selección de futuro y su horizonte de 90 días; `available_until` se mantiene aquí por compatibilidad.
+
+Los cuatro recuentos incluyen todas las tomas del período, también tratamientos finalizados y medicamentos eliminados lógicamente. Los estados ausentes valen cero y `total` es su suma. Un conjunto filtrado por cuenta y fechas alimenta el agregado y la página en **una misma sentencia SQL**, con unión externa para conservar el resumen aunque el offset deje el detalle vacío. No se cuentan únicamente las filas de la página ni se descargan todas en el cliente.
 
 El historial muestra el estado actual guardado de cada toma, con los cuatro estados separados, motivo de omisión cuando existe y fecha/hora de registro. Conserva el medicamento y la cantidad fijados al editar un tratamiento, y los medicamentos eliminados del catálogo siguen visibles en sus tomas. `registered_at` es la hora del autorreporte, no una verificación de ingesta. Una toma sin registrar nunca se convierte automáticamente en omitida.
 
-La paginación no incluye total ni promete una instantánea inmutable: nuevas tomas pueden desplazar páginas. Las validaciones responden `422` con el formato uniforme y `loc` en el parámetro de query correspondiente (por ejemplo, `["query", "end_date"]` si el fin precede al inicio).
+La respuesta incluye el total global; no promete una instantánea inmutable entre peticiones separadas: los registros pueden cambiar o las nuevas tomas desplazar páginas. El frontend solicita diez filas; se mantienen el valor por defecto de 50 y el máximo de 200 en la API. Las validaciones responden `422` con el formato uniforme y `loc` en el parámetro de query correspondiente (por ejemplo, `["query", "end_date"]` si el fin precede al inicio).
 
-La [verificación de HU15](verificacion-hu15.md) vincula los cinco criterios de aceptación con las pruebas de contrato, frontend y revisión manual. La consulta se integra en la ruta protegida `/historial`.
+La consulta se integra en la ruta protegida `/historial`, con dashboard y listado juntos. La implementación y sus pruebas se describen en [Historial y seguimiento](../frontend/src/features/doses/README.md).
 
 ### Recordatorios (`/reminders`)
 

@@ -56,9 +56,17 @@ export interface DoseHistoryQuery extends DoseHistoryPeriod {
   offset?: number;
 }
 
-/** A page of the saved dose states, matching HistoryDosesRead in the backend. */
+/** Saved states across the whole confirmed period, independent of pagination. */
+export interface DoseHistorySummary {
+  total: number;
+  counts: Record<DoseStatus, number>;
+}
+
+/** A page with global counts, matching HistoryDosesRead in the backend. */
 export interface DoseHistory extends DoseHistoryPeriod {
   today: string;
+  last_selectable_date: string;
+  summary: DoseHistorySummary;
   timezone: string;
   /** Generation horizon; existing records beyond it remain readable. */
   available_until: string;

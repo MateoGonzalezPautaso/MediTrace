@@ -30,7 +30,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, delete, func, or_, select, update
+from sqlalchemy import and_, case, delete, func, or_, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -49,7 +49,13 @@ from app.models.medication import Medication
 from app.models.treatment import Treatment
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
-from app.schemas.dose import MAX_POSTPONE_MINUTES, AsNeededDoseCreate, DosePostpone
+from app.schemas.dose import (
+    MAX_POSTPONE_MINUTES,
+    AsNeededDoseCreate,
+    DoseHistoryCounts,
+    DoseHistorySummary,
+    DosePostpone,
+)
 from app.services.audit_service import record_audit
 from app.services.consent_service import get_consent_status
 from app.tasks.dose_calculator import dose_instants
@@ -89,6 +95,10 @@ class AgendaDose:
 class DoseHistoryPage:
     """A history page with its continuation and dose-generation consent state."""
 
+    today: date
+    last_selectable_date: date
+    available_until: date
+    summary: DoseHistorySummary
     doses: list[AgendaDose]
     has_more: bool
     generation_limited_by_consent: bool
@@ -321,41 +331,71 @@ async def list_history_doses(
     limit: int,
     offset: int,
 ) -> DoseHistoryPage:
-    """Doses scheduled within a local calendar period, newest first (HU15).
+    """One database snapshot of global counts and a page of closed-day doses.
 
-    A registration or postponed reminder on another day does not move a dose to
-    that day. Existing rows remain readable without consent and beyond the
-    generation horizon, including doses of logically deleted medications.
+    Filter by scheduled or manually declared local day, regardless of later registrations.
+    The aggregate survives an empty page, including offsets beyond the result.
     """
+    zone = account_zone(user.timezone)
+    today = local_today(zone, utc_now())
+    last_selectable_date = today - timedelta(days=1)
     if start_date > end_date:
         raise validation_error(
             ("end_date",),
             "La fecha de finalización no puede ser anterior a la fecha de inicio.",
             location="query",
         )
+    for field, value in (("start_date", start_date), ("end_date", end_date)):
+        if value > last_selectable_date:
+            raise validation_error(
+                (field,),
+                "Elegí días cerrados: hasta ayer, en la zona horaria de tu cuenta.",
+                location="query",
+            )
 
     generation_allowed = await extend_doses(db, user, end_date)
-    zone = account_zone(user.timezone)
-    rows = (
-        await db.execute(
-            select(Dose, Treatment, Medication)
-            .join(Treatment, Dose.treatment_id == Treatment.id)
-            .join(Medication, DOSE_MEDICATION_ID == Medication.id)
-            .where(
-                Dose.user_id == user.id,
-                DOSE_INSTANT >= start_of_day(start_date, zone),
-                DOSE_INSTANT < end_of_day(end_date, zone),
-            )
-            .order_by(DOSE_INSTANT.desc(), Dose.id.desc())
-            .limit(limit + 1)
-            .offset(offset)
+    filtered = (
+        select(Dose.id, Dose.status, DOSE_INSTANT.label("instant"))
+        .where(
+            Dose.user_id == user.id,
+            DOSE_INSTANT >= start_of_day(start_date, zone),
+            DOSE_INSTANT < end_of_day(end_date, zone),
         )
-    ).all()
+        .cte("history_doses")
+    )
+    totals = select(*[
+        func.coalesce(func.sum(case((filtered.c.status == state, 1), else_=0)), 0)
+        .label(state.value)
+        for state in DoseStatus
+    ]).cte("history_totals")
+    page = (
+        select(filtered.c.id)
+        .order_by(filtered.c.instant.desc(), filtered.c.id.desc())
+        .limit(limit + 1).offset(offset).cte("history_page")
+    )
+    rows = (await db.execute(
+        select(*totals.c, Dose, Treatment, Medication)
+        .select_from(totals)
+        .outerjoin(page, true())
+        .outerjoin(Dose, Dose.id == page.c.id)
+        .outerjoin(Treatment, Dose.treatment_id == Treatment.id)
+        .outerjoin(Medication, DOSE_MEDICATION_ID == Medication.id)
+        .order_by(DOSE_INSTANT.desc(), Dose.id.desc())
+    )).all()
+    counts = DoseHistoryCounts(
+        **{state.value: rows[0]._mapping[state.value] for state in DoseStatus}
+    )
+    doses = [
+        AgendaDose(row.Dose, row.Treatment, row.Medication)
+        for row in rows if row.Dose is not None
+    ]
     return DoseHistoryPage(
-        doses=[
-            AgendaDose(dose, treatment, medication) for dose, treatment, medication in rows[:limit]
-        ],
-        has_more=len(rows) > limit,
+        today=today,
+        last_selectable_date=last_selectable_date,
+        available_until=today + timedelta(days=DOSE_LOOKAHEAD_DAYS),
+        summary=DoseHistorySummary(total=sum(counts.model_dump().values()), counts=counts),
+        doses=doses[:limit],
+        has_more=len(doses) > limit,
         generation_limited_by_consent=not generation_allowed,
     )
 

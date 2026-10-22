@@ -11,7 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit import AuditAction, AuditEvent
 from app.models.dose import Dose
-from tests.integration.test_dose_api import FROZEN_NOW, TODAY, agenda, count_doses, register
+from tests.integration.test_dose_api import (
+    FROZEN_NOW,
+    TODAY,
+    SetNow,
+    add_treatment,
+    agenda,
+    count_doses,
+    register,
+)
 from tests.integration.test_dose_api import set_now as set_now
 
 pytestmark = pytest.mark.usefixtures("set_now")
@@ -67,7 +75,7 @@ async def test_as_needed_never_generates_doses_or_accepts_times(
 
 
 async def test_manual_intake_is_saved_audited_and_visible_in_agenda_and_history(
-    client: AsyncClient, db_session: AsyncSession
+    client: AsyncClient, db_session: AsyncSession, set_now: SetNow
 ) -> None:
     headers = await register(client)
     treatment_id = await create_as_needed(client, headers)
@@ -82,12 +90,16 @@ async def test_manual_intake_is_saved_audited_and_visible_in_agenda_and_history(
     assert body["status"] == "taken"
     assert Decimal(body["quantity"]) == Decimal("0.5")
     assert [row["id"] for row in (await agenda(client, headers, TODAY))["doses"]] == [body["id"]]
+    set_now(FROZEN_NOW + timedelta(days=1))
     history = await client.get(
         "/api/v1/doses/history",
         headers=headers,
         params={"start_date": TODAY.isoformat(), "end_date": TODAY.isoformat()},
     )
     assert [row["id"] for row in history.json()["doses"]] == [body["id"]]
+    assert history.json()["summary"] == {"total": 1, "counts": {
+        "taken": 1, "skipped": 0, "postponed": 0, "not_registered": 0,
+    }}
     event = await db_session.scalar(
         select(AuditEvent).where(AuditEvent.action == AuditAction.DOSE_AS_NEEDED)
     )
@@ -102,6 +114,36 @@ async def test_manual_intake_is_saved_audited_and_visible_in_agenda_and_history(
             json={"minutes": 15} if action == "postpone" else {},
         )
         assert response.status_code == 409
+
+
+async def test_history_counts_and_pages_mix_scheduled_and_manual_instants(
+    client: AsyncClient, set_now: SetNow
+) -> None:
+    headers = await register(client)
+    await add_treatment(client, headers, frequency_hours=12, times=["08:00", "20:00"])
+    scheduled = (await agenda(client, headers, TODAY))["doses"]
+    treatment_id = await create_as_needed(client, headers)
+    payload = intake(treatment_id)
+    payload["occurred_at"] = (FROZEN_NOW - timedelta(hours=2)).isoformat()
+    recorded = await client.post("/api/v1/doses/as-needed", headers=headers, json=payload)
+    assert recorded.status_code == 201
+    set_now(FROZEN_NOW + timedelta(days=1))
+
+    shown_ids = []
+    for offset in range(3):
+        response = await client.get(
+            "/api/v1/doses/history", headers=headers,
+            params={"start_date": TODAY.isoformat(), "end_date": TODAY.isoformat(),
+                    "limit": 1, "offset": offset},
+        )
+        assert response.status_code == 200
+        page = response.json()
+        assert page["summary"] == {"total": 3, "counts": {
+            "taken": 1, "skipped": 0, "postponed": 0, "not_registered": 2,
+        }}
+        assert page["has_more"] is (offset < 2)
+        shown_ids.append(page["doses"][0]["id"])
+    assert shown_ids == [scheduled[1]["id"], recorded.json()["id"], scheduled[0]["id"]]
 
 
 async def test_retry_is_idempotent_and_changed_payload_is_a_conflict(

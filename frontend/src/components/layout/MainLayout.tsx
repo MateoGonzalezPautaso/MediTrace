@@ -15,7 +15,7 @@ const ROUTES: { pattern: RegExp; title: string; section: WorkspaceSection | null
   { pattern: /^\/login\/?$/i, title: 'Iniciar sesión', section: null },
   { pattern: /^\/registro\/?$/i, title: 'Crear tu cuenta', section: null },
   { pattern: /^\/agenda\/?$/i, title: 'Agenda', section: 'agenda' },
-  { pattern: /^\/historial\/?$/i, title: 'Historial de tomas', section: 'history' },
+  { pattern: /^\/historial\/?$/i, title: 'Historial y seguimiento', section: 'history' },
   { pattern: /^\/medicamentos\/?$/i, title: 'Mis medicamentos', section: 'medications' },
   { pattern: /^\/privacidad\/?$/i, title: 'Configuración y privacidad', section: 'privacy' },
   { pattern: /^\/tratamientos\/?$/i, title: 'Mis tratamientos', section: 'treatments' },

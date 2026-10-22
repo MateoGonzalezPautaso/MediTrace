@@ -20,7 +20,9 @@ ni intervalos mínimos. No crea pendientes ni omisiones por no usar el medicamen
 Los contratos y la migración 0009 están documentados en `api.md` y
 `modelo-de-datos.md`. La integración con HU15 usa la misma tabla y consulta de
 tomas. Para HU16, `scheduled_at == null` distingue una toma manual; se usa
-`occurred_at` como fecha del evento y se la cuenta por separado de las programadas.
+`occurred_at` como fecha del evento. Agenda separa su recuento de las programadas;
+el historial y resumen de HU16 incluyen su estado realizado y la timeline la
+identifica como según necesidad.
 
 La revisión de otro integrante, la CI remota y el despliegue de prueba siguen
 pendientes de acuerdo con la Definition of Done. No se hizo push ni se abrió PR.

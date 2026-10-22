@@ -1,1 +1,1 @@
-# Planned: HU16 (follow-up summary) and HU25–HU29 (shareable summaries) — not implemented yet.
+# Planned: HU25–HU29 (shareable summaries). HU16 reads live counts in dose_service.
