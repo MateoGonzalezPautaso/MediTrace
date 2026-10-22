@@ -200,3 +200,14 @@ Tené en cuenta que **escribe en la base de desarrollo** (crea una cuenta sinté
 - [Skill de frontend](.agents/skills/meditrace-frontend/README.md) para agentes de código.
 - [Reglas de desarrollo](docs/ai-development-rules.md) y [decisiones de UI](docs/ui-decisions.md).
 - Instrucciones para agentes de IA: [`AGENTS.md`](AGENTS.md), [`backend/AGENTS.md`](backend/AGENTS.md), [`frontend/AGENTS.md`](frontend/AGENTS.md) y [flujo de trabajo de frontend](docs/ai-frontend-workflow.md).
+
+## Catálogo compartido de medicamentos
+
+El backend incluye las 15.866 presentaciones del CSV del VNM extraído el
+15/10/2026. El arranque aplica la migración `0010` y realiza la carga inicial
+solo si todavía no hay importaciones. Todas las cuentas pueden buscar desde
+Medicamentos y desde el alta o edición de tratamientos; la lista personal
+guarda únicamente las selecciones y las cargas manuales.
+
+La validación previa, las actualizaciones y el arranque sin Docker están en
+[Catálogo de medicamentos](docs/catalogo-medicamentos.md).
