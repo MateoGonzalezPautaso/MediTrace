@@ -10,6 +10,11 @@ interface DoseHistoryListProps {
   timeZone: string;
 }
 
+interface HistoryMoment {
+  time: string;
+  doses: Dose[];
+}
+
 function DoseDetails({ dose, timeZone }: { dose: Dose; timeZone: string }) {
   return <div>
     {dose.status === 'not_registered' ? <p>Todavía no registraste qué ocurrió.</p> :
@@ -23,38 +28,50 @@ function DoseDetails({ dose, timeZone }: { dose: Dose; timeZone: string }) {
 }
 
 export function DoseHistoryList({ doses, timeZone }: DoseHistoryListProps) {
-  const groups = new Map<string, Dose[]>();
+  const days = new Map<string, Map<string, HistoryMoment>>();
   for (const dose of doses) {
     const date = historyDate(dose.scheduled_at, timeZone);
-    const group = groups.get(date);
-    if (group) group.push(dose);
-    else groups.set(date, [dose]);
+    const time = formatTimeInZone(dose.scheduled_at, timeZone);
+    let moments = days.get(date);
+    if (!moments) { moments = new Map(); days.set(date, moments); }
+    const moment = moments.get(time);
+    if (moment) moment.doses.push(dose);
+    else moments.set(time, { time, doses: [dose] });
   }
 
-  return (
-    <div className="history-days">
-      {[...groups].map(([date, items]) => (
-        <section key={date} aria-labelledby={`history-day-${date}`} className="history-day">
-          <h3 id={`history-day-${date}`} className="history-day-heading agenda-date-label"><time dateTime={date}>{formatFullDate(date)}</time></h3>
-          <ul className="history-dose-list">
-            {items.map((dose) => {
-              const { Icon, label, className } = DOSE_STATUS_STYLES[dose.status];
-              return (
-                <li key={dose.id} className="history-dose">
-                  <time className="history-dose-time" dateTime={dose.scheduled_at}>{formatTimeInZone(dose.scheduled_at, timeZone)}</time>
-                  <div className="history-dose-medication">
-                    <h4 className="font-semibold">{dose.medication.name}</h4>
-                    <p className="text-sm text-muted">{dose.medication.presentation}</p>
-                    <p className="mt-1 text-sm text-muted">Cantidad: {formatQuantity(dose.quantity)}</p>
-                  </div>
-                  <div className="history-dose-state"><span className={`agenda-status ${className}`}><Icon size={16} aria-hidden="true" />{label}</span></div>
-                  <div className="history-dose-detail text-sm text-muted"><DoseDetails dose={dose} timeZone={timeZone} /></div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-    </div>
-  );
+  return <div className="history-days">
+    {[...days].map(([date, moments]) => <section key={date} aria-labelledby={`history-day-${date}`} className="history-day">
+      <h3 id={`history-day-${date}`} className="history-day-heading"><time dateTime={date} className="agenda-date-label">{formatFullDate(date)}</time></h3>
+      <ol className="history-timeline" aria-label={`Horarios del ${formatFullDate(date)}`} role="list">
+        {[...moments.values()].map((moment) => {
+          const headingId = `history-moment-${date}-${moment.time.replace(':', '')}`;
+          return <li key={moment.time} className="history-moment" aria-labelledby={headingId}>
+            <h4 id={headingId} className="history-moment-heading">
+              <time dateTime={moment.doses[0].scheduled_at}>{moment.time}</time>{' '}
+              <span>{moment.doses.length} {moment.doses.length === 1 ? 'toma programada' : 'tomas programadas'}</span>
+            </h4>
+            <span className="history-moment-marker" aria-hidden="true" />
+            <ul className="history-moment-doses" aria-label={`Tomas de las ${moment.time}`} role="list">
+              {moment.doses.map((dose) => {
+                const { Icon, label, className } = DOSE_STATUS_STYLES[dose.status];
+                return <li key={dose.id}>
+                  <article className="history-dose" aria-labelledby={`history-dose-${dose.id}`}>
+                    <div className="history-dose-heading">
+                      <div className="min-w-0">
+                        <h5 id={`history-dose-${dose.id}`} tabIndex={-1} className="font-semibold">{dose.medication.name}</h5>
+                        <p className="mt-1 text-sm text-muted">{dose.medication.presentation}</p>
+                      </div>
+                      <span className={`agenda-status ${className}`}><Icon size={16} aria-hidden="true" />{label}</span>
+                    </div>
+                    <p className="text-sm text-muted">Cantidad: {formatQuantity(dose.quantity)}</p>
+                    <div className="history-dose-detail text-sm text-muted"><DoseDetails dose={dose} timeZone={timeZone} /></div>
+                  </article>
+                </li>;
+              })}
+            </ul>
+          </li>;
+        })}
+      </ol>
+    </section>)}
+  </div>;
 }

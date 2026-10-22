@@ -11,28 +11,27 @@ interface HistorySelection {
   period: DoseHistoryPeriod | null;
   offset: number;
   revision: number;
+  periodRevision: number;
 }
 
 interface HistoryResult {
   revision: number;
+  periodRevision: number;
   history: DoseHistory | null;
   error: string | null;
   validationIssues: ApiValidationIssue[];
 }
 
-/**
- * Owns the confirmed period and page; the form keeps its draft separately.
- * A null initial period defers the first request. Later confirmations go through
- * selectPeriod, so even returning to an earlier period starts at its first page.
- */
+/** A confirmed period owns one growing timeline; later pages extend its groups. */
 export function useDoseHistory(initialPeriod: DoseHistoryPeriod | null) {
   const [selection, setSelection] = useState<HistorySelection>(() => ({
     period: initialPeriod === null ? null : { ...initialPeriod },
     offset: 0,
     revision: 0,
+    periodRevision: 0,
   }));
   const [result, setResult] = useState<HistoryResult | null>(null);
-  const { period, offset, revision } = selection;
+  const { period, offset, revision, periodRevision } = selection;
   const startDate = period?.start_date;
   const endDate = period?.end_date;
 
@@ -41,77 +40,79 @@ export function useDoseHistory(initialPeriod: DoseHistoryPeriod | null) {
     let cancelled = false;
 
     getDoseHistory({ start_date: startDate, end_date: endDate, limit: PAGE_SIZE, offset })
-      .then((history) => {
-        if (!cancelled) setResult({ revision, history, error: null, validationIssues: [] });
+      .then((page) => {
+        if (cancelled) return;
+        setResult((current) => {
+          if (cancelled) return current;
+          const previous = current?.periodRevision === periodRevision ? current.history : null;
+          // Adjacent pages can overlap if records change between requests. Keep
+          // one card per id and update any repeated dose with the latest read.
+          const doses = new Map((offset > 0 ? previous?.doses ?? [] : []).map((dose) => [dose.id, dose]));
+          for (const dose of page.doses) doses.set(dose.id, dose);
+          return {
+            revision, periodRevision,
+            history: { ...page, doses: [...doses.values()] },
+            error: null, validationIssues: [],
+          };
+        });
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
-          setResult({
-            revision,
-            history: null,
-            error: extractErrorMessage(error),
-            validationIssues: extractValidationIssues(error),
-          });
-        }
+        if (cancelled) return;
+        setResult((current) => cancelled ? current : {
+          revision, periodRevision,
+          history: offset > 0 && current?.periodRevision === periodRevision ? current.history : null,
+          error: extractErrorMessage(error),
+          validationIssues: extractValidationIssues(error),
+        });
       });
 
-    return () => {
-      cancelled = true;
-    };
-  }, [startDate, endDate, offset, revision]);
+    return () => { cancelled = true; };
+  }, [startDate, endDate, offset, revision, periodRevision]);
 
-  // A response belongs to one specific confirmation/page/retry, even if its
-  // dates match a newer request. Hide old data immediately, before effects run.
-  const settled = result?.revision === revision ? result : null;
-  const history = settled?.history ?? null;
+  const current = result?.periodRevision === periodRevision ? result : null;
+  const settled = current?.revision === revision;
+  const history = current?.history ?? null;
+  const pending = period !== null && !settled;
+  const error = settled ? current?.error ?? null : null;
 
   const selectPeriod = useCallback((confirmed: DoseHistoryPeriod) => {
-    setSelection((current) => ({
-      period: { ...confirmed },
-      offset: 0,
-      revision: current.revision + 1,
+    setSelection((previous) => ({
+      period: { ...confirmed }, offset: 0,
+      revision: previous.revision + 1,
+      periodRevision: previous.periodRevision + 1,
     }));
   }, []);
 
   const reload = useCallback(() => {
-    setSelection((current) => current.period === null ? current : {
-      ...current,
-      revision: current.revision + 1,
+    setSelection((previous) => previous.period === null ? previous : {
+      ...previous, offset: 0,
+      revision: previous.revision + 1,
+      periodRevision: previous.periodRevision + 1,
     });
   }, []);
 
-  const nextPage = useCallback(() => {
-    if (history?.has_more !== true) return;
-    setSelection((current) => current.revision !== revision ? current : {
-      ...current,
-      offset: current.offset + PAGE_SIZE,
-      revision: current.revision + 1,
+  const loadMore = useCallback(() => {
+    if (!settled || error !== null || history?.has_more !== true) return;
+    setSelection((previous) => previous.revision !== revision ? previous : {
+      ...previous, offset: history.offset + history.limit, revision: previous.revision + 1,
     });
-  }, [history, revision]);
+  }, [history, revision, settled, error]);
 
-  const previousPage = useCallback(() => {
-    if (offset === 0) return;
-    setSelection((current) => current.revision !== revision ? current : {
-      ...current,
-      offset: Math.max(0, current.offset - PAGE_SIZE),
-      revision: current.revision + 1,
+  const retryLoadMore = useCallback(() => {
+    if (!settled || error === null || history === null) return;
+    setSelection((previous) => previous.revision !== revision ? previous : {
+      ...previous, revision: previous.revision + 1,
     });
-  }, [offset, revision]);
+  }, [history, revision, settled, error]);
 
   return {
-    period,
-    offset,
-    limit: PAGE_SIZE,
-    page: offset / PAGE_SIZE + 1,
-    history,
-    isLoading: period !== null && settled === null,
-    loadError: settled?.error ?? null,
-    validationIssues: settled?.validationIssues ?? [],
-    hasPreviousPage: offset > 0,
-    hasNextPage: history?.has_more ?? false,
-    selectPeriod,
-    nextPage,
-    previousPage,
-    reload,
+    period, history,
+    isLoading: pending && history === null,
+    isLoadingMore: pending && history !== null,
+    loadError: history === null ? error : null,
+    loadMoreError: history !== null ? error : null,
+    validationIssues: settled && history === null ? current?.validationIssues ?? [] : [],
+    hasMore: history?.has_more ?? false,
+    selectPeriod, loadMore, retryLoadMore, reload,
   };
 }

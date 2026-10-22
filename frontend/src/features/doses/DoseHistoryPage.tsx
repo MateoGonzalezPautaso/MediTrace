@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, History, Info } from 'lucide-react';
+import { ArrowLeft, ChevronDown, History, Info } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -28,6 +28,8 @@ export function DoseHistoryPage() {
   const resultRef = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const focusResult = useRef(false);
+  const focusMore = useRef<Set<number> | null>(null);
+  const moreErrorRef = useRef<HTMLDivElement>(null);
   const hasFieldError = validationIssues.some((issue) => historyIssueField(issue) !== undefined);
 
   useEffect(() => {
@@ -37,16 +39,34 @@ export function DoseHistoryPage() {
     focusResult.current = false;
   }, [isLoading, loadError, history, hasFieldError]);
 
+  useEffect(() => {
+    if (query.isLoadingMore) return;
+    if (query.loadMoreError !== null) moreErrorRef.current?.focus();
+    else if (history !== null && focusMore.current !== null) {
+      const firstAdded = history.doses.find((dose) => !focusMore.current?.has(dose.id));
+      if (firstAdded) document.getElementById(`history-dose-${firstAdded.id}`)?.focus();
+      else resultRef.current?.focus();
+      focusMore.current = null;
+    }
+  }, [history, query.isLoadingMore, query.loadMoreError]);
+
   function confirm(confirmed: DoseHistoryPeriod) {
     setInvalidPeriod(false);
+    focusMore.current = null;
     focusResult.current = true;
     setParams({ start_date: confirmed.start_date, end_date: confirmed.end_date }, { replace: true });
     query.selectPeriod(confirmed);
   }
 
-  function navigatePage(action: () => void) {
+  function retryQuery() {
     focusResult.current = true;
-    action();
+    query.reload();
+  }
+
+  function loadMore(retry = false) {
+    focusMore.current = new Set(history?.doses.map((dose) => dose.id) ?? []);
+    if (retry) query.retryLoadMore();
+    else query.loadMore();
   }
 
   const consentLimited = history?.generation_limited_by_consent === true;
@@ -70,10 +90,10 @@ export function DoseHistoryPage() {
 
       {invalidPeriod || loadError !== null ? <div id="history-period-error"><Alert tone="error" title={invalidPeriod ? 'El período del enlace no es válido' : 'No pudimos consultar tu historial'} className="mt-5" focusRef={errorRef}>
         <p>{invalidPeriod ? 'Elegí un período de días cerrados: hasta ayer, en la zona horaria de tu cuenta.' : loadError}</p>
-        {invalidPeriod || hasFieldError ? <p>Revisá el período desde el calendario o elegí un período rápido.</p> : <Button appearance="brand" variant="secondary" className="mt-3" onClick={() => navigatePage(query.reload)}>Reintentar</Button>}
+        {invalidPeriod || hasFieldError ? <p>Revisá el período desde el calendario o elegí un período rápido.</p> : <Button appearance="brand" variant="secondary" className="mt-3" onClick={retryQuery}>Reintentar</Button>}
       </Alert></div> : null}
       <div role="status" className={isLoading ? 'history-query-status text-sm text-muted' : 'sr-only'}>
-        {isLoading ? 'Consultando tus tomas…' : loadError !== null ? 'La consulta no se pudo completar.' : history !== null ? `Página ${query.page}. ${history.doses.length} ${history.doses.length === 1 ? 'toma en esta página' : 'tomas en esta página'}.` : ''}
+        {isLoading ? 'Consultando tus tomas…' : query.isLoadingMore ? 'Cargando más tomas…' : loadError !== null ? 'La consulta no se pudo completar.' : query.loadMoreError !== null ? 'No se pudieron cargar más tomas. Las tomas visibles se conservaron.' : history !== null ? `Mostrando ${history.doses.length} de ${history.summary.total} tomas.` : ''}
       </div>
       <div className="mt-6" aria-busy={isLoading}>
         {history !== null ? <>
@@ -85,19 +105,23 @@ export function DoseHistoryPage() {
           <section className="history-results" aria-labelledby="history-results-title">
             <div className="history-summary-heading">
               <h2 ref={resultRef} tabIndex={-1} id="history-results-title" className="history-results-heading text-xl font-semibold">Detalle de las tomas</h2>
-              {history.doses.length > 0 ? <p className="text-sm text-muted">{query.offset + 1}–{query.offset + history.doses.length} de {history.summary.total} tomas</p> : null}
+              {history.doses.length > 0 ? <p className="text-sm text-muted">Mostrando {history.doses.length} de {history.summary.total} tomas</p> : null}
             </div>
-            <p className="mt-1 text-sm text-muted">De la más reciente a la más antigua, según la fecha y hora programadas.</p>
+            <p className="mt-1 text-sm text-muted">De la más reciente a la más antigua. Las tomas de la misma fecha y hora comparten un punto.</p>
             {history.doses.length > 0 ? <DoseHistoryList doses={history.doses} timeZone={history.timezone} /> : <div className="history-empty">
               <History size={30} aria-hidden="true" className="text-focus" />
-              <h3 className="mt-3 text-lg font-semibold">{consentLimited ? 'No hay tomas guardadas para mostrar' : query.offset > 0 ? 'No hay más tomas en esta página' : 'No hay tomas programadas en este período'}</h3>
+              <h3 className="mt-3 text-lg font-semibold">{consentLimited ? 'No hay tomas guardadas para mostrar' : 'No hay tomas programadas en este período'}</h3>
               <p className="mt-2 text-muted">{consentLimited ? 'La consulta tiene las limitaciones indicadas arriba. Esto no confirma que el período no tenga tomas.' : 'Podés consultar otro período para ver sus registros.'}</p>
             </div>}
-            {query.hasPreviousPage || query.hasNextPage ? <nav aria-label="Páginas del historial" className="history-pagination">
-              <Button appearance="brand" variant="secondary" disabled={!query.hasPreviousPage || isLoading} onClick={() => navigatePage(query.previousPage)}><ChevronLeft size={18} aria-hidden="true" />Anterior</Button>
-              <p className="text-sm text-muted">Página {query.page} · hasta {query.limit} tomas por página</p>
-              <Button appearance="brand" variant="secondary" disabled={!query.hasNextPage || isLoading} onClick={() => navigatePage(query.nextPage)}>Siguiente<ChevronRight size={18} aria-hidden="true" /></Button>
-            </nav> : null}
+            {query.loadMoreError !== null ? <Alert tone="error" title="No pudimos cargar más tomas" className="mt-6" focusRef={moreErrorRef}>
+              <p>{query.loadMoreError}</p><p>Las tomas que ya cargaste siguen disponibles.</p>
+              <Button appearance="brand" variant="secondary" className="mt-3" onClick={() => loadMore(true)}>Reintentar carga</Button>
+            </Alert> : query.hasMore ? <div className="history-load-more" aria-busy={query.isLoadingMore}>
+              <Button appearance="brand" variant="secondary" disabled={query.isLoadingMore} onClick={() => loadMore()}>
+                {query.isLoadingMore ? 'Cargando más…' : 'Cargar más'}<ChevronDown size={18} aria-hidden="true" />
+              </Button>
+              <p className="text-sm text-muted">Las nuevas tomas se suman a esta misma línea de tiempo.</p>
+            </div> : null}
           </section>
         </> : null}
       </div>

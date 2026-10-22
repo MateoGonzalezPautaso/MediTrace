@@ -73,7 +73,7 @@ describe('Unified history and follow-up', () => {
     expect(screen.getByText('Sin motivo registrado.')).toBeInTheDocument();
     expect(screen.getByText('Todavía no registraste qué ocurrió.')).toBeInTheDocument();
     const group = screen.getByRole('region', { name: 'martes, 20 de octubre de 2026' });
-    expect(within(group).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(group).getAllByRole('article')).toHaveLength(6);
     expect(group).toHaveTextContent('21/10/2026, 22:05');
     expect(group).toHaveTextContent('22/10/2026, 01:00');
     expect(group).toHaveTextContent('Cantidad: 1');
@@ -82,7 +82,7 @@ describe('Unified history and follow-up', () => {
     expect(screen.getByRole('region', { name: 'Resumen del período' })).toHaveTextContent('242 tomas guardadas');
   });
 
-  it('keeps both draft clicks separate from the confirmed query, paginates and resets after applying', async () => {
+  it('keeps draft clicks separate, appends doses into one point and starts over after confirmation', async () => {
     getDoseHistory.mockImplementation((query: DoseHistoryQuery) => Promise.resolve(historyPage(query, { summary: SUMMARY, offset: query.offset, has_more: query.offset === 0 })));
     renderHistory();
     await screen.findByText('Realizada');
@@ -96,20 +96,51 @@ describe('Unified history and follow-up', () => {
     await screen.findByText('Realizada');
     const confirmed = { start_date: '2026-10-19', end_date: '2026-10-20' };
     expect(getDoseHistory).toHaveBeenLastCalledWith({ ...confirmed, limit: 10, offset: 0 });
-    await user.click(screen.getByRole('button', { name: 'Siguiente' }));
-    await screen.findByText('Realizada');
+    await user.click(screen.getByRole('button', { name: 'Cargar más' }));
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
     expect(getDoseHistory).toHaveBeenLastCalledWith({ ...confirmed, limit: 10, offset: 10 });
-    expect(screen.getByRole('heading', { name: 'Detalle de las tomas' })).toHaveFocus();
+    expect(screen.getByRole('heading', { name: /08:00 2 tomas programadas/ })).toBeInTheDocument();
+    expect(document.getElementById('history-dose-11')).toHaveFocus();
     expect(screen.getByRole('region', { name: 'Resumen del período' })).toHaveTextContent('242 tomas guardadas');
-    expect(screen.getByRole('button', { name: 'Siguiente' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Anterior' }));
-    await screen.findByText('Realizada');
-    expect(getDoseHistory).toHaveBeenLastCalledWith({ ...confirmed, limit: 10, offset: 0 });
-    await user.click(screen.getByRole('button', { name: 'Siguiente' }));
-    await screen.findByText('Realizada');
+    expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Últimos 30 días' }));
-    await screen.findByText('Realizada');
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(1));
     expect(getDoseHistory).toHaveBeenLastCalledWith({ start_date: '2026-09-22', end_date: '2026-10-21', limit: 10, offset: 0 });
+  });
+
+  it('keeps loaded cards and summary visible while more doses are loading', async () => {
+    const user = userEvent.setup();
+    getDoseHistory.mockResolvedValueOnce(historyPage(PERIOD, { summary: SUMMARY, has_more: true }));
+    renderHistory();
+    await screen.findByText('Realizada');
+    let resolve: ((value: DoseHistory) => void) | undefined;
+    getDoseHistory.mockReturnValue(new Promise<DoseHistory>(done => { resolve = done; }));
+    await user.click(screen.getByRole('button', { name: 'Cargar más' }));
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'Resumen del período' })).toHaveTextContent('242 tomas guardadas');
+    expect(screen.getByRole('button', { name: 'Cargando más…' })).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent('Cargando más tomas…');
+    await act(async () => resolve?.(historyPage(PERIOD, { summary: SUMMARY, offset: 10 })));
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    expect(document.getElementById('history-dose-11')).toHaveFocus();
+  });
+
+  it('preserves the timeline on a load-more error and retries the same offset', async () => {
+    const user = userEvent.setup();
+    getDoseHistory.mockResolvedValueOnce(historyPage(PERIOD, { has_more: true }))
+      .mockRejectedValueOnce(new Error('Synthetic load-more failure'))
+      .mockResolvedValueOnce(historyPage(PERIOD, { offset: 10 }));
+    renderHistory();
+    await screen.findByText('Realizada');
+    await user.click(screen.getByRole('button', { name: 'Cargar más' }));
+    await screen.findByText('No pudimos cargar más tomas');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
+    expect(screen.getByText('No pudimos cargar más tomas').closest('[tabindex]')).toHaveFocus();
+    expect(screen.queryByText('No pudimos consultar tu historial')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reintentar carga' }));
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
+    expect(getDoseHistory).toHaveBeenLastCalledWith({ ...PERIOD, limit: 10, offset: 10 });
+    expect(document.getElementById('history-dose-11')).toHaveFocus();
   });
 
   it('cancels the draft, restores focus and disables today, future months and years', async () => {
@@ -207,7 +238,7 @@ describe('Unified history and follow-up', () => {
     expect((await axe(container)).violations).toEqual([]);
   });
 
-  it('has no axe violations with a long reason, pagination and the range calendar open', async () => {
+  it('has no axe violations with a long reason, load-more control and the range calendar open', async () => {
     const base = historyPage(PERIOD).doses[0];
     getDoseHistory.mockResolvedValue(historyPage(PERIOD, { summary: SUMMARY, has_more: true, doses: [base, { ...base, id: 2, status: 'skipped', skip_reason: 'other', skip_reason_label: 'Otro', skip_note: 'Texto sintético '.repeat(30) }] }));
     const { container } = renderHistory();

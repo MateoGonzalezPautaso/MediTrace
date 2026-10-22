@@ -26,6 +26,6 @@ export function DoseHistorySummary({ summary }: { summary: HistorySummary }) {
         </div>;
       })}
     </dl>
-    <p className="mt-4 text-sm text-muted">Cada cantidad corresponde a todo el período, aunque el detalle continúe en otras páginas.</p>
+    <p className="mt-4 text-sm text-muted">Cada cantidad corresponde a todo el período, aunque todavía no hayas cargado todas las tomas.</p>
   </section>;
 }
