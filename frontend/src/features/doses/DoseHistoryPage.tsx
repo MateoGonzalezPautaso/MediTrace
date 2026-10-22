@@ -83,6 +83,12 @@ export function DoseHistoryPage() {
         <Button asChild appearance="brand" variant="secondary"><Link to="/agenda"><ArrowLeft size={18} aria-hidden="true" />Volver a la agenda</Link></Button>
       </header>
 
+      <aside className="history-guidance" aria-labelledby="history-guidance-title">
+        <Info size={21} aria-hidden="true" className="shrink-0" />
+        <div><h2 id="history-guidance-title" className="font-semibold">Sin registro no significa omitida</h2>
+          <p className="mt-1 text-sm text-muted">Una toma solo figura como omitida si vos lo registraste. Una pospuesta tampoco cuenta como realizada.</p></div>
+      </aside>
+
       <section className="history-filter" aria-labelledby="history-period-title">
         <DoseHistoryPeriodPicker period={period ?? initial.period} timeZone={history?.timezone ?? timeZone}
           today={history?.today ?? historyDate(new Date(), timeZone)} maxDate={maxDate} errorMessageId={invalidPeriod || hasFieldError ? 'history-period-error' : undefined} onConfirm={confirm} />
@@ -125,11 +131,6 @@ export function DoseHistoryPage() {
           </section>
         </> : null}
       </div>
-      <aside className="history-guidance" aria-labelledby="history-guidance-title">
-        <Info size={21} aria-hidden="true" className="shrink-0" />
-        <div><h2 id="history-guidance-title" className="font-semibold">Sin registro no significa omitida</h2>
-          <p className="mt-1 text-sm text-muted">Una toma solo figura como omitida si vos lo registraste. Una pospuesta tampoco cuenta como realizada.</p></div>
-      </aside>
       <footer className="agenda-footer">Los registros son autorreportes: no verifican la ingesta ni constituyen una evaluación clínica. La fecha de registro indica cuándo informaste la toma. MediTrace no realiza diagnósticos ni ajusta dosis; no sustituye la consulta profesional ni los canales de urgencia.</footer>
     </main>
   );
