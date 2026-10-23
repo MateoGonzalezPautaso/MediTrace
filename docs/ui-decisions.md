@@ -591,3 +591,28 @@ advertencia pasó de 320,6 a 119,1 px de alto (62,9% menos); a 390 px, de 408,1 
 504,9 px en escritorio. La altura sigue creciendo según el contenido, sin
 recortarlo. Capturas, mediciones y scripts en `/tmp/meditrace-compact-list/`, fuera
 de Git.
+
+## Íconos persistentes en la navegación — 23/10/2026
+
+`AgendaShell` muestra siempre los íconos Lucide de Agenda, Tratamientos,
+Medicamentos, Historial y Privacidad, independientemente de la sección actual.
+Stock, Cuidadores y Compartir resumen también tienen ícono junto a su etiqueta
+y conservan el estado «En progreso». El resaltado y `aria-current="page"`
+siguen identificando la sección activa; no cambian enlaces, permisos ni rutas.
+
+Se reutilizan los íconos de 20 px con `aria-hidden="true"`, conservando los
+nombres accesibles de los enlaces y evitando que el texto reduzca sus íconos.
+Los avisos «En progreso» se alinean bajo sus etiquetas. Se mantiene la
+adaptación móvil existente, que muestra las secciones disponibles. Sin cambios
+de tokens, dependencias, animaciones o integraciones.
+
+Alcance compartido: Agenda; lista, alta, detalle, edición y horarios de
+Tratamientos; Medicamentos; Historial; Privacidad. Validación de tipos, lint,
+655 tests con dos workers y build aprobados. Chromium 155 con API sintética:
+nueve rutas privadas a 1440 y 390 px, navegación por enlaces y teclado,
+reflow a 320 px, texto al 200% a 768/320, zoom CSS al 200% y movimiento reducido.
+Los cinco enlaces disponibles mantienen sus íconos y nombres; los tres avisos
+pendientes conservan sus íconos en escritorio. Veintidós auditorías axe de la
+navegación sin infracciones, sin desbordamiento general ni errores JavaScript.
+No se probaron lector de pantalla, dispositivos físicos ni zoom nativo.
+Capturas y reporte en `/tmp/meditrace-navigation-icons/`, fuera de Git.

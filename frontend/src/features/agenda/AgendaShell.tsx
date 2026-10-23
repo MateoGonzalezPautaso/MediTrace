@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, History, LockKeyhole, LogOut, Pill } from 'lucide-react';
+import { CalendarDays, ClipboardList, History, LockKeyhole, LogOut, Package, Pill, Share2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -28,25 +28,25 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
             <CalendarDays size={20} aria-hidden="true" /> Agenda
           </Link>
           <Link to="/tratamientos" aria-current={activeSection === 'treatments' ? 'page' : undefined} className={activeSection === 'treatments' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'treatments' ? <ClipboardList size={20} aria-hidden="true" /> : null}
+            <ClipboardList size={20} aria-hidden="true" />
             Tratamientos
           </Link>
           <Link to="/medicamentos" aria-current={activeSection === 'medications' ? 'page' : undefined} className={activeSection === 'medications' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'medications' ? <Pill size={20} aria-hidden="true" /> : null}
+            <Pill size={20} aria-hidden="true" />
             Medicamentos
           </Link>
-          <span className="agenda-navigation-pending">Stock<small>En progreso</small></span>
+          <span className="agenda-navigation-pending"><Package size={20} aria-hidden="true" /><span>Stock<small>En progreso</small></span></span>
           <Link to="/historial" aria-current={activeSection === 'history' ? 'page' : undefined} className={activeSection === 'history' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'history' ? <History size={20} aria-hidden="true" /> : null}
+            <History size={20} aria-hidden="true" />
             Historial
           </Link>
-          {['Cuidadores', 'Compartir resumen'].map((label) => (
+          {[{ label: 'Cuidadores', Icon: Users }, { label: 'Compartir resumen', Icon: Share2 }].map(({ label, Icon }) => (
             <span key={label} className="agenda-navigation-pending">
-              {label}<small>En progreso</small>
+              <Icon size={20} aria-hidden="true" /><span>{label}<small>En progreso</small></span>
             </span>
           ))}
           <Link to="/privacidad" aria-current={activeSection === 'privacy' ? 'page' : undefined} className={activeSection === 'privacy' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'privacy' ? <LockKeyhole size={20} aria-hidden="true" /> : null}
+            <LockKeyhole size={20} aria-hidden="true" />
             Privacidad y consentimiento
           </Link>
         </nav>

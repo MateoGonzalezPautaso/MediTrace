@@ -64,7 +64,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
   - el foco en `contenido-principal` después de navegar;
   - el cierre de sesión que usa `AgendaShell`.
 
-  Todas las rutas privadas usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado, acceso a privacidad y cierre de sesión. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications`, `history` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido.
+  Todas las rutas privadas usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado, acceso a privacidad y cierre de sesión. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications`, `history` y `privacy` para las otras secciones). Los íconos Lucide de todas las secciones son persistentes; `activeSection` solo controla el resaltado y `aria-current`. Stock, Cuidadores y Compartir resumen conservan sus etiquetas «En progreso» con ícono y siguen sin enlace. `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido.
 
   `/`, `/login` y `/registro` tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing). Ya no hay encabezado ni pie heredados.
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
