@@ -107,7 +107,7 @@ La tarjeta Recordatorios (HU11) activa las notificaciones del navegador, el corr
 
 ## Medicamentos — 13/10/2026
 
-`/medicamentos` presenta la lista alfabética y el formulario de alta siempre visible, en dos columnas desde 52 rem de contenido y apilados por debajo. El único botón «Agregar medicamento» envía el formulario; el enlace «Ir al formulario», visible solo al apilarse, enfoca Nombre del medicamento. Se mantienen carga, vacío, error/reintento, edición en la tarjeta, confirmación de eliminación, consentimiento y retorno de foco con Cancelar/Escape. El reintento enfoca el título de la lista antes de retirar su botón.
+`/medicamentos` presenta las pestañas Catálogo argentino (inicial) y Mi lista. La carga manual se abre a demanda en un diálogo; un resultado sin coincidencias ofrece precargar el texto buscado como nombre editable. La lista conserva carga, vacío, error/reintento, edición en la tarjeta, confirmación de eliminación, consentimiento y retorno de foco con Cancelar/Escape. El reintento enfoca el título antes de retirar su botón. Wireframe aprobado: `docs/wireframes/medicamentos-propuesta.png`.
 
 `useMedications` combina una respuesta pendiente de carga con las escrituras ya confirmadas para preservar una creación concurrente sin duplicarla. Los cambios pendientes se mantienen solo en memoria durante esa consulta. Se conservan `medicationService`, `useMedicationForm`, los contratos de sesión y los endpoints existentes. No se infieren stock, dosis ni asociaciones a tratamientos. Alcance y contratos en `features/medications/README.md`; decisiones visuales y verificación en `docs/ui-decisions.md`.
 
@@ -156,3 +156,36 @@ en `frontend/tests/CatalogSearch.test.tsx`.
 En tratamientos, `TreatmentFields` cierra el buscador después de incorporar
 y seleccionar, confirma la presentación y devuelve el foco al selector para
 seguir con cantidad y frecuencia. Puede volver a abrirse con el desplegable.
+
+
+## UX de Medicamentos con catálogo — 22/10/2026
+
+`MedicationPage` implementa pestañas accesibles que mantienen montados sus paneles,
+con búsqueda/resultados y ediciones conservados al alternar. El recuento personal
+se muestra solo tras una carga correcta. El título de documento de esta ruta en
+`MainLayout` es «Medicamentos»; no cambia el layout compartido.
+
+`ManualMedicationDialog` usa diálogo nativo y `MedicationForm`: foco inicial en
+Nombre, navegación contenida, Cancelar/Escape, retorno al disparador y bloqueo de
+cierre durante el guardado. Tras el éxito, abre Mi lista y enfoca su encabezado.
+Errores de formulario y consentimiento siguen usando las integraciones existentes.
+
+`CatalogSearch` agrega las props optativas `presentation="workspace"` y
+`onManualCreate`. La primera aplica buscador y filas del wireframe solo en
+Medicamentos; la variante compacta sigue en `TreatmentFields`. La segunda ofrece
+carga manual al confirmar cero coincidencias, con la consulta enviada como nombre
+inicial editable. Los errores y las consultas pendientes no disparan esa salida.
+Se mantiene paginación, cancelación/descarte de respuestas, bloqueo de selección
+y foco al recuento o al aviso correspondiente.
+
+`CatalogResult` presenta nombre/composición, envase/forma, laboratorio y acciones;
+«Ver detalles» despliega el código opcional y los datos completos. Escape cierra
+con retorno de foco. `MedicationComposition` mantiene visible la advertencia de
+composición incompleta en la fila. `MedicationDetails` también se usa en la lista
+personal, que distingue Catálogo VNM/Carga manual y conserva sus operaciones.
+
+Los estilos se limitan a `.medication-*` y `.catalog-*`; columnas desde 58 rem
+de contenido y tarjetas por debajo. No cambian backend, API, tokens o dependencias.
+Pruebas de interacciones en `MedicationsPage.test.tsx` y `CatalogSearch.test.tsx`,
+y regresiones de autenticación en `AuthNavigation.test.tsx`/`authProvider.test.tsx`.
+Decisiones, QA y límites en `docs/ui-decisions.md`.

@@ -434,13 +434,12 @@ Corrige los problemas P1, P2, P4, P5 y el doble punto de fechas del QA en Chromi
 
 ## Catálogo compartido del VNM — 22/10/2026
 
-Se conserva la composición de Medicamentos: lista personal y tarjeta de alta,
-apiladas en celular. La tarjeta incorpora búsqueda por nombre, composición,
-laboratorio o código; la carga manual conserva su formulario y un enlace previo
-a los resultados para acceder sin recorrerlos. Las tarjetas muestran nombre,
-composición, forma, envase y laboratorio para distinguir presentaciones de una
-misma marca. Los códigos ausentes no se inventan; la composición truncada se
-advierte con texto. La fuente y la fecha de extracción se muestran después de
+Medicamentos adopta el wireframe aprobado del catálogo y lista personal en
+pestañas (detalle al final de este documento). La búsqueda por nombre,
+composición, laboratorio o código conserva los contratos compartidos. Los
+resultados muestran nombre, composición, forma, envase y laboratorio para
+comparar presentaciones. Los códigos ausentes no se inventan; la composición
+truncada se advierte con texto. La fuente y la fecha se muestran después de
 buscar, junto al alcance de la información de disponibilidad.
 
 `CatalogSearch` usa controles nativos, botón o Enter para buscar y paginación
@@ -483,3 +482,66 @@ cierra, muestra una confirmación y devuelve el foco al selector de medicamento.
 Esto mantiene accesibles los campos de cantidad y frecuencia sin recorrer
 los resultados. La mejora pasó los 72 tests de las pantallas afectadas, tipos,
 lint, build y la revisión de navegador.
+
+
+## Medicamentos: catálogo y lista personal en pestañas — 22/10/2026
+
+Diseño aprobado: `docs/wireframes/medicamentos-propuesta.png`.
+Una sola área de trabajo con «Catálogo argentino» como vista inicial
+y «Mi lista», con su cantidad real. Se conservan consultas/resultados y ediciones
+al alternar. Pestañas con selección, relación con paneles, foco y flechas/Inicio/Fin.
+No se precargan ejemplos del wireframe en producción ni se consulta sin un texto
+de al menos dos caracteres. Se reutilizan el logo y `AgendaShell`, sin rediseñar
+la navegación global; el título de la ruta pasa a «Medicamentos».
+
+Buscador destacado, botón Buscar y limpieza con retorno de foco. Las filas
+comparables muestran nombre/composición, envase/forma, laboratorio y acción;
+desde 58 rem de contenido se alinean en columnas. En celular se convierten en
+tarjetas con etiquetas. «En tu lista» reemplaza la acción de incorporación y evita
+repetirla. «Ver detalles» expone los datos completos y el código opcional, con
+Escape y foco de retorno. La advertencia de composición incompleta permanece
+visible sin abrir los detalles. Se conservan paginación, descarte de respuestas
+tardías, foco al recuento y errores/consentimiento reales.
+
+La carga manual se abre a demanda en `ManualMedicationDialog`, reutilizando
+`MedicationForm`, `TextField`, `Button` y `Alert`. El diálogo nativo contiene la
+navegación de teclado, permite Cancelar/Escape y restaura el foco al disparador;
+mientras envía, no permite cerrar. Un éxito real cierra el diálogo, abre Mi lista
+y enfoca su encabezado. Rechazos y campos inválidos conservan datos y reciben
+el foco correspondiente. Los importados siguen siendo de solo lectura; edición
+de manuales, confirmación de borrado y restricciones por tratamientos activos
+mantienen sus contratos.
+
+Si una búsqueda exitosa devuelve cero coincidencias, ofrece «Cargar manualmente»
+en ese estado. Se copia la búsqueda como nombre inicial editable y se aclara que
+hay que revisarlo; Presentación queda vacía para copiarla del envase. No se crean
+registros al abrir ni se infieren datos. Cancelar mantiene la consulta y vuelve al
+botón de ese estado. No se confunden fallas de red, consultas pendientes ni páginas
+vacías con cero coincidencias.
+
+`CatalogSearch` conserva su variante compacta para alta/edición de tratamientos;
+`CatalogResult` comparte las acciones y usa filas solo en Medicamentos. Sin cambios
+de API, backend, sesión, tokens de color o dependencias. Estilos semánticos locales,
+paleta existente, texto de formulario de al menos 1 rem y feedback de controles
+compatible con movimiento reducido. Botones del catálogo con `focus` (#256e6b)
+y blanco (5,96:1); texto secundario #52636b (6,26:1 en blanco), borde #7b8b91
+(3,53:1 en blanco). No se agregan animaciones ni se recorta información del producto.
+
+Verificación: typecheck, lint, 655 tests en 43 archivos y build aprobados en el
+contenedor frontend con las dependencias del lockfile. Las 39 pruebas de
+Medicamentos/catálogo también pasan tras comprobar Escape en los detalles.
+El entorno de Node del host tenía dependencias distintas; los checks definitivos
+se ejecutaron en el contenedor existente, sin modificar paquetes o lockfiles.
+Permanecen los avisos previos de `act` en Agenda y del tamaño del bundle.
+
+QA en Chromium 155 con API sintética aislada: 1600×1100 (comparación con el
+wireframe), 1440×900, 768×1024, 390×844 y 320×740. Se verificaron catálogo/lista,
+presentaciones largas e incompletas, detalles, paginación pendiente, éxito y
+errores de lista/consentimiento/borrado, cero coincidencias, precarga manual,
+validación, guardado pendiente y éxito. Teclado: pestañas con flechas/Inicio,
+Tab/Shift+Tab contenido en el diálogo, Escape y retorno de foco. Texto 200% a
+768 y 320 CSS px; zoom CSS 200% a 1600 y 320; movimiento reducido; alta y edición
+de tratamientos a 1440 y 390. Cuarenta auditorías axe sin infracciones, sin
+desbordamiento general ni errores JavaScript. Scripts, reporte y capturas
+en `/tmp/meditrace-medications-tabs/`, fuera de Git. No se probaron lectores de
+pantalla, zoom nativo ni dispositivos físicos; axe no certifica WCAG completo.

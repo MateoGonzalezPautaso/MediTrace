@@ -1,11 +1,14 @@
 # Medicamentos
 
-`/medicamentos` presenta la lista personal, la búsqueda compartida del VNM y el formulario de alta manual. Usa `AgendaShell`, con Medicamentos como sección actual, el logo real y los tokens existentes. No agrega dependencias.
+`/medicamentos` implementa el wireframe aprobado en `docs/wireframes/medicamentos-propuesta.png`: pestañas de catálogo y lista personal, con carga manual en un diálogo. Usa `AgendaShell`, con Medicamentos como sección actual, el logo real y los tokens existentes. No agrega dependencias.
 
 ## Composición y accesibilidad
 
-- Lista alfabética a la izquierda y alta a la derecha cuando el contenido dispone de 52 rem. Por debajo, se apilan en ese orden. El encabezado no repite la acción de alta: el único botón «Agregar medicamento» envía el formulario. Cuando se apilan las columnas, un enlace «Ir al formulario» permite saltar la lista y enfocar Nombre del medicamento, también durante la carga o en el vacío. Se oculta cuando el formulario está al lado de la lista. El vacío conserva su explicación, sin otra acción de alta.
-- Nombre y presentación completos, cantidad de medicamentos registrados y acciones Editar/Eliminar con texto. La presentación identifica el envase; no define la cantidad indicada para cada toma.
+- «Catálogo argentino» es la vista inicial. «Mi lista» muestra el recuento personal solo después de una carga correcta. Las pestañas funcionan con clic, flechas, Inicio y Fin; mantienen montados sus paneles para conservar consultas, resultados y ediciones al alternar. El foco y el estado seleccionado siguen el patrón de pestañas.
+- Catálogo con buscador destacado y filas comparables en escritorio desde 58 rem de contenido. En pantallas menores, tarjetas con etiquetas de presentación y laboratorio; datos completos y sin scroll horizontal general. «Ver detalles» despliega el producto y el código de barras; Escape cierra y devuelve el foco al control. La composición incompleta siempre se advierte, también en la fila cerrada.
+- «Cargar manualmente» abre `ManualMedicationDialog`, un diálogo nativo con foco inicial en Nombre, navegación contenida, Cancelar/Escape y retorno al disparador. Mientras guarda, impide cerrar o duplicar el envío. Al confirmar el servidor, cierra y muestra Mi lista con foco en su encabezado.
+- Una búsqueda exitosa con cero coincidencias ofrece «Cargar manualmente» dentro del estado vacío. Copia el texto buscado como nombre inicial editable, deja Presentación vacía y pide revisar los datos del envase. Cancelar conserva la búsqueda; no se ofrece esta salida por una falla de red, durante una búsqueda pendiente ni por una página vacía con coincidencias en otras páginas.
+- Origen «Catálogo VNM» o «Carga manual», nombre y presentación completos, cantidad de medicamentos registrados y acciones Editar/Eliminar con texto. En importados, `MedicationDetails` muestra composición, forma, envase y laboratorio en campos diferenciados, sin repetir el texto combinado. La presentación identifica el envase; no define la cantidad indicada para cada toma.
 - Edición en la tarjeta, Escape y Cancelar, retorno de foco al botón que abrió el paso, confirmación de borrado con foco inicial en Cancelar y foco en el título de la lista después de eliminar.
 - Formulario recuperable ante rechazos: validaciones junto a sus campos, foco al primer campo del 422 o al aviso general, datos conservados, controles deshabilitados durante el envío y enlace al consentimiento cuando la API lo requiere.
 - Carga, error/reintento, lista vacía y confirmaciones reales de éxito. El reintento enfoca el título de la lista antes de retirar su botón. El alta puede completarse durante la carga: `useMedications` combina las escrituras confirmadas con la respuesta pendiente, sin perderlas ni duplicarlas.
@@ -37,10 +40,14 @@ Tests de interacción en `frontend/tests/MedicationsPage.test.tsx`: operaciones 
 consultar `GET /medication-catalog` y agregar mediante
 `POST /medications/from-catalog`. La búsqueda explícita funciona con Enter y
 botón; consulta de a 20 resultados, cancela pedidos anteriores y descarta sus
-respuestas tardías. Muestra composición, forma, envase, laboratorio, código de
+respuestas tardías. Al paginar conserva los resultados durante la consulta y
+bloquea su selección; el recuento recibe el foco al llegar la nueva página. Los
+errores de consultas cortas se asocian al buscador con `aria-invalid` y
+`aria-describedby`. «Ya agregado» forma parte del nombre accesible y el estado
+se identifica también como «En tu lista». Muestra composición, forma, envase, laboratorio, código de
 barras opcional y procedencia fechada. Advierte composiciones incompletas.
-El enlace de carga manual permanece antes de los resultados para acceder al
-formulario sin recorrer toda la lista.
+La acción global de carga manual permanece en el encabezado; el estado sin
+coincidencias ofrece además la carga con el texto buscado.
 
 Las selecciones mantienen una copia personal, son de solo lectura y pueden
 eliminarse con las reglas existentes. `useMedications.addFromCatalog` combina
@@ -63,3 +70,20 @@ cierra, muestra una confirmación y devuelve el foco al selector de medicamento.
 Esto mantiene accesibles los campos de cantidad y frecuencia sin recorrer
 los resultados. La mejora pasó los 72 tests de las pantallas afectadas, tipos,
 lint, build y la revisión de navegador.
+
+
+## Verificación del wireframe aprobado — 22/10/2026
+
+Pruebas de pestañas, búsqueda conservada, detalles, alta desde cero coincidencias,
+precarga editable, Cancelar/Escape, foco y bloqueo durante guardado en
+`MedicationsPage.test.tsx`. Se conservan los casos de edición, validación, 422,
+consentimiento, eliminación, concurrencia y los contratos de sesión. Las pruebas
+de autenticación abren el diálogo antes de verificar la conservación del borrador.
+
+El buscador mantiene una variante compacta para alta y edición de tratamientos,
+sin cambiar dosis, frecuencia ni fechas. No hay dependencias, endpoints ni
+integraciones nuevas o pendientes. Tipos, lint, 655 tests y build aprobados en
+el contenedor frontend. QA en Chromium: 1600/1440/768/390/320 px, teclado,
+texto/zoom CSS 200%, movimiento reducido y 40 auditorías axe sin infracciones.
+Verificación detallada y límites en `docs/ui-decisions.md`; capturas y scripts sintéticos fuera de Git en
+`/tmp/meditrace-medications-tabs/`.
