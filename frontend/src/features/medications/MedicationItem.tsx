@@ -8,6 +8,7 @@ import { extractErrorMessage, isConsentRequiredError } from '../../services/erro
 import type { Medication, MedicationPayload } from '../../types/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
+import { MedicationDetails } from './MedicationDetails';
 
 type ItemMode = 'view' | 'edit' | 'confirm-delete';
 /** Button that gets the focus back when the item returns to view mode. */
@@ -105,13 +106,12 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
     >
       <div className="flex items-start gap-3">
         <span className="medication-item-icon"><Pill className="size-5 shrink-0" aria-hidden="true" /></span>
-        <div className="min-w-0">
-          <h3 className="text-lg font-semibold break-words">{medication.name}</h3>
-          <p className="mt-1 text-muted break-words">{medication.presentation}</p>
-          {medication.catalog_snapshot ? <>
-            <p className="mt-2 text-sm text-muted">Del catálogo · {medication.catalog_snapshot.laboratory}</p>
-            {medication.catalog_snapshot.composition_is_truncated ? <p className="mt-1 text-sm font-medium">Composición incompleta en la fuente importada. Verificá el envase.</p> : null}
-          </> : null}
+        <div className="min-w-0 flex-1">
+          <span className="medication-origin">{medication.catalog_medication_id ? 'Catálogo VNM' : 'Carga manual'}</span>
+          <h3 className="mt-2 text-lg font-semibold break-words">{medication.name}</h3>
+          {medication.catalog_snapshot
+            ? <MedicationDetails product={medication.catalog_snapshot} showBarcode={false} />
+            : <p className="mt-1 text-muted break-words">{medication.presentation}</p>}
         </div>
       </div>
 

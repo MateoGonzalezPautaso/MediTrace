@@ -42,6 +42,55 @@ async function search(user: ReturnType<typeof userEvent.setup>, query = 'fictici
 }
 
 describe('CatalogSearch', () => {
+  it('associates a short query error with the input and clears it when the person edits', async () => {
+    const user = userEvent.setup();
+    renderSearch();
+    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+    const input = screen.getByLabelText('Buscar en el catálogo');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveAccessibleDescription(expect.stringContaining('Escribí al menos 2 caracteres'));
+    expect(input).toHaveFocus();
+    expect(searchCatalog).not.toHaveBeenCalled();
+    await user.type(input, 'ficticia{Enter}');
+    await screen.findByRole('list', { name: 'Presentaciones del catálogo' });
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    expect(screen.queryByText('Escribí al menos 2 caracteres para buscar.')).not.toBeInTheDocument();
+  });
+
+  it('announces an existing selection as already added instead of offering an unavailable add action', async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const { container } = render(<MemoryRouter><CatalogSearch onSelect={onSelect} selectedIds={[ITEM.id]} /></MemoryRouter>);
+    await search(user);
+    const added = screen.getByRole('button', { name: /^Ya agregado:/ });
+    expect(added).toBeDisabled();
+    expect(added).toHaveAccessibleName(expect.stringContaining(ITEM.name));
+    expect(screen.getByText('En tu lista')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Agregar a mis medicamentos:/ })).not.toBeInTheDocument();
+    await user.click(added);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('keeps the current page visible and blocks selection while the next page loads', async () => {
+    const user = userEvent.setup();
+    let resolve: (page: CatalogPage) => void = () => { throw new Error('No pending page'); };
+    vi.mocked(searchCatalog).mockResolvedValueOnce({ ...PAGE, total: 21, next_offset: 20 })
+      .mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+    renderSearch();
+    await search(user);
+    await user.click(screen.getByRole('button', { name: 'Siguientes' }));
+    expect(screen.getByRole('list', { name: 'Presentaciones del catálogo' })).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByText(ITEM.name)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Agregar a mis medicamentos:/ })).toBeDisabled();
+    expect(screen.getByText('Buscando presentaciones…')).toBeInTheDocument();
+    await act(async () => { resolve({ ...PAGE, items: [{ ...ITEM, id: 13 }], total: 21 }); });
+    const count = await screen.findByText('Mostrando 21 a 21 de 21 presentaciones.');
+    await waitFor(() => expect(count).toHaveFocus());
+    expect(screen.getByRole('list', { name: 'Presentaciones del catálogo' })).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByRole('button', { name: /^Agregar a mis medicamentos:/ })).toBeEnabled();
+  });
+
   it('shows product identity, incomplete data and dated provenance with keyboard selection', async () => {
     const user = userEvent.setup();
     const { container, onSelect } = renderSearch();
