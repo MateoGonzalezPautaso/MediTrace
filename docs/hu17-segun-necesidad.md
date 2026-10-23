@@ -1,6 +1,6 @@
 # HU17 Gestionar tomas según necesidad
 
-Implementación local sobre `feature/HU17-gestionar-tomas-segun-necesidad`.
+Implementada en el Sprint 2 (PR #33).
 
 ## Recorrido
 
@@ -24,10 +24,10 @@ tomas. Para HU16, `scheduled_at == null` distingue una toma manual; se usa
 el historial y resumen de HU16 incluyen su estado realizado y la timeline la
 identifica como según necesidad.
 
-La revisión de otro integrante, la CI remota y el despliegue de prueba siguen
-pendientes de acuerdo con la Definition of Done. No se hizo push ni se abrió PR.
+La historia se revisó y se mergeó en el PR #33. Solo queda pendiente el despliegue
+en el entorno de prueba que pide la Definition of Done.
 
-## Validación local — 21/10/2026
+## Validación — 21/10/2026
 
 - Backend: 669 pruebas aprobadas con PostgreSQL 15 en un contenedor descartable;
   664 aprobadas y 5 omitidas en SQLite. Ruff aprobado. Migración 0009 verificada.

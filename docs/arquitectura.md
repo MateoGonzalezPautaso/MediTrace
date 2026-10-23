@@ -1,6 +1,6 @@
 # Arquitectura de MediTrace
 
-Estado al 20/10/2026 (Sprint 2 en curso). Describe el código actual; lo planificado se marca como tal.
+Estado al 22/10/2026 (Sprint 2 cerrado, Sprint 3 en curso). Describe el código actual; lo planificado se marca como tal.
 
 ## Contenedores
 
@@ -73,6 +73,8 @@ frontend/src/
 Rutas públicas: `/`, `/login`, `/registro`. Privadas (bajo `ProtectedRoute`): `/agenda`, `/historial`, `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:id/editar`, `/tratamientos/:treatmentId/horarios`, `/medicamentos`, `/privacidad`. Cualquier otra ruta redirige a `/`. El comportamiento de navegación vigente está resumido en [`ui-decisions.md`](ui-decisions.md#estado-vigente-22102026).
 
 HU15 y HU16 comparten `/historial` y una respuesta de `GET /doses/history`, mediante `services/doseService.ts` y `hooks/useDoseHistory.ts`. El servidor valida días cerrados en la zona de la cuenta y obtiene recuentos globales y página del detalle en una sentencia SQL. La pantalla de `features/doses/` conserva el borrador del calendario separado del período confirmado y agrupa la timeline por fecha/hora programadas en la zona de la cuenta. «Cargar más» acumula diez tomas por pedido, une horarios e IDs repetidos y conserva lo visible ante fallos de carga adicional. Las revisiones de período/pedido descartan respuestas tardías; confirmar un período reinicia juntos resumen y detalle. El calendario de Agenda incorpora un modo rango con máximo configurable; Día/Semana conservan futuro. El resumen representa los cuatro estados guardados, sin evaluación clínica ni entidades de resumen compartible. Ver [Historial y seguimiento](../frontend/src/features/doses/README.md).
+
+HU17 agrega tratamientos «según necesidad» (`schedule_type=as_needed`, sin frecuencia ni horarios). No generan tomas ni recordatorios: la persona registra cada toma desde Agenda (`features/agenda/AsNeededSection.tsx`) con `POST /doses/as-needed`, y la toma se guarda en la misma tabla `doses` con `occurred_at` en lugar de `scheduled_at`. Agenda e historial la muestran por su hora declarada. La decisión está en [`decisiones/0001-hu17-segun-necesidad.md`](decisiones/0001-hu17-segun-necesidad.md).
 
 ## Sesión
 
