@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 22/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py` `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py` y `0010_shared_medication_catalog.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 22/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py` y `0010_shared_medication_catalog.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 

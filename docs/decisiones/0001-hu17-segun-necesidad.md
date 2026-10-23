@@ -1,6 +1,6 @@
 # 0001. Tratamientos «según necesidad» (HU17)
 
-- **Estado:** adoptada para la implementación local de HU17, autorizada el 21/10/2026; pendiente de revisión del equipo.
+- **Estado:** adoptada e implementada en HU17 (PR #33, revisado por el equipo).
 - **Fecha:** 2026-10-12.
 - **Historias relacionadas:** HU17 (esta), HU05 (cargar tratamiento), HU06 (horarios), HU08 (generar tomas), HU10 (agenda), HU12 (registrar toma) y HU15 (historial).
 
@@ -40,7 +40,7 @@ MediTrace organiza lo que indicó un profesional y no da consejos clínicos. Por
 
 ## Impacto
 
-### Implementación local del 21/10/2026
+### Implementación del 21/10/2026
 
 Se eligió `scheduled_at = NULL` para las tomas manuales y un campo separado
 `occurred_at` para la hora declarada. `registered_at` conserva su significado de

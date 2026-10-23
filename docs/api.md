@@ -123,11 +123,12 @@ Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08).
 |---|---|---|---|---|---|
 | GET | `/doses?date=AAAA-MM-DD` | Sí | No | `200` `{date, today, timezone, available_until, doses}` | `422` fecha inválida o fuera de 1900–2100 |
 | GET | `/doses/history?start_date=AAAA-MM-DD&end_date=AAAA-MM-DD` | Sí | No | `200` `HistoryDosesRead`, resumen global y detalle paginado de días cerrados | `422` fechas inválidas, fuera de 1900–2100 o posteriores a ayer en la cuenta, inicio posterior al fin o paginación inválida |
+| POST | `/doses/as-needed` | Sí | Sí | `201` la toma manual (HU17) | `404` tratamiento inexistente o ajeno; `409` `client_request_id` repetido con otro contenido; `422` tratamiento que no es según necesidad, hora futura o fuera del período, cantidad inválida. Ver [HU17](#hu17-tratamientos-y-tomas-según-necesidad) |
 | POST | `/doses/{id}/taken` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada o es de un día posterior |
 | POST | `/doses/{id}/postpone` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada u omitida; `422` el recordatorio no es posterior a la toma y a este momento, pasa de 24 horas, o el cuerpo no trae exactamente uno de `minutes` y `remind_at` |
 | POST | `/doses/{id}/skipped` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como omitida o es de un día posterior; `422` motivo inválido |
 
-`GET /doses` devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma (`DoseRead`, compartido con el historial) trae `id`, `treatment_id`, `scheduled_at` (instante en UTC), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `skip_reason`, `skip_reason_label` y `skip_note` (el motivo de una omisión, o `null`), `remind_at` (cuándo se vuelve a recordar una toma pospuesta, en UTC; `null` en cualquier otro estado), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
+`GET /doses` devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma (`DoseRead`, compartido con el historial) trae `id`, `treatment_id`, `scheduled_at` (instante en UTC; `null` en una toma según necesidad), `occurred_at` (hora declarada de una toma según necesidad, en UTC; `null` en las programadas), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `skip_reason`, `skip_reason_label` y `skip_note` (el motivo de una omisión, o `null`), `remind_at` (cuándo se vuelve a recordar una toma pospuesta, en UTC; `null` en cualquier otro estado), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
 
 - La consulta genera las tomas que faltan hasta ese día, a lo sumo 90 días después de hoy (`available_until`). Un día posterior llega con la lista vacía. Si el consentimiento no está vigente, no genera nada nuevo y muestra lo que ya existía.
 - Toda toma empieza como `not_registered` y el sistema nunca la pasa sola a `skipped` (HU14).
@@ -301,6 +302,6 @@ contenido devuelve 409. La identidad siempre sale de la sesión.
 Agenda e historial incluyen estas tomas por `occurred_at`; las programadas siguen
 ordenándose por `scheduled_at`. Los consumidores deben usar el instante no nulo y
 mostrar la distinción. Una toma manual no se pospone ni se convierte en omitida.
-No genera horarios, pendientes ni recordatorios. Para HU16, los recuentos de tomas
-programadas deben filtrar `scheduled_at IS NOT NULL`; las manuales se cuentan por
-separado, sin incluirlas en el denominador de un porcentaje de tomas programadas.
+No genera horarios, pendientes ni recordatorios. El resumen de HU16 (`GET /doses/history`)
+las cuenta dentro de `taken`, junto con las programadas realizadas: no hay un recuento
+separado de tomas según necesidad.

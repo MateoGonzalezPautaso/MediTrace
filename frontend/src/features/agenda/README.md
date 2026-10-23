@@ -1,4 +1,4 @@
-# Agenda diaria y semanal — trabajo en progreso
+# Agenda diaria y semanal
 
 La ruta protegida `/agenda` conserva la vista diaria de `docs/wireframes/agenda-diaria-desktop.png` y ofrece la vista semanal acordada. Día comienza como vista inicial en celular y Semana desde 1024 px (64 rem), cuando no hay una preferencia guardada. La preferencia se guarda exclusivamente como `day` o `week` en `meditrace.agenda.view`; no guarda fechas, datos de salud ni sesión. Si el almacenamiento falla, el selector sigue funcionando durante la visita. Redimensionar no cambia una elección activa.
 
@@ -32,7 +32,7 @@ El aviso enlaza a `/agenda?fecha=AAAA-MM-DD&toma=ID`. `AgendaPage` lee el enlace
 
 Día y Semana ofrecen «Consultar historial de tomas» hacia `/historial`, también disponible en el menú compartido. La pantalla consulta un período con paginación y muestra los estados y detalles guardados. Ver [`../doses/README.md`](../doses/README.md).
 
-## Integraciones pendientes
+## Integraciones
 
 | Función | Evidencia actual | Comportamiento visible |
 | --- | --- | --- |
