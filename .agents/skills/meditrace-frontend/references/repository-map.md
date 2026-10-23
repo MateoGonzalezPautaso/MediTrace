@@ -189,3 +189,18 @@ de contenido y tarjetas por debajo. No cambian backend, API, tokens o dependenci
 Pruebas de interacciones en `MedicationsPage.test.tsx` y `CatalogSearch.test.tsx`,
 y regresiones de autenticación en `AuthNavigation.test.tsx`/`authProvider.test.tsx`.
 Decisiones, QA y límites en `docs/ui-decisions.md`.
+
+
+## Mi lista compacta — 22/10/2026
+
+`MedicationItem` comparte encabezado de nombre/origen para registros manuales y
+VNM, con «Solo lectura» junto al origen importado. Sus acciones se alinean a la
+derecha desde 52 rem de contenido y se apilan bajo los datos con menos espacio;
+el contenido usa todo el ancho en pantallas pequeñas. Errores y confirmaciones
+ocupan una fila completa, conservando sus contratos y foco.
+
+`MedicationDetails` agrega `compact?: boolean` (false por defecto), usada solo en
+la lista personal. Alinea etiquetas y valores en grupos flexibles y conserva
+composición, forma, envase, laboratorio y advertencias completos. El catálogo y
+tratamientos mantienen el formato anterior. Estilos locales `.medication-item-*`
+y `.medication-product-compact`, sin cambios de tokens, endpoints o dependencias.

@@ -129,6 +129,7 @@ it('distinguishes imported and manual records and keeps the imported product ide
   await waitForList();
   const item = listItemOf(await screen.findByRole('heading', { name: imported.name }));
   expect(within(item).getByText('Catálogo VNM')).toBeInTheDocument();
+  expect(within(item).getByText('Solo lectura')).toBeInTheDocument();
   expect(within(item).getByText('SUSTANCIA FICTICIA 100 MG...')).toBeInTheDocument();
   expect(within(item).getByText('CÁPSULA FICTICIA')).toBeInTheDocument();
   expect(within(item).getByText('ENVASE SINTÉTICO '.repeat(20).trim())).toBeInTheDocument();

@@ -8,6 +8,7 @@ type ProductDetails = Pick<CatalogMedication,
 interface MedicationDetailsProps {
   product: ProductDetails;
   showBarcode?: boolean;
+  compact?: boolean;
 }
 
 export function MedicationComposition({ product }: Pick<MedicationDetailsProps, 'product'>) {
@@ -23,9 +24,9 @@ export function MedicationComposition({ product }: Pick<MedicationDetailsProps, 
 }
 
 /** Keep the source's composition and package text complete in both kinds of cards. */
-export function MedicationDetails({ product, showBarcode = true }: MedicationDetailsProps) {
+export function MedicationDetails({ product, showBarcode = true, compact = false }: MedicationDetailsProps) {
   return (
-    <div className="medication-product">
+    <div className={`medication-product${compact ? ' medication-product-compact' : ''}`}>
       <MedicationComposition product={product} />
       <dl className="medication-product-details">
         <div><dt>Forma farmacéutica</dt><dd>{product.pharmaceutical_form}</dd></div>

@@ -545,3 +545,49 @@ de tratamientos a 1440 y 390. Cuarenta auditorías axe sin infracciones, sin
 desbordamiento general ni errores JavaScript. Scripts, reporte y capturas
 en `/tmp/meditrace-medications-tabs/`, fuera de Git. No se probaron lectores de
 pantalla, zoom nativo ni dispositivos físicos; axe no certifica WCAG completo.
+
+## Mi lista: tarjetas compactas y consistentes — 22/10/2026
+
+La lista personal usa la misma estructura para cargas manuales y selecciones del
+VNM: nombre y origen comparten encabezado, con «Solo lectura» visible junto al
+origen del catálogo. Se elimina la franja separada que repetía esa información.
+Las acciones se alinean a la derecha desde 52 rem de contenido, y quedan debajo
+con menos espacio. Conservan texto, foco y objetivos de al menos 44 px de alto.
+
+`MedicationDetails` incorpora `compact`, optativa y desactivada por defecto.
+Solo `MedicationItem` la activa: composición secundaria y grupos de forma,
+envase y laboratorio con etiqueta y valor en línea, que se reacomodan según el
+ancho. En celular, los datos usan todo el ancho de la tarjeta, sin quedar
+indentados bajo el ícono. Se conserva el contenido completo y la advertencia de
+composición incompleta. Los mensajes de error y la confirmación de eliminación
+ocupan el ancho completo; edición, Cancelar/Escape, foco, consentimiento y
+restricciones de borrado mantienen los contratos existentes.
+
+El cambio es de composición: sin datos ocultos, desplegables nuevos, cambios de
+navegación, backend, dependencias o tokens globales. El catálogo y los selectores
+de tratamientos conservan la variante habitual de `MedicationDetails`. Los
+textos usan la paleta existente; la información secundaria mantiene el contraste
+de `muted` sobre `surface` (6,26:1).
+
+Verificación: typecheck y lint aprobados; 655 tests en 43 archivos aprobados con
+`--maxWorkers=2`, y build aprobado en el contenedor frontend. Una corrida con la
+concurrencia por defecto tuvo un fallo intermitente de foco en
+`DoseHistoryPage.test.tsx`; sus 18 casos pasaron aislados y en la repetición
+completa, sin modificar Historial. Permanecen los avisos previos de `act` en
+Agenda y del tamaño del bundle.
+
+QA con Chromium 155 y API sintética aislada a 1440×1000, 768×1024, 390×844 y
+320×740. Se revisaron ambos orígenes, textos extensos e incompletos, edición,
+confirmación y Cancelar/Escape, errores de consentimiento/borrado, guardado de
+edición, eliminación pendiente, foco y regresión del catálogo. Texto y zoom
+CSS al 200%, movimiento reducido y objetivos de al menos 44 px contenidos en
+las tarjetas. Diecisiete auditorías axe sin infracciones ni errores JavaScript,
+sin desbordamiento horizontal general. No se probaron dispositivos físicos,
+lector de pantalla ni zoom nativo; axe no certifica WCAG completo.
+
+Comparación con la misma muestra sintética: a 1440 px, la tarjeta VNM sin
+advertencia pasó de 320,6 a 119,1 px de alto (62,9% menos); a 390 px, de 408,1 a
+259,5 px (36,4% menos). La lista mixta de cuatro elementos pasó de 1144,6 a
+504,9 px en escritorio. La altura sigue creciendo según el contenido, sin
+recortarlo. Capturas, mediciones y scripts en `/tmp/meditrace-compact-list/`, fuera
+de Git.

@@ -102,17 +102,20 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
   return (
     <li
       ref={itemRef}
-      className="medication-item"
+      className={`medication-item${mode === 'confirm-delete' ? ' medication-item-confirming' : ''}`}
     >
-      <div className="flex items-start gap-3">
+      <div className="medication-item-summary">
         <span className="medication-item-icon"><Pill className="size-5 shrink-0" aria-hidden="true" /></span>
-        <div className="min-w-0 flex-1">
-          <span className="medication-origin">{medication.catalog_medication_id ? 'Catálogo VNM' : 'Carga manual'}</span>
-          <h3 className="mt-2 text-lg font-semibold break-words">{medication.name}</h3>
-          {medication.catalog_snapshot
-            ? <MedicationDetails product={medication.catalog_snapshot} showBarcode={false} />
-            : <p className="mt-1 text-muted break-words">{medication.presentation}</p>}
+        <div className="medication-item-heading">
+          <h3 className="text-lg font-semibold break-words">{medication.name}</h3>
+          <span className="medication-item-source">
+            <span className="medication-origin">{medication.catalog_medication_id ? 'Catálogo VNM' : 'Carga manual'}</span>
+            {medication.catalog_medication_id ? <span>Solo lectura</span> : null}
+          </span>
         </div>
+        {medication.catalog_snapshot
+          ? <MedicationDetails product={medication.catalog_snapshot} showBarcode={false} compact />
+          : <p className="medication-item-presentation">{medication.presentation}</p>}
       </div>
 
       <div aria-live="assertive" className="medication-item-feedback">
@@ -172,6 +175,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
             type="button"
             variant="secondary"
             aria-label={`Editar ${medication.name}`}
+            className="px-3 py-2 text-sm"
             onClick={() => {
               setActionError(null);
               setMode('edit');
@@ -179,13 +183,14 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
           >
             <Pencil className="size-4 shrink-0" aria-hidden="true" />
             Editar
-          </Button> : <p className="text-sm text-muted">Datos del catálogo de solo lectura.</p>}
+          </Button> : null}
           <Button
             appearance="brand"
             data-action="delete"
             type="button"
             variant="secondary"
             aria-label={`Eliminar ${medication.name}`}
+            className="px-3 py-2 text-sm"
             onClick={() => {
               setActionError(null);
               setMode('confirm-delete');
