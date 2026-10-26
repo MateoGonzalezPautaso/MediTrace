@@ -156,6 +156,26 @@ Recordatorios de tomas (HU11). Cuando llega el horario de una toma `not_register
 - Las tomas de varias medicaciones a la misma hora van en un solo aviso. Cada toma se recuerda una vez a su horario y una vez más cada vez que se pospone; tomada u omitida, ya no se recuerda. Un recordatorio con más de `REMINDER_GRACE_MINUTES` (30) de atraso ya no se recuerda, para no mandar avisos viejos después de una caída del servidor. Sin consentimiento vigente no sale ningún recordatorio.
 - Activar o desactivar canales queda en la auditoría (`reminder_settings_updated`, `push_subscription_added`, `push_subscription_removed`), sin correos ni endpoints.
 
+### Cuidadores (`/caregivers`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| GET | `/caregivers` | Sí | No | `200` lista de `{id, status, email, full_name, invited_at, responded_at}` | — |
+| POST | `/caregivers/invitations` | Sí | Sí | `201` igual que un ítem del GET, más `email_sent` | `409` ese correo ya tiene una invitación pendiente o aceptada; `422` `["body", "email"]` correo inválido o el propio; `429` más de `CAREGIVER_INVITE_RATE_LIMIT` (10) por hora |
+| DELETE | `/caregivers/invitations/{id}` | Sí | No | `204` | `404` no existe o es de otra cuenta; `409` ya fue aceptada |
+| GET | `/caregivers/cared-people` | Sí | No | `200` lista de `{id, status, full_name, email, invited_at, responded_at}` | — |
+| POST | `/caregivers/invitations/{id}/accept` | Sí | Sí | `200` un ítem de `cared-people` con `status: "accepted"` | `404` no existe, se canceló o es para otro correo; `409` ya respondida |
+| POST | `/caregivers/invitations/{id}/decline` | Sí | No | `204` | igual que `accept` |
+
+Invitar cuidador (HU21). La persona invita a alguien de confianza con su correo, y el cuidador necesita una cuenta de MediTrace con ese correo.
+
+- **Mis cuidadores** (`GET /caregivers`): las invitaciones que mandó la cuenta, de la más nueva a la más vieja. `status` es `pending` (falta que acepte), `accepted` o `declined` (no aceptó). `full_name` es el nombre de la cuenta que aceptó; hasta entonces es `null`.
+- **Invitar:** la respuesta es la misma tenga o no cuenta ese correo, para no revelar quién usa MediTrace. Si el servidor puede mandar correos, le llega uno con el nombre y el correo de quien invita y un enlace a `/personas-que-cuido`. El correo no lleva datos de salud. `email_sent: false` dice que el correo no salió (sin SMTP o por una falla); la invitación queda igual. Volver a invitar un correo que rechazó reabre la misma invitación (mismo `id`).
+- **Personas que cuido** (`GET /caregivers/cared-people`): las invitaciones pendientes dirigidas al correo de la cuenta y las que aceptó. `full_name` y `email` son los de quien invitó.
+- **Aceptar:** solo la cuenta con el correo invitado. Vincula las dos cuentas; qué puede ver el cuidador es HU22.
+- **Cancelar** (`DELETE`): borra una invitación pendiente o una rechazada. Una aceptada no se cancela: quitar el acceso es HU23. Cancelar y rechazar no exigen consentimiento vigente, porque dejar de compartir tiene que ser siempre posible.
+- **Auditoría:** `caregiver_invited` y `caregiver_invitation_cancelled` en la cuenta que invita; `caregiver_invitation_accepted` y `caregiver_invitation_declined` en la cuenta invitada; al aceptar, también `caregiver_added` en la cuenta que invitó. Sin correos ni nombres.
+
 ## Formatos de error
 
 ### 403 `consent_required`

@@ -430,3 +430,11 @@ Corrige los problemas P1, P2, P4, P5 y el doble punto de fechas del QA en Chromi
 - La agenda y el historial identifican la toma como según necesidad. El resumen
   diario cuenta por separado estos registros y conserva los cuatro recuentos
   exclusivos de tomas programadas. No agrega porcentajes ni interpretaciones.
+
+### Cuidadores (HU21) — 26 de octubre de 2026
+
+- **Sin wireframe:** «Mis cuidadores» (`/cuidadores`) y «Personas que cuido» (`/personas-que-cuido`) siguen la composición de Medicamentos (lista a la izquierda, formulario a la derecha desde 52 rem, una columna en celular), con clases propias `caregiver-*` y los tokens existentes. Si el equipo arma un wireframe, se ajusta.
+- **Navegación:** el rótulo «Cuidadores · En progreso» del menú pasa a dos enlaces reales, «Mis cuidadores» y «Personas que cuido» (secciones `caregivers` y `cared-people` de `AgendaShell`). «Compartir resumen» sigue como rótulo de progreso.
+- **Estados:** cada invitación dice su estado con ícono y texto, nunca solo con color. La aceptada usa `--color-focus`; la pendiente y la rechazada, `--color-ink`.
+- **Honestidad:** las tarjetas aceptadas aclaran que el cuidador todavía no ve información (HU22). No hay botón para quitar el acceso (HU23).
+- **Aviso en la agenda:** bloque con borde izquierdo de 4 px en `--color-focus` sobre `--color-landing-soft`, debajo del título, con un enlace subrayado. Solo aparece si hay invitaciones pendientes.

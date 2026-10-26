@@ -26,11 +26,13 @@ React 19, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 | `/tratamientos/:id/editar` | `features/treatments/TreatmentEditPage.tsx`, `TreatmentEditForm.tsx`, `TreatmentFields.tsx`; encuadre `AgendaShell` | Protegida; edición con `PATCH /treatments/{id}` (HU09), solo para tratamientos activos |
 | `/tratamientos/:treatmentId/horarios` | `features/treatments/SchedulePage.tsx`; encuadre `AgendaShell` | Protegida |
 | `/privacidad` | `features/privacy/PrivacyPage.tsx`, `ReminderSettings.tsx`, `ReadingPreferences.tsx`; encuadre `AgendaShell` | Protegida; consentimiento real, ajustes de recordatorios (`services/reminderService.ts`, `hooks/useReminderSettings.ts`, `utils/pushNotifications.ts`, service worker `public/sw.js`) y preferencias locales de lectura |
+| `/cuidadores` | `features/caregivers/CaregiversPage.tsx`, `CaregiverInviteForm.tsx`, `CaregiverItem.tsx`; encuadre `AgendaShell` | Protegida; «Mis cuidadores» (HU21): invitar por correo (`POST /caregivers/invitations`), estado de cada invitación, cancelar con confirmación, volver a invitar o quitar a quien rechazó. `hooks/useCaregivers.ts`, `services/caregiverService.ts` |
+| `/personas-que-cuido` | `features/caregivers/CaredPeoplePage.tsx`; encuadre `AgendaShell` | Protegida; invitaciones recibidas (aceptar o rechazar) y personas que ya cuida. `hooks/useCaredPeople.ts`. Es el enlace del correo de invitación; la agenda muestra `PendingInvitationsNotice.tsx` cuando hay invitaciones pendientes |
 | `*` | Redirige a `/` | — |
 
 Las rutas protegidas están bajo `ProtectedRoute`. Sin sesión, llevan a `/login` guardando el destino.
 
-Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `stock`, `caregivers`, `summary` y `components/accessibility`. El registro de tomas (HU12–HU14) vive en `features/agenda/`; su historial y dashboard de seguimiento (HU15–HU16), en `features/doses/`. El placeholder `summary` queda para resúmenes compartibles futuros. No inventes rutas ni pantallas para ellas sin la historia correspondiente.
+Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `stock`, `summary` y `components/accessibility`. Los cuidadores (HU21) viven en `features/caregivers/`. El registro de tomas (HU12–HU14) vive en `features/agenda/`; su historial y dashboard de seguimiento (HU15–HU16), en `features/doses/`. El placeholder `summary` queda para resúmenes compartibles futuros. No inventes rutas ni pantallas para ellas sin la historia correspondiente.
 
 ## Sesión y HTTP
 
@@ -64,7 +66,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
   - el foco en `contenido-principal` después de navegar;
   - el cierre de sesión que usa `AgendaShell`.
 
-  Todas las rutas privadas usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado, acceso a privacidad y cierre de sesión. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications`, `history` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido.
+  Todas las rutas privadas usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado, acceso a privacidad y cierre de sesión. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications`, `history`, `caregivers`, `cared-people` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido.
 
   `/`, `/login` y `/registro` tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing). Ya no hay encabezado ni pie heredados.
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
