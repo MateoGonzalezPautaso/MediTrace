@@ -80,6 +80,11 @@ class Settings(BaseSettings):
     reminder_test_rate_limit: int = Field(default=3, ge=1)
     reminder_test_rate_window_seconds: int = Field(default=600, ge=1)
 
+    # Caregiver invitations (HU21) send an email to an address the person types,
+    # so each account can send at most this many per window.
+    caregiver_invite_rate_limit: int = Field(default=10, ge=1)
+    caregiver_invite_rate_window_seconds: int = Field(default=3600, ge=1)
+
     # Web Push (VAPID). Without both keys the browser notifications are reported
     # as unavailable. Generate them with ``python scripts/generate_vapid_keys.py``.
     vapid_public_key: str = ""
