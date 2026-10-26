@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, History, LockKeyhole, LogOut, Pill } from 'lucide-react';
+import { CalendarDays, ClipboardList, HeartHandshake, History, LockKeyhole, LogOut, Pill, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -9,7 +9,7 @@ interface AgendaShellProps {
   children: ReactNode;
   isLoggingOut: boolean;
   onLogout: () => void;
-  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history';
+  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history' | 'caregivers' | 'cared-people';
 }
 
 export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 'agenda' }: AgendaShellProps) {
@@ -40,11 +40,15 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
             {activeSection === 'history' ? <History size={20} aria-hidden="true" /> : null}
             Historial
           </Link>
-          {['Cuidadores', 'Compartir resumen'].map((label) => (
-            <span key={label} className="agenda-navigation-pending">
-              {label}<small>En progreso</small>
-            </span>
-          ))}
+          <Link to="/cuidadores" aria-current={activeSection === 'caregivers' ? 'page' : undefined} className={activeSection === 'caregivers' ? 'agenda-navigation-active' : undefined}>
+            {activeSection === 'caregivers' ? <Users size={20} aria-hidden="true" /> : null}
+            Mis cuidadores
+          </Link>
+          <Link to="/personas-que-cuido" aria-current={activeSection === 'cared-people' ? 'page' : undefined} className={activeSection === 'cared-people' ? 'agenda-navigation-active' : undefined}>
+            {activeSection === 'cared-people' ? <HeartHandshake size={20} aria-hidden="true" /> : null}
+            Personas que cuido
+          </Link>
+          <span className="agenda-navigation-pending">Compartir resumen<small>En progreso</small></span>
           <Link to="/privacidad" aria-current={activeSection === 'privacy' ? 'page' : undefined} className={activeSection === 'privacy' ? 'agenda-navigation-active' : undefined}>
             {activeSection === 'privacy' ? <LockKeyhole size={20} aria-hidden="true" /> : null}
             Privacidad y consentimiento

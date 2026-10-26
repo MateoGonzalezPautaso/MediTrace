@@ -26,3 +26,11 @@ export function formatTimestamp(value: string): string {
     timeStyle: 'medium',
   }).format(parsed);
 }
+/** Day of an instant from the API, e.g. "26 de octubre de 2026". */
+export function formatDay(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return new Intl.DateTimeFormat('es-AR', { dateStyle: 'long' }).format(parsed);
+}

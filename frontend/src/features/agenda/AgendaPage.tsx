@@ -8,6 +8,7 @@ import { useNextReminder } from '../../hooks/useNextReminder';
 import type { Dose } from '../../types/dose';
 import { doseInstant } from '../../utils/dose';
 import { browserTimeZone } from '../../utils/timeZone';
+import { PendingInvitationsNotice } from '../caregivers/PendingInvitationsNotice';
 import { historyDate } from '../doses/historyDates';
 import { AsNeededSection } from './AsNeededSection';
 import { AgendaDaySummary } from './AgendaDaySummary';
@@ -90,6 +91,8 @@ export function AgendaPage() {
           {!isWeekView && <p className="mt-2 text-muted"><span className="agenda-date-label">{dateLabel}</span> · organizá tu día.</p>}
         </div>
       </div>
+
+      <PendingInvitationsNotice />
 
       <div className="agenda-toolbar" data-view={view}>
         <div className="agenda-view-switch" role="group" aria-label="Vista de la agenda">
