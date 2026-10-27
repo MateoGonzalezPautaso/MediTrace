@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import { axe } from 'jest-axe';
@@ -14,6 +14,10 @@ import {
 } from '../src/hooks/useMedicationForm';
 import type * as AuthServiceModule from '../src/services/authService';
 import type { Medication } from '../src/types/medication';
+import { addCatalogMedication, searchCatalog } from '../src/services/catalogService';
+import type { CatalogMedication } from '../src/types/catalog';
+
+vi.mock('../src/services/catalogService', () => ({ searchCatalog: vi.fn(), addCatalogMedication: vi.fn() }));
 
 const refreshSession = vi.hoisted(() => vi.fn());
 const listMedications = vi.hoisted(() => vi.fn());
@@ -59,11 +63,24 @@ function listItemOf(element: HTMLElement): HTMLLIElement {
   return item;
 }
 
+async function showPersonalList() {
+  const tab = await screen.findByRole('tab', { name: /Mi lista/ });
+  if (tab.getAttribute('aria-selected') !== 'true') await userEvent.click(tab);
+}
+
 async function waitForList() {
-  return screen.findByRole('list');
+  await showPersonalList();
+  return screen.findByRole('list', { name: 'Mi lista de medicamentos' });
+}
+
+async function openManualForm(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Cargar manualmente' }));
+  return screen.findByRole('form', { name: 'Agregar medicamento' });
 }
 
 beforeEach(() => {
+  vi.mocked(searchCatalog).mockReset();
+  vi.mocked(addCatalogMedication).mockReset();
   refreshSession.mockReset().mockResolvedValue(SESSION);
   listMedications.mockReset().mockResolvedValue([
     medication(2, 'Sintetizol'), medication(1, 'Ácido sintético', 'Jarabe 120 ml'),
@@ -96,34 +113,72 @@ describe('validateMedicationForm', () => {
   });
 });
 
-describe('MedicationsPage', () => {
-  it.each(['/medicamentos', '/medicamentos/', '/MEDICAMENTOS'])('uses the shared workspace and an explicit form navigation link from %s', async (path) => {
-    const user = userEvent.setup();
-    render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
-    await waitForList();
+it('distinguishes imported and manual records and keeps the imported product identity complete', async () => {
+  const imported: Medication = {
+    ...medication(3, 'Producto Inventado Alfa', 'Descripción combinada de origen'),
+    catalog_medication_id: 12,
+    catalog_snapshot: {
+      source_code: '00001', laboratory: 'Laboratorio Sintético', pharmaceutical_form: 'CÁPSULA FICTICIA',
+      presentation: 'ENVASE SINTÉTICO '.repeat(20).trim(), composition: 'SUSTANCIA FICTICIA 100 MG...',
+      composition_is_truncated: true, barcode: null, source_url: 'https://example.com/catalog',
+      extracted_on: '2026-10-15', import_batch_id: 1,
+    },
+  };
+  listMedications.mockResolvedValue([imported, medication(1, 'Registro manual sintético')]);
+  const { container } = renderPage();
+  await waitForList();
+  const item = listItemOf(await screen.findByRole('heading', { name: imported.name }));
+  expect(within(item).getByText('Catálogo VNM')).toBeInTheDocument();
+  expect(within(item).getByText('Solo lectura')).toBeInTheDocument();
+  expect(within(item).getByText('SUSTANCIA FICTICIA 100 MG...')).toBeInTheDocument();
+  expect(within(item).getByText('CÁPSULA FICTICIA')).toBeInTheDocument();
+  expect(within(item).getByText('ENVASE SINTÉTICO '.repeat(20).trim())).toBeInTheDocument();
+  expect(within(item).getByText('Laboratorio Sintético')).toBeInTheDocument();
+  expect(within(item).getByText(/Composición incompleta/)).toBeInTheDocument();
+  expect(within(item).queryByRole('button', { name: /^Editar/ })).not.toBeInTheDocument();
+  expect(within(item).getByRole('button', { name: /^Eliminar/ })).toBeInTheDocument();
+  const manual = listItemOf(screen.getByRole('heading', { name: 'Registro manual sintético' }));
+  expect(within(manual).getByText('Carga manual')).toBeInTheDocument();
+  expect(within(manual).getByRole('button', { name: /^Editar/ })).toBeInTheDocument();
+  expect((await axe(container)).violations).toEqual([]);
+});
 
+describe('MedicationsPage', () => {
+  it.each(['/medicamentos', '/medicamentos/', '/MEDICAMENTOS'])('uses the approved tabs and manual dialog from %s', async (path) => {
+    const user = userEvent.setup();
+    const { container } = render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+    const catalogTab = await screen.findByRole('tab', { name: 'Catálogo argentino' });
+    expect(catalogTab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('link', { name: 'Medicamentos' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getAllByRole('main')).toHaveLength(1);
-    const main = screen.getByRole('main');
-    expect(main).toHaveAttribute('tabindex', '-1');
-    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
-    expect(within(main).getAllByRole('button', { name: 'Agregar medicamento' })).toEqual([within(form).getByRole('button', { name: 'Agregar medicamento' })]);
-    const formLink = screen.getByRole('link', { name: 'Ir al formulario' });
-    expect(formLink).toHaveAttribute('href', '#medication-create');
-    await user.click(formLink);
+    expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
+    expect(screen.queryByRole('form', { name: 'Agregar medicamento' })).not.toBeInTheDocument();
+    catalogTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: /Mi lista/ })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: /Mi lista/ })).toHaveAttribute('aria-selected', 'true');
+    await user.keyboard('{Home}');
+    expect(catalogTab).toHaveFocus();
+    expect(screen.getByLabelText('Buscar un medicamento')).toBeVisible();
+    const form = await openManualForm(user);
+    expect(screen.getByRole('dialog', { name: 'Cargar un medicamento manualmente' })).toBeInTheDocument();
     expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveFocus();
     expect(within(form).getByLabelText(/^presentación/i)).toHaveAccessibleDescription(expect.stringContaining('no es la cantidad indicada para cada toma'));
+    expect((await axe(container)).violations).toEqual([]);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cargar manualmente' })).toHaveFocus();
   });
 
-  it('lets the empty state navigate to the form without a duplicate add action', async () => {
+  it('takes the personal empty state back to catalog search', async () => {
     const user = userEvent.setup();
     listMedications.mockResolvedValue([]);
     const { container } = renderPage();
+    await showPersonalList();
     await screen.findByRole('heading', { name: 'Todavía no registraste medicamentos' });
-    await user.click(screen.getByRole('link', { name: 'Ir al formulario' }));
-    expect(screen.getByRole('heading', { name: 'Todavía no registraste medicamentos' })).toBeInTheDocument();
-    expect(screen.getByLabelText(/^nombre del medicamento/i)).toHaveFocus();
-    expect(screen.getAllByRole('button', { name: 'Agregar medicamento' })).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Buscar en el catálogo' }));
+    expect(screen.getByLabelText('Buscar un medicamento')).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Catálogo argentino' })).toHaveAttribute('aria-selected', 'true');
     expect((await axe(container)).violations).toEqual([]);
   });
 
@@ -133,7 +188,8 @@ describe('MedicationsPage', () => {
     listMedications.mockImplementation(() => new Promise<Medication[]>((resolve) => { resolveList = resolve; }));
     createMedication.mockResolvedValue(medication(3, 'Nuevo sintético', 'Gotas 20 ml'));
     renderPage();
-    const form = await screen.findByRole('form', { name: 'Agregar medicamento' });
+    await screen.findByRole('tab', { name: 'Catálogo argentino' });
+    const form = await openManualForm(user);
     await user.type(within(form).getByLabelText(/^nombre del medicamento/i), 'Nuevo sintético');
     await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
     await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
@@ -151,17 +207,17 @@ describe('MedicationsPage', () => {
 
     expect(names).toEqual(['Ácido sintético', 'Sintetizol']);
     expect(listMedications).toHaveBeenCalledOnce();
-    expect(document.title).toBe('Mis medicamentos | MediTrace');
+    expect(document.title).toBe('Medicamentos | MediTrace');
     expect((await axe(container)).violations).toEqual([]);
   });
 
-  it('creates a medication, announces it and returns the focus to the name field', async () => {
+  it('creates a medication, closes the dialog and focuses the updated personal list', async () => {
     const user = userEvent.setup();
     createMedication.mockResolvedValue(medication(3, 'Nuevo sintético', 'Gotas 20 ml'));
     renderPage();
     await waitForList();
 
-    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
+    const form = await openManualForm(user);
     await user.type(within(form).getByLabelText(/^nombre del medicamento/i), '  Nuevo sintético ');
     await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
     await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
@@ -169,8 +225,9 @@ describe('MedicationsPage', () => {
     expect(await screen.findByText('Se agregó «Nuevo sintético» a tus medicamentos.')).toBeInTheDocument();
     expect(createMedication).toHaveBeenCalledExactlyOnceWith({ name: 'Nuevo sintético', presentation: 'Gotas 20 ml' });
     expect(within(screen.getByRole('list')).getByRole('heading', { name: 'Nuevo sintético' })).toBeInTheDocument();
-    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveValue('');
-    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveFocus();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Mi lista/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Medicamentos registrados' })).toHaveFocus();
   });
 
   it('validates before calling the API and focuses the first invalid field', async () => {
@@ -178,7 +235,7 @@ describe('MedicationsPage', () => {
     const { container } = renderPage();
     await waitForList();
 
-    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
+    const form = await openManualForm(user);
     await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
 
     expect(await within(form).findByText('Revisá los campos marcados para poder continuar.')).toBeInTheDocument();
@@ -197,7 +254,7 @@ describe('MedicationsPage', () => {
     renderPage();
     await waitForList();
 
-    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
+    const form = await openManualForm(user);
     await user.type(within(form).getByLabelText(/^nombre del medicamento/i), 'Nuevo sintético');
     await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
     await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
@@ -216,7 +273,7 @@ describe('MedicationsPage', () => {
     const { container } = renderPage();
     await waitForList();
 
-    const form = screen.getByRole('form', { name: 'Agregar medicamento' });
+    const form = await openManualForm(user);
     await user.type(within(form).getByLabelText(/^nombre del medicamento/i), 'Nuevo sintético');
     await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
     await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
@@ -351,12 +408,118 @@ describe('MedicationsPage', () => {
     const user = userEvent.setup();
     listMedications.mockRejectedValueOnce(new axios.AxiosError('Network Error', 'ERR_NETWORK'));
     renderPage();
+    await showPersonalList();
 
     expect(await screen.findByText(/No pudimos conectar con el servidor/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await waitForList()).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Medicamentos registrados' })).toHaveFocus();
     expect(listMedications).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('Catalog medication workspace', () => {
+  const source = { id: 1, source_url: 'https://example.com/synthetic-catalog', extracted_on: '2026-10-15', imported_at: '2026-10-22T00:00:00Z', row_count: 1 };
+  const product: CatalogMedication = { id: 12, source_code: '00001', name: 'Producto Alfa', laboratory: 'Laboratorio Demo',
+    pharmaceutical_form: 'Comprimidos', presentation: 'Caja de 30 unidades', composition: 'Compuesto de ejemplo 100 mg...',
+    composition_is_truncated: true, barcode: '00000000000017', import_batch: source };
+
+  it('offers manual entry only after a successful empty search, preserving the query on cancel', async () => {
+    const user = userEvent.setup();
+    vi.mocked(searchCatalog).mockRejectedValueOnce(new Error('Falla sintética'))
+      .mockResolvedValueOnce({ items: [], total: 0, next_offset: null, source });
+    const { container } = renderPage();
+    const input = await screen.findByLabelText('Buscar un medicamento');
+    expect(screen.queryByRole('region', { name: 'Sin coincidencias' })).not.toBeInTheDocument();
+    await user.type(input, 'Producto inexistente{Enter}');
+    await screen.findByText(/Podés volver a buscar/);
+    expect(screen.queryByRole('region', { name: 'Sin coincidencias' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Buscar' }));
+    const empty = await screen.findByRole('region', { name: 'Sin coincidencias' });
+    expect(screen.getByText('No encontramos presentaciones para «Producto inexistente».')).toHaveFocus();
+    const manual = within(empty).getByRole('button', { name: 'Cargar manualmente' });
+    await user.click(manual);
+    const dialog = screen.getByRole('dialog');
+    const name = within(dialog).getByLabelText(/^Nombre del medicamento/);
+    expect(name).toHaveValue('Producto inexistente');
+    expect(name).toHaveFocus();
+    expect(within(dialog).getByLabelText(/^Presentación/)).toHaveValue('');
+    expect(createMedication).not.toHaveBeenCalled();
+    expect((await axe(container)).violations).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(manual).toHaveFocus();
+    expect(input).toHaveValue('Producto inexistente');
+    expect(searchCatalog).toHaveBeenCalledTimes(2);
+  });
+
+  it('saves a manually entered presentation from the empty search into the personal list', async () => {
+    const user = userEvent.setup();
+    vi.mocked(searchCatalog).mockResolvedValue({ items: [], total: 0, next_offset: null, source });
+    createMedication.mockResolvedValue(medication(3, 'Producto inexistente', 'Envase de ejemplo'));
+    renderPage();
+    await user.type(await screen.findByLabelText('Buscar un medicamento'), 'Producto inexistente{Enter}');
+    await user.click(within(await screen.findByRole('region', { name: 'Sin coincidencias' })).getByRole('button', { name: 'Cargar manualmente' }));
+    await user.type(screen.getByLabelText(/^Presentación/), 'Envase de ejemplo');
+    await user.click(screen.getByRole('button', { name: 'Agregar medicamento' }));
+    await screen.findByRole('heading', { name: 'Producto inexistente' });
+    expect(createMedication).toHaveBeenCalledExactlyOnceWith({ name: 'Producto inexistente', presentation: 'Envase de ejemplo' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Medicamentos registrados' })).toHaveFocus();
+  });
+
+  it('compares presentations, expands details and keeps search results across tabs after adding', async () => {
+    const user = userEvent.setup();
+    vi.mocked(searchCatalog).mockResolvedValue({ items: [product], total: 1, next_offset: null, source });
+    vi.mocked(addCatalogMedication).mockResolvedValue({ ...medication(4, product.name), catalog_medication_id: product.id });
+    const { container } = renderPage();
+    await user.type(await screen.findByLabelText('Buscar un medicamento'), 'Producto Alfa{Enter}');
+    const list = await screen.findByRole('list', { name: 'Presentaciones del catálogo' });
+    expect(within(list).getByText('Caja de 30 unidades')).toBeVisible();
+    expect(within(list).getByText('Laboratorio Demo')).toBeVisible();
+    expect(within(list).getByText(/Composición incompleta/)).toBeVisible();
+    expect(screen.queryByText('Código de barras: 00000000000017')).not.toBeInTheDocument();
+    const details = within(list).getByRole('button', { name: /^Ver detalles:/ });
+    await user.click(details);
+    expect(details).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Código de barras: 00000000000017')).toBeVisible();
+    details.focus();
+    await user.keyboard('{Escape}');
+    expect(details).toHaveAttribute('aria-expanded', 'false');
+    expect(details).toHaveFocus();
+    await user.click(within(list).getByRole('button', { name: /^Agregar a mi lista:/ }));
+    expect(await screen.findByRole('button', { name: /^Ya agregado:/ })).toBeDisabled();
+    expect(addCatalogMedication).toHaveBeenCalledExactlyOnceWith(12);
+    expect(screen.getByText('En tu lista')).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: /Mi lista/ }));
+    expect(await screen.findByRole('heading', { name: product.name })).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Catálogo argentino' }));
+    expect(screen.getByLabelText('Buscar un medicamento')).toHaveValue('Producto Alfa');
+    expect(searchCatalog).toHaveBeenCalledOnce();
+    expect((await axe(container)).violations).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Limpiar búsqueda' }));
+    expect(screen.getByLabelText('Buscar un medicamento')).toHaveValue('');
+    expect(screen.getByLabelText('Buscar un medicamento')).toHaveFocus();
+    expect(screen.queryByRole('list', { name: 'Presentaciones del catálogo' })).not.toBeInTheDocument();
+  });
+
+  it('prevents closing or duplicating a pending manual save', async () => {
+    const user = userEvent.setup();
+    let finish: (value: Medication) => void = () => { throw new Error('No pending save'); };
+    createMedication.mockImplementation(() => new Promise<Medication>((resolve) => { finish = resolve; }));
+    renderPage();
+    await screen.findByRole('tab', { name: 'Catálogo argentino' });
+    const form = await openManualForm(user);
+    await user.type(within(form).getByLabelText(/^Nombre del medicamento/), 'Producto de ejemplo');
+    await user.type(within(form).getByLabelText(/^Presentación/), 'Envase de ejemplo');
+    await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
+    expect(screen.getByRole('button', { name: 'Cerrar carga manual' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(createMedication).toHaveBeenCalledOnce();
+    await act(async () => { finish(medication(4, 'Producto de ejemplo', 'Envase de ejemplo')); });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Producto de ejemplo' })).toBeVisible();
   });
 });
 

@@ -11,8 +11,10 @@ from app.models.dose import Dose
 from app.models.medication import Medication
 from app.models.treatment import Treatment, active_treatment_clause
 from app.models.user import User
+from app.schemas.catalog import CatalogSnapshotRead
 from app.schemas.medication import MedicationCreate, MedicationUpdate
 from app.services.audit_service import record_audit
+from app.services.catalog_service import get_catalog_medication
 
 MEDICATION_NOT_FOUND_DETAIL = "Medicamento no encontrado."
 DUPLICATE_MEDICATION_DETAIL = (
@@ -95,6 +97,7 @@ async def _ensure_not_duplicated(
     query = select(Medication.id).where(
         Medication.user_id == user.id,
         _is_live(),
+        Medication.catalog_medication_id.is_(None),
         func.lower(Medication.name) == name.lower(),
         func.lower(Medication.presentation) == presentation.lower(),
     )
@@ -165,6 +168,12 @@ async def update_medication(
     db: AsyncSession, user: User, medication_id: int, data: MedicationUpdate
 ) -> Medication:
     medication = await get_owned_medication(db, user, medication_id)
+    if medication.catalog_medication_id is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Los datos del catálogo son de solo lectura. "
+            "Cargá un medicamento manual para usar otros datos.",
+        )
     if await _has_active_treatment(db, user, medication.id):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -184,6 +193,46 @@ async def update_medication(
     await _commit_or_conflict(db)
     await db.refresh(medication)
     return medication
+
+
+async def add_from_catalog(
+    db: AsyncSession, user: User, catalog_medication_id: int
+) -> tuple[Medication, bool]:
+    """Copy identifying data once; importing a new catalog never changes this copy."""
+    item = await get_catalog_medication(db, catalog_medication_id)
+    owned_query = select(Medication).where(
+        Medication.user_id == user.id,
+        Medication.catalog_medication_id == item.id,
+        _is_live(),
+    )
+    existing = await db.scalar(owned_query)
+    if existing is not None:
+        return existing, False
+    snapshot = CatalogSnapshotRead(
+        source_code=item.source_code, laboratory=item.laboratory,
+        pharmaceutical_form=item.pharmaceutical_form, presentation=item.presentation,
+        composition=item.composition, composition_is_truncated=item.composition_is_truncated,
+        barcode=item.barcode, source_url=item.import_batch.source_url,
+        extracted_on=item.import_batch.extracted_on, import_batch_id=item.import_batch_id,
+    )
+    medication = Medication(
+        user_id=user.id, name=item.name,
+        presentation=" · ".join((item.pharmaceutical_form, item.composition, item.presentation)),
+        catalog_medication_id=item.id, catalog_snapshot=snapshot.model_dump(mode="json"),
+    )
+    db.add(medication)
+    try:
+        await db.flush()
+        _record(db, AuditAction.MEDICATION_CREATED, user, medication.id)
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        existing = await db.scalar(owned_query)
+        if existing is None:
+            raise _duplicate_conflict() from None
+        return existing, False
+    await db.refresh(medication)
+    return medication, True
 
 
 async def delete_medication(db: AsyncSession, user: User, medication_id: int) -> None:

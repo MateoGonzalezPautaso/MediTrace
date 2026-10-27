@@ -430,3 +430,189 @@ Corrige los problemas P1, P2, P4, P5 y el doble punto de fechas del QA en Chromi
 - La agenda y el historial identifican la toma como según necesidad. El resumen
   diario cuenta por separado estos registros y conserva los cuatro recuentos
   exclusivos de tomas programadas. No agrega porcentajes ni interpretaciones.
+
+
+## Catálogo compartido del VNM — 22/10/2026
+
+Medicamentos adopta el wireframe aprobado del catálogo y lista personal en
+pestañas (detalle al final de este documento). La búsqueda por nombre,
+composición, laboratorio o código conserva los contratos compartidos. Los
+resultados muestran nombre, composición, forma, envase y laboratorio para
+comparar presentaciones. Los códigos ausentes no se inventan; la composición
+truncada se advierte con texto. La fuente y la fecha se muestran después de
+buscar, junto al alcance de la información de disponibilidad.
+
+`CatalogSearch` usa controles nativos, botón o Enter para buscar y paginación
+servidor de a 20. Descarta respuestas tardías y permite reintentar; los errores
+reciben foco y los de consentimiento enlazan a privacidad. Al terminar la
+búsqueda se enfoca el recuento; después de agregar se vuelve al buscador. Las
+selecciones compartidas son de solo lectura y conservan su copia personal; se
+mantienen edición y borrado de manuales y la confirmación de eliminación.
+
+El mismo componente aparece en `TreatmentFields`, tanto en alta como edición,
+dentro de un desplegable nativo inicialmente abierto. El alta permite empezar
+con la lista personal vacía. La selección agrega y elige la opción personal sin
+completar cantidad, frecuencia ni horarios ni borrar campos ya escritos. Se
+bloquean controles y envío mientras se guarda la selección. No se agregaron
+rutas, dependencias, cambios de sesión, tokens ni layouts. `.catalog-*` limita
+los estilos nuevos a esta función.
+
+Verificación: tipos, lint, 647 tests y build de frontend aprobados en el
+contenedor con las dependencias del lockfile. Backend: ruff, 682 tests aprobados
+y 5 omitidos por necesitar PostgreSQL en SQLite; 687 aprobados en PostgreSQL
+15 sobre una base descartable, incluidos migraciones y concurrencia. La
+migración `0010` se aplicó en desarrollo y se importaron 15.866 presentaciones;
+repetir la carga fue idempotente y se conservaron los conteos previos de
+medicamentos, tratamientos y tomas. La suite emite warnings previos de React
+`act` en Agenda; el build conserva la advertencia de tamaño del bundle.
+
+QA con Chromium 155 y respuestas de API sintéticas aisladas: Medicamentos a
+1440×1000, 768×1024, 390×844 y 320×740; alta de tratamiento a 1440×1000, 390×844
+y 320×740; edición en escritorio. Se revisaron presentación extensa, composición
+incompleta, paginación, selección por teclado, datos importados de solo lectura,
+lista personal vacía, búsqueda vacía, error de red y consentimiento, bloqueo de
+envío, texto al 200% a 768 y 320 CSS px y movimiento reducido. Sin desbordamiento
+general ni errores JavaScript. Catorce auditorías axe en navegador sin
+infracciones. Capturas, script y reporte en `/tmp/meditrace-catalog-qa/`, fuera de
+Git. No se probó lector de pantalla, dispositivo físico ni zoom nativo; axe no
+certifica cumplimiento completo de WCAG.
+
+Después de seleccionar una presentación desde un tratamiento, el buscador se
+cierra, muestra una confirmación y devuelve el foco al selector de medicamento.
+Esto mantiene accesibles los campos de cantidad y frecuencia sin recorrer
+los resultados. La mejora pasó los 72 tests de las pantallas afectadas, tipos,
+lint, build y la revisión de navegador.
+
+
+## Medicamentos: catálogo y lista personal en pestañas — 22/10/2026
+
+Diseño aprobado: `docs/wireframes/medicamentos-propuesta.png`.
+Una sola área de trabajo con «Catálogo argentino» como vista inicial
+y «Mi lista», con su cantidad real. Se conservan consultas/resultados y ediciones
+al alternar. Pestañas con selección, relación con paneles, foco y flechas/Inicio/Fin.
+No se precargan ejemplos del wireframe en producción ni se consulta sin un texto
+de al menos dos caracteres. Se reutilizan el logo y `AgendaShell`, sin rediseñar
+la navegación global; el título de la ruta pasa a «Medicamentos».
+
+Buscador destacado, botón Buscar y limpieza con retorno de foco. Las filas
+comparables muestran nombre/composición, envase/forma, laboratorio y acción;
+desde 58 rem de contenido se alinean en columnas. En celular se convierten en
+tarjetas con etiquetas. «En tu lista» reemplaza la acción de incorporación y evita
+repetirla. «Ver detalles» expone los datos completos y el código opcional, con
+Escape y foco de retorno. La advertencia de composición incompleta permanece
+visible sin abrir los detalles. Se conservan paginación, descarte de respuestas
+tardías, foco al recuento y errores/consentimiento reales.
+
+La carga manual se abre a demanda en `ManualMedicationDialog`, reutilizando
+`MedicationForm`, `TextField`, `Button` y `Alert`. El diálogo nativo contiene la
+navegación de teclado, permite Cancelar/Escape y restaura el foco al disparador;
+mientras envía, no permite cerrar. Un éxito real cierra el diálogo, abre Mi lista
+y enfoca su encabezado. Rechazos y campos inválidos conservan datos y reciben
+el foco correspondiente. Los importados siguen siendo de solo lectura; edición
+de manuales, confirmación de borrado y restricciones por tratamientos activos
+mantienen sus contratos.
+
+Si una búsqueda exitosa devuelve cero coincidencias, ofrece «Cargar manualmente»
+en ese estado. Se copia la búsqueda como nombre inicial editable y se aclara que
+hay que revisarlo; Presentación queda vacía para copiarla del envase. No se crean
+registros al abrir ni se infieren datos. Cancelar mantiene la consulta y vuelve al
+botón de ese estado. No se confunden fallas de red, consultas pendientes ni páginas
+vacías con cero coincidencias.
+
+`CatalogSearch` conserva su variante compacta para alta/edición de tratamientos;
+`CatalogResult` comparte las acciones y usa filas solo en Medicamentos. Sin cambios
+de API, backend, sesión, tokens de color o dependencias. Estilos semánticos locales,
+paleta existente, texto de formulario de al menos 1 rem y feedback de controles
+compatible con movimiento reducido. Botones del catálogo con `focus` (#256e6b)
+y blanco (5,96:1); texto secundario #52636b (6,26:1 en blanco), borde #7b8b91
+(3,53:1 en blanco). No se agregan animaciones ni se recorta información del producto.
+
+Verificación: typecheck, lint, 655 tests en 43 archivos y build aprobados en el
+contenedor frontend con las dependencias del lockfile. Las 39 pruebas de
+Medicamentos/catálogo también pasan tras comprobar Escape en los detalles.
+El entorno de Node del host tenía dependencias distintas; los checks definitivos
+se ejecutaron en el contenedor existente, sin modificar paquetes o lockfiles.
+Permanecen los avisos previos de `act` en Agenda y del tamaño del bundle.
+
+QA en Chromium 155 con API sintética aislada: 1600×1100 (comparación con el
+wireframe), 1440×900, 768×1024, 390×844 y 320×740. Se verificaron catálogo/lista,
+presentaciones largas e incompletas, detalles, paginación pendiente, éxito y
+errores de lista/consentimiento/borrado, cero coincidencias, precarga manual,
+validación, guardado pendiente y éxito. Teclado: pestañas con flechas/Inicio,
+Tab/Shift+Tab contenido en el diálogo, Escape y retorno de foco. Texto 200% a
+768 y 320 CSS px; zoom CSS 200% a 1600 y 320; movimiento reducido; alta y edición
+de tratamientos a 1440 y 390. Cuarenta auditorías axe sin infracciones, sin
+desbordamiento general ni errores JavaScript. Scripts, reporte y capturas
+en `/tmp/meditrace-medications-tabs/`, fuera de Git. No se probaron lectores de
+pantalla, zoom nativo ni dispositivos físicos; axe no certifica WCAG completo.
+
+## Mi lista: tarjetas compactas y consistentes — 22/10/2026
+
+La lista personal usa la misma estructura para cargas manuales y selecciones del
+VNM: nombre y origen comparten encabezado, con «Solo lectura» visible junto al
+origen del catálogo. Se elimina la franja separada que repetía esa información.
+Las acciones se alinean a la derecha desde 52 rem de contenido, y quedan debajo
+con menos espacio. Conservan texto, foco y objetivos de al menos 44 px de alto.
+
+`MedicationDetails` incorpora `compact`, optativa y desactivada por defecto.
+Solo `MedicationItem` la activa: composición secundaria y grupos de forma,
+envase y laboratorio con etiqueta y valor en línea, que se reacomodan según el
+ancho. En celular, los datos usan todo el ancho de la tarjeta, sin quedar
+indentados bajo el ícono. Se conserva el contenido completo y la advertencia de
+composición incompleta. Los mensajes de error y la confirmación de eliminación
+ocupan el ancho completo; edición, Cancelar/Escape, foco, consentimiento y
+restricciones de borrado mantienen los contratos existentes.
+
+El cambio es de composición: sin datos ocultos, desplegables nuevos, cambios de
+navegación, backend, dependencias o tokens globales. El catálogo y los selectores
+de tratamientos conservan la variante habitual de `MedicationDetails`. Los
+textos usan la paleta existente; la información secundaria mantiene el contraste
+de `muted` sobre `surface` (6,26:1).
+
+Verificación: typecheck y lint aprobados; 655 tests en 43 archivos aprobados con
+`--maxWorkers=2`, y build aprobado en el contenedor frontend. Una corrida con la
+concurrencia por defecto tuvo un fallo intermitente de foco en
+`DoseHistoryPage.test.tsx`; sus 18 casos pasaron aislados y en la repetición
+completa, sin modificar Historial. Permanecen los avisos previos de `act` en
+Agenda y del tamaño del bundle.
+
+QA con Chromium 155 y API sintética aislada a 1440×1000, 768×1024, 390×844 y
+320×740. Se revisaron ambos orígenes, textos extensos e incompletos, edición,
+confirmación y Cancelar/Escape, errores de consentimiento/borrado, guardado de
+edición, eliminación pendiente, foco y regresión del catálogo. Texto y zoom
+CSS al 200%, movimiento reducido y objetivos de al menos 44 px contenidos en
+las tarjetas. Diecisiete auditorías axe sin infracciones ni errores JavaScript,
+sin desbordamiento horizontal general. No se probaron dispositivos físicos,
+lector de pantalla ni zoom nativo; axe no certifica WCAG completo.
+
+Comparación con la misma muestra sintética: a 1440 px, la tarjeta VNM sin
+advertencia pasó de 320,6 a 119,1 px de alto (62,9% menos); a 390 px, de 408,1 a
+259,5 px (36,4% menos). La lista mixta de cuatro elementos pasó de 1144,6 a
+504,9 px en escritorio. La altura sigue creciendo según el contenido, sin
+recortarlo. Capturas, mediciones y scripts en `/tmp/meditrace-compact-list/`, fuera
+de Git.
+
+## Íconos persistentes en la navegación — 23/10/2026
+
+`AgendaShell` muestra siempre los íconos Lucide de Agenda, Tratamientos,
+Medicamentos, Historial y Privacidad, independientemente de la sección actual.
+Stock, Cuidadores y Compartir resumen también tienen ícono junto a su etiqueta
+y conservan el estado «En progreso». El resaltado y `aria-current="page"`
+siguen identificando la sección activa; no cambian enlaces, permisos ni rutas.
+
+Se reutilizan los íconos de 20 px con `aria-hidden="true"`, conservando los
+nombres accesibles de los enlaces y evitando que el texto reduzca sus íconos.
+Los avisos «En progreso» se alinean bajo sus etiquetas. Se mantiene la
+adaptación móvil existente, que muestra las secciones disponibles. Sin cambios
+de tokens, dependencias, animaciones o integraciones.
+
+Alcance compartido: Agenda; lista, alta, detalle, edición y horarios de
+Tratamientos; Medicamentos; Historial; Privacidad. Validación de tipos, lint,
+655 tests con dos workers y build aprobados. Chromium 155 con API sintética:
+nueve rutas privadas a 1440 y 390 px, navegación por enlaces y teclado,
+reflow a 320 px, texto al 200% a 768/320, zoom CSS al 200% y movimiento reducido.
+Los cinco enlaces disponibles mantienen sus íconos y nombres; los tres avisos
+pendientes conservan sus íconos en escritorio. Veintidós auditorías axe de la
+navegación sin infracciones, sin desbordamiento general ni errores JavaScript.
+No se probaron lector de pantalla, dispositivos físicos ni zoom nativo.
+Capturas y reporte en `/tmp/meditrace-navigation-icons/`, fuera de Git.
