@@ -15,6 +15,8 @@ const { getDayDoses, registerDoseTaken, registerDoseSkipped } = vi.hoisted(() =>
 vi.mock('../src/services/doseService', () => ({ getDayDoses, registerDoseTaken, registerDoseSkipped }));
 const { getNextReminder } = vi.hoisted(() => ({ getNextReminder: vi.fn() }));
 vi.mock('../src/services/reminderService', () => ({ getNextReminder }));
+const { listCaredPeople } = vi.hoisted(() => ({ listCaredPeople: vi.fn() }));
+vi.mock('../src/services/caregiverService', () => ({ listCaredPeople }));
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -60,6 +62,7 @@ function httpError(status: number, detail: unknown): Error {
 const NO_NEXT_REMINDER = { dose: null, date: null, push_subscriptions: 0, email_enabled: false };
 
 beforeEach(() => {
+  listCaredPeople.mockReset().mockResolvedValue([]);
   getNextReminder.mockReset().mockResolvedValue(NO_NEXT_REMINDER);
   registerDoseTaken.mockReset();
   registerDoseSkipped.mockReset();
@@ -127,6 +130,41 @@ describe('Daily agenda in progress', () => {
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
     expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+describe('Caregiver invitations on the agenda (HU21)', () => {
+  const invitation = (id: number, name: string) => ({
+    id, status: 'pending' as const, full_name: name, email: `persona${id}@example.invalid`,
+    invited_at: '2026-10-20T15:00:00Z', responded_at: null,
+  });
+
+  it('tells the person who invited them and links to the invitation', async () => {
+    getDayDoses.mockResolvedValue(dayOf(localDateValue(new Date())));
+    listCaredPeople.mockResolvedValue([invitation(1, 'Paciente Demo')]);
+    const { container } = renderAgenda();
+
+    const notice = await screen.findByRole('region', { name: 'Tenés una invitación para ser cuidador' });
+    expect(within(notice).getByText('Paciente Demo te invitó a ser su cuidador.')).toBeInTheDocument();
+    expect(within(notice).getByRole('link', { name: 'Ver la invitación' })).toHaveAttribute('href', '/personas-que-cuido');
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('counts several invitations', async () => {
+    getDayDoses.mockResolvedValue(dayOf(localDateValue(new Date())));
+    listCaredPeople.mockResolvedValue([invitation(1, 'Paciente Uno'), invitation(2, 'Paciente Dos'), invitation(3, 'Paciente Tres')]);
+    renderAgenda();
+
+    const notice = await screen.findByRole('region', { name: 'Tenés 3 invitaciones para ser cuidador' });
+    expect(within(notice).getByText('Paciente Uno y otras 2 personas te invitaron a ser su cuidador.')).toBeInTheDocument();
+  });
+
+  it('shows nothing when there is no pending invitation', async () => {
+    getDayDoses.mockResolvedValue(dayOf(localDateValue(new Date())));
+    listCaredPeople.mockResolvedValue([{ ...invitation(1, 'Paciente Demo'), status: 'accepted' as const }]);
+    renderAgenda();
+    await waitFor(() => expect(listCaredPeople).toHaveBeenCalled());
+    expect(screen.queryByText(/invitación para ser cuidador/)).not.toBeInTheDocument();
   });
 });
 

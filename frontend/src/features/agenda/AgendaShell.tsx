@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, History, LockKeyhole, LogOut, Package, Pill, Share2, Users } from 'lucide-react';
+import { CalendarDays, ClipboardList, HeartHandshake, History, LockKeyhole, LogOut, Package, Pill, Share2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -9,7 +9,7 @@ interface AgendaShellProps {
   children: ReactNode;
   isLoggingOut: boolean;
   onLogout: () => void;
-  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history';
+  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history' | 'caregivers' | 'cared-people';
 }
 
 export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 'agenda' }: AgendaShellProps) {
@@ -40,11 +40,15 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
             <History size={20} aria-hidden="true" />
             Historial
           </Link>
-          {[{ label: 'Cuidadores', Icon: Users }, { label: 'Compartir resumen', Icon: Share2 }].map(({ label, Icon }) => (
-            <span key={label} className="agenda-navigation-pending">
-              <Icon size={20} aria-hidden="true" /><span>{label}<small>En progreso</small></span>
-            </span>
-          ))}
+          <Link to="/cuidadores" aria-current={activeSection === 'caregivers' ? 'page' : undefined} className={activeSection === 'caregivers' ? 'agenda-navigation-active' : undefined}>
+            <Users size={20} aria-hidden="true" />
+            Mis cuidadores
+          </Link>
+          <Link to="/personas-que-cuido" aria-current={activeSection === 'cared-people' ? 'page' : undefined} className={activeSection === 'cared-people' ? 'agenda-navigation-active' : undefined}>
+            <HeartHandshake size={20} aria-hidden="true" />
+            Personas que cuido
+          </Link>
+          <span className="agenda-navigation-pending"><Share2 size={20} aria-hidden="true" /><span>Compartir resumen<small>En progreso</small></span></span>
           <Link to="/privacidad" aria-current={activeSection === 'privacy' ? 'page' : undefined} className={activeSection === 'privacy' ? 'agenda-navigation-active' : undefined}>
             <LockKeyhole size={20} aria-hidden="true" />
             Privacidad y consentimiento

@@ -4,6 +4,8 @@ import { MainLayout } from './components/layout/MainLayout';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { AuthProvider } from './context/AuthProvider';
 import { AgendaPage } from './features/agenda/AgendaPage';
+import { CaredPeoplePage } from './features/caregivers/CaredPeoplePage';
+import { CaregiversPage } from './features/caregivers/CaregiversPage';
 import { DoseHistoryPage } from './features/doses/DoseHistoryPage';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegisterPage } from './features/auth/RegisterPage';
@@ -38,6 +40,8 @@ export function App() {
             <Route path="/tratamientos/:id/editar" element={<TreatmentEditPage />} />
             <Route path="/tratamientos/:treatmentId/horarios" element={<SchedulePage />} />
             <Route path="/privacidad" element={<PrivacyPage />} />
+            <Route path="/cuidadores" element={<CaregiversPage />} />
+            <Route path="/personas-que-cuido" element={<CaredPeoplePage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     auth,
+    caregivers,
     catalog,
     consent,
     doses,
@@ -20,3 +21,4 @@ api_router.include_router(treatments.router)
 api_router.include_router(schedules.router)
 api_router.include_router(doses.router)
 api_router.include_router(reminders.router)
+api_router.include_router(caregivers.router)

@@ -8,6 +8,7 @@ has to be imported here, or autogenerate will not see its table.
 from app.db.base import Base
 from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metadata
     audit,
+    caregiver,
     catalog,
     consent_record,
     dose,

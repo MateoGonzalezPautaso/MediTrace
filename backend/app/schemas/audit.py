@@ -26,6 +26,11 @@ ACTION_LABELS: dict[AuditAction, str] = {
     AuditAction.REMINDER_SETTINGS_UPDATED: "Cambio de los ajustes de recordatorios",
     AuditAction.PUSH_SUBSCRIPTION_ADDED: "Activación de notificaciones en un navegador",
     AuditAction.PUSH_SUBSCRIPTION_REMOVED: "Desactivación de notificaciones en un navegador",
+    AuditAction.CAREGIVER_INVITED: "Invitación a un cuidador",
+    AuditAction.CAREGIVER_INVITATION_CANCELLED: "Cancelación de una invitación a un cuidador",
+    AuditAction.CAREGIVER_INVITATION_ACCEPTED: "Aceptación de una invitación para ser cuidador",
+    AuditAction.CAREGIVER_INVITATION_DECLINED: "Rechazo de una invitación para ser cuidador",
+    AuditAction.CAREGIVER_ADDED: "Un cuidador aceptó tu invitación",
 }
 
 

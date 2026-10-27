@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 22/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py` y `0010_shared_medication_catalog.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 22/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py` y `0011_caregiver_links.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -34,6 +34,8 @@ erDiagram
     users ||--o| reminder_preferences : "elige"
     users ||--o{ push_subscriptions : "activa en"
     doses ||--o{ dose_reminders : "se recuerda"
+    users ||--o{ caregiver_links : "invita"
+    users |o--o{ caregiver_links : "cuida"
 
     users {
         uuid id PK
@@ -137,6 +139,15 @@ erDiagram
         int push_delivered
         bool email_delivered
     }
+    caregiver_links {
+        int id PK
+        uuid patient_id FK
+        string invited_email "255"
+        uuid caregiver_id FK "opcional, al aceptar"
+        string status "pending | accepted | declined"
+        timestamptz invited_at
+        timestamptz responded_at "opcional"
+    }
 ```
 
 ## Tablas
@@ -237,6 +248,16 @@ Recordatorio enviado de una toma (HU11). Una toma se recuerda a su horario y, si
 - `sent_at`, `push_delivered` (navegadores que aceptaron el aviso) y `email_delivered`.
 - FK a `doses` con `ON DELETE CASCADE`. No cambia la toma: sigue `not_registered` (o `postponed`) hasta que la persona registra qué pasó.
 
+### `caregiver_links`
+
+Invitación a ser cuidador y, cuando se acepta, el vínculo (HU21). Migración `0011_caregiver_links.py`.
+
+- `patient_id` es la cuenta que invita; `invited_email`, el correo que escribió, en minúsculas. `UNIQUE (patient_id, invited_email)`: volver a invitar a quien rechazó reusa la fila.
+- `caregiver_id` se completa al aceptar, con la cuenta que tiene ese correo. Checks: tiene valor exactamente cuando `status = 'accepted'`, `responded_at` exactamente cuando ya no está `pending`, y nunca es la misma cuenta que invita.
+- Una invitación cancelada se borra: todavía no se había compartido nada.
+- Índices por `invited_email` (invitaciones que recibe una cuenta) y por `caregiver_id`. Las dos FK a `users` son `ON DELETE CASCADE`.
+- Guarda el correo de una persona que quizás todavía no tiene cuenta, mientras la invitación exista.
+
 ### `audit_events` (solo agregado)
 
 Registro de los inicios de sesión y de las acciones relevantes sobre cada cuenta: lo que promete la categoría «Datos de acceso y auditoría» del aviso de privacidad. La persona lo consulta con `GET /auth/me/activity`.
@@ -249,7 +270,8 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
   - alta, edición y baja de medicamentos;
   - alta y edición de tratamientos y cambio de horarios;
   - registro de tomas (realizada, pospuesta u omitida);
-  - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador.
+  - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador;
+  - invitaciones a cuidadores: enviada, cancelada, aceptada o rechazada.
 
   Los valores de `action` están en `AuditAction` (`app/models/audit.py`).
 - **Qué no se guarda nunca:** contenido (nombres de medicamentos, correos, el motivo libre de una revocación), contraseñas, tokens ni direcciones IP. Solo códigos (`action`, `outcome`, `reason`) y el id del recurso afectado (`resource_type`, `resource_id`).
@@ -260,11 +282,10 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
 
 ## Planificado
 
-Estos modelos existen como archivos vacíos (con un comentario `# Planned`) y **no tienen tablas**:
+Este modelo existe como archivo vacío (con un comentario `# Planned`) y **no tiene tabla**. Los permisos, la revocación y las alertas de los cuidadores (HU22–HU24) se agregan sobre `caregiver_links`:
 
 | Archivo | Para qué | Historias |
 |---|---|---|
-| `app/models/caregiver.py` | Vínculos con cuidadores y sus permisos | HU21–HU24 |
 | `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
 
 El stock (HU18–HU20) todavía no tiene archivo de modelo; solo existe `app/services/stock_service.py` como placeholder.

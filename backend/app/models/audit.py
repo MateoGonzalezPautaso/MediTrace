@@ -30,6 +30,11 @@ class AuditAction(StrEnum):
     REMINDER_SETTINGS_UPDATED = "reminder_settings_updated"
     PUSH_SUBSCRIPTION_ADDED = "push_subscription_added"
     PUSH_SUBSCRIPTION_REMOVED = "push_subscription_removed"
+    CAREGIVER_INVITED = "caregiver_invited"
+    CAREGIVER_INVITATION_CANCELLED = "caregiver_invitation_cancelled"
+    CAREGIVER_INVITATION_ACCEPTED = "caregiver_invitation_accepted"
+    CAREGIVER_INVITATION_DECLINED = "caregiver_invitation_declined"
+    CAREGIVER_ADDED = "caregiver_added"
 
 
 class AuditOutcome(StrEnum):
