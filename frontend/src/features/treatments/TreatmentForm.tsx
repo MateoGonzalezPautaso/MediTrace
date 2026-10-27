@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -19,6 +19,7 @@ export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
     successCount, firstInvalidField, handleChange, handleSubmit } = useTreatmentForm(onSubmit);
   const formErrorRef = useFocusOnFailure(failedSubmitCount);
   const formRef = useRef<HTMLFormElement>(null);
+  const [catalogBusy, setCatalogBusy] = useState(false);
 
   useEffect(() => {
     if (firstInvalidField) {
@@ -35,10 +36,10 @@ export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
   }, [successCount]);
 
   return (
-    <form ref={formRef} noValidate aria-label="Crear tratamiento" aria-busy={isSubmitting}
-      onSubmit={(event) => void handleSubmit(event)} className="treatment-create-form">
+    <form ref={formRef} noValidate aria-label="Crear tratamiento" aria-busy={isSubmitting || catalogBusy}
+      onSubmit={(event) => { if (catalogBusy) event.preventDefault(); else void handleSubmit(event); }} className="treatment-create-form">
       <TreatmentFields allowScheduleType medications={medications} values={values} errors={errors}
-        isSubmitting={isSubmitting} onChange={handleChange} />
+        isSubmitting={isSubmitting || catalogBusy} onCatalogBusyChange={setCatalogBusy} onChange={handleChange} />
       <div className="treatment-create-actions">
         <div aria-live="assertive" aria-atomic="true">
           {formError ? (
@@ -48,7 +49,7 @@ export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
           ) : null}
         </div>
         <p className="text-sm text-muted">{values.schedule_type === 'as_needed' ? 'Vas a poder registrar cada toma desde la agenda. No se generan pendientes ni recordatorios automáticos.' : 'Después de crear el tratamiento, podés configurar los horarios de las tomas.'}</p>
-        <Button appearance="brand" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Guardando…' : 'Crear tratamiento'}</Button>
+        <Button appearance="brand" type="submit" disabled={isSubmitting || catalogBusy}>{isSubmitting ? 'Guardando…' : 'Crear tratamiento'}</Button>
       </div>
     </form>
   );

@@ -178,7 +178,7 @@ describe('Authentication navigation', () => {
     expect(listMedicationsMock).not.toHaveBeenCalled();
     await signIn(user);
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/medicamentos\?vista=lista#contenido-principal$/));
-    expect(await screen.findByRole('heading', { name: 'Mis medicamentos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Medicamentos' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveFocus();
     expect(listMedicationsMock).toHaveBeenCalledOnce();
     expect(getAccessToken()).toBe(SESSION.token.access_token);
@@ -195,7 +195,7 @@ describe('Authentication navigation', () => {
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/login$/);
     expect(screen.getByLabelText(/^Correo electrónico/)).toHaveValue(SESSION.user.email);
     await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
-    expect(await screen.findByRole('heading', { name: 'Mis medicamentos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Medicamentos' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/medicamentos$/);
   });
 
@@ -206,7 +206,7 @@ describe('Authentication navigation', () => {
     expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
     await user.click(screen.getByRole('button', { name: 'History back' }));
-    await screen.findByRole('heading', { name: 'Mis medicamentos' });
+    await screen.findByRole('heading', { name: 'Medicamentos' });
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/medicamentos$/);
     expect(screen.queryByRole('heading', { name: 'Iniciá sesión' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Más claridad/ })).not.toBeInTheDocument();
@@ -233,7 +233,7 @@ describe('Authentication navigation', () => {
     refreshSessionMock.mockResolvedValue(SESSION);
     if (fails) logoutUserMock.mockRejectedValue(new Error('Synthetic network failure'));
     renderAt('/medicamentos');
-    await screen.findByRole('heading', { name: 'Mis medicamentos' });
+    await screen.findByRole('heading', { name: 'Medicamentos' });
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(await screen.findByRole('heading', { name: /Más claridad/ })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);

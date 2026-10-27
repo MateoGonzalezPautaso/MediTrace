@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, HeartHandshake, History, LockKeyhole, LogOut, Pill, Users } from 'lucide-react';
+import { CalendarDays, ClipboardList, HeartHandshake, History, LockKeyhole, LogOut, Package, Pill, Share2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -28,29 +28,29 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
             <CalendarDays size={20} aria-hidden="true" /> Agenda
           </Link>
           <Link to="/tratamientos" aria-current={activeSection === 'treatments' ? 'page' : undefined} className={activeSection === 'treatments' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'treatments' ? <ClipboardList size={20} aria-hidden="true" /> : null}
+            <ClipboardList size={20} aria-hidden="true" />
             Tratamientos
           </Link>
           <Link to="/medicamentos" aria-current={activeSection === 'medications' ? 'page' : undefined} className={activeSection === 'medications' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'medications' ? <Pill size={20} aria-hidden="true" /> : null}
+            <Pill size={20} aria-hidden="true" />
             Medicamentos
           </Link>
-          <span className="agenda-navigation-pending">Stock<small>En progreso</small></span>
+          <span className="agenda-navigation-pending"><Package size={20} aria-hidden="true" /><span>Stock<small>En progreso</small></span></span>
           <Link to="/historial" aria-current={activeSection === 'history' ? 'page' : undefined} className={activeSection === 'history' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'history' ? <History size={20} aria-hidden="true" /> : null}
+            <History size={20} aria-hidden="true" />
             Historial
           </Link>
           <Link to="/cuidadores" aria-current={activeSection === 'caregivers' ? 'page' : undefined} className={activeSection === 'caregivers' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'caregivers' ? <Users size={20} aria-hidden="true" /> : null}
+            <Users size={20} aria-hidden="true" />
             Mis cuidadores
           </Link>
           <Link to="/personas-que-cuido" aria-current={activeSection === 'cared-people' ? 'page' : undefined} className={activeSection === 'cared-people' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'cared-people' ? <HeartHandshake size={20} aria-hidden="true" /> : null}
+            <HeartHandshake size={20} aria-hidden="true" />
             Personas que cuido
           </Link>
-          <span className="agenda-navigation-pending">Compartir resumen<small>En progreso</small></span>
+          <span className="agenda-navigation-pending"><Share2 size={20} aria-hidden="true" /><span>Compartir resumen<small>En progreso</small></span></span>
           <Link to="/privacidad" aria-current={activeSection === 'privacy' ? 'page' : undefined} className={activeSection === 'privacy' ? 'agenda-navigation-active' : undefined}>
-            {activeSection === 'privacy' ? <LockKeyhole size={20} aria-hidden="true" /> : null}
+            <LockKeyhole size={20} aria-hidden="true" />
             Privacidad y consentimiento
           </Link>
         </nav>

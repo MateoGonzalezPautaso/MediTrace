@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { extractErrorMessage } from '../services/errors';
 import * as medicationService from '../services/medicationService';
+import { addCatalogMedication } from '../services/catalogService';
 import type { Medication, MedicationPayload } from '../types/medication';
 
 function sortByName(items: Medication[]): Medication[] {
@@ -16,6 +17,7 @@ export interface UseMedicationsResult {
   loadError: string | null;
   reload: () => void;
   createMedication: (payload: MedicationPayload) => Promise<Medication>;
+  addFromCatalog: (id: number) => Promise<Medication>;
   updateMedication: (id: number, payload: MedicationPayload) => Promise<Medication>;
   removeMedication: (id: number) => Promise<void>;
 }
@@ -87,6 +89,13 @@ export function useMedications(): UseMedicationsResult {
     return updated;
   }, []);
 
+  const addFromCatalog = useCallback(async (id: number) => {
+    const added = await addCatalogMedication(id);
+    pendingChanges.current?.set(added.id, added);
+    setMedications((current) => sortByName([...current.filter((item) => item.id !== added.id), added]));
+    return added;
+  }, []);
+
   const removeMedication = useCallback(async (id: number) => {
     await medicationService.deleteMedication(id);
     pendingChanges.current?.set(id, null);
@@ -99,6 +108,7 @@ export function useMedications(): UseMedicationsResult {
     loadError,
     reload,
     createMedication,
+    addFromCatalog,
     updateMedication,
     removeMedication,
   };

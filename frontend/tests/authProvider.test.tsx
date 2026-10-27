@@ -73,6 +73,7 @@ describe('AuthProvider with the HTTP interceptors', () => {
       .mockResolvedValueOnce(session('token-2'));
 
     render(<MemoryRouter initialEntries={['/medicamentos']}><App /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cargar manualmente' }));
     const name = await screen.findByLabelText(/^nombre del medicamento/i);
     fireEvent.change(name, { target: { value: 'Medicamento en borrador' } });
 
@@ -118,7 +119,7 @@ describe('AuthProvider with the HTTP interceptors', () => {
     fireEvent.change(screen.getByLabelText(/^contraseña/i), { target: { value: 'Synthetic#2026' } });
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Mis medicamentos' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Medicamentos' })).toBeInTheDocument();
     expect(requests.at(-1)).toBe('GET /medications Bearer token-login');
   });
 });

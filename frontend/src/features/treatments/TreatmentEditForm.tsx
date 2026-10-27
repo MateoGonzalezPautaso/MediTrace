@@ -1,5 +1,5 @@
 import { AlertCircle, Calculator, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
@@ -43,6 +43,8 @@ export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, 
     );
   const formErrorRef = useFocusOnFailure(failedSubmitCount);
   const formRef = useRef<HTMLFormElement>(null);
+  const [catalogBusy, setCatalogBusy] = useState(false);
+  const busy = isSubmitting || catalogBusy;
 
   function focusElement(name: string) {
     const control = formRef.current?.elements.namedItem(name);
@@ -72,10 +74,10 @@ export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, 
   const groupDescription = timeErrors.group ? `${formatHintId} ${groupErrorId}` : formatHintId;
 
   return (
-    <form ref={formRef} noValidate aria-label="Editar tratamiento" aria-busy={isSubmitting}
-      onSubmit={(event) => void handleSubmit(event)} className="treatment-create-form">
+    <form ref={formRef} noValidate aria-label="Editar tratamiento" aria-busy={busy}
+      onSubmit={(event) => { if (catalogBusy) event.preventDefault(); else void handleSubmit(event); }} className="treatment-create-form">
       <TreatmentFields medications={medications} values={values} errors={errors}
-        isSubmitting={isSubmitting} onChange={handleChange} />
+        isSubmitting={busy} onCatalogBusyChange={setCatalogBusy} onChange={handleChange} />
       {hasSchedule ? (
         <fieldset className="treatment-create-section">
           <legend className="text-xl font-semibold">Horarios de las tomas</legend>
@@ -96,10 +98,10 @@ export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, 
                   <TimeField label={`Horario ${index + 1}`} name={timeFieldName(index)}
                     value={value} onChange={(next) => handleTimeChange(index, next)}
                     error={timeErrors.times[index]} describedBy={groupDescription}
-                    isSubmitting={isSubmitting} />
+                    isSubmitting={busy} />
                 </div>
                 <Button appearance="brand" type="button" variant="secondary" onClick={() => handleRemoveTime(index)}
-                  disabled={isSubmitting || times.length <= 1}
+                  disabled={busy || times.length <= 1}
                   aria-label={`Quitar horario ${index + 1}`}>
                   <Trash2 className="size-5" aria-hidden="true" />
                   Quitar
@@ -110,13 +112,13 @@ export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, 
           <p role="status" className="mt-3 text-sm text-muted empty:mt-0">{fillMessage}</p>
           <div className="mt-5 flex flex-wrap gap-3">
             {canFill ? (
-              <Button appearance="brand" type="button" variant="secondary" onClick={fillTimesFromFirst} disabled={isSubmitting}>
+              <Button appearance="brand" type="button" variant="secondary" onClick={fillTimesFromFirst} disabled={busy}>
                 <Calculator className="size-5" aria-hidden="true" />
                 Calcular desde el horario 1
               </Button>
             ) : null}
             <Button appearance="brand" type="button" variant="secondary" onClick={addTime}
-              disabled={isSubmitting || times.length >= MAX_TIMES_PER_DAY}>
+              disabled={busy || times.length >= MAX_TIMES_PER_DAY}>
               <Plus className="size-5" aria-hidden="true" />
               Agregar horario
             </Button>
@@ -135,7 +137,7 @@ export function TreatmentEditForm({ medications, treatment, schedule, onSubmit, 
           Los cambios se aplican a las tomas futuras. Las tomas ya registradas no se modifican.
         </p>
         <div className="flex flex-col gap-3 sm:flex-row">
-          <Button appearance="brand" type="submit" disabled={isSubmitting}>
+          <Button appearance="brand" type="submit" disabled={busy}>
             {isSubmitting ? 'Guardando…' : 'Guardar cambios'}
           </Button>
           <Button appearance="brand" type="button" variant="secondary" asChild>

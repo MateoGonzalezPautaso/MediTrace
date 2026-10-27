@@ -18,7 +18,7 @@ React 19, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 | `/login` | `features/auth/LoginPage.tsx` | Pública. Con sesión vuelve al destino guardado (`utils/authNavigation.ts`) o a `/agenda` |
 | `/registro` | `features/auth/RegisterPage.tsx` bajo `RegistrationRoute.tsx` | Pública. Con sesión redirige a `/agenda` |
 | `/agenda` | `features/agenda/AgendaPage.tsx`, `AgendaWeek.tsx`, encuadre `AgendaShell.tsx` desde `MainLayout` | Protegida; vistas Día/Semana. Muestra las tomas de `GET /doses` (`services/doseService.ts`, `hooks/useDayDoses.ts`); `AgendaDosesSection.tsx` y `AgendaDoseList.tsx`, en Día y debajo de la grilla de Semana, registran las realizadas (`POST /doses/{id}/taken`), las omitidas con motivo opcional (`POST /doses/{id}/skipped`, `DoseSkipForm.tsx`) y las pospuestas (`POST /doses/{id}/postpone`, `PostponeForm.tsx`). «Próximo recordatorio» con `GET /reminders/next` (`AgendaNextReminder.tsx`, `hooks/useNextReminder.ts`), también para las tomas pospuestas. `?fecha=AAAA-MM-DD&toma=ID` (enlace de un recordatorio) abre ese día en Día y enfoca la toma |
-| `/medicamentos` | `features/medications/MedicationPage.tsx`, `MedicationForm.tsx`, `MedicationItem.tsx`; encuadre `AgendaShell` | Protegida; catálogo real y formulario de alta visible, edición y confirmación de borrado |
+| `/medicamentos` | `features/medications/MedicationPage.tsx`, `MedicationForm.tsx`, `MedicationItem.tsx`; encuadre `AgendaShell` | Protegida; lista personal, búsqueda compartida del VNM, carga manual, edición de manuales y confirmación de borrado |
 | `/historial` | `features/doses/DoseHistoryPage.tsx`, `DoseHistoryPeriodPicker.tsx`, `DoseHistorySummary.tsx`, `DoseHistoryList.tsx`; encuadre `AgendaShell` | Protegida; HU15–HU16 unificadas, período de días cerrados hasta ayer en la cuenta, resumen global y timeline agrupada por fecha/hora, con «Cargar más» de 10 tomas, cuatro estados y detalles guardados. Usa `GET /doses/history`, `services/doseService.ts` y `hooks/useDoseHistory.ts`; lectura con aviso común cuando falta consentimiento vigente; hoy/futuro se rechazan antes de consultar. Accesible desde Día/Semana y el menú, con retorno seguro tras login |
 | `/tratamientos` | `features/treatments/TreatmentListPage.tsx`, `TreatmentCard.tsx`, `TreatmentDetailPanel.tsx`; encuadre `AgendaShell` | Protegida; filtros Activos/Finalizados y detalle integrado |
 | `/tratamientos/nuevo` | `features/treatments/TreatmentPage.tsx`, `TreatmentForm.tsx`; encuadre `AgendaShell` | Protegida; alta real, grupos Medicamento y toma / Duración y confirmación con acceso a horarios |
@@ -66,7 +66,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
   - el foco en `contenido-principal` después de navegar;
   - el cierre de sesión que usa `AgendaShell`.
 
-  Todas las rutas privadas usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado, acceso a privacidad y cierre de sesión. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications`, `history`, `caregivers`, `cared-people` y `privacy` para las otras secciones). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido.
+  Todas las rutas privadas usan `features/agenda/AgendaShell.tsx` con navegación lateral, encabezado, acceso a privacidad y cierre de sesión. La prop optativa `activeSection` selecciona la navegación actual (`agenda` por defecto; `treatments`, `medications`, `history`, `caregivers`, `cared-people` y `privacy` para las otras secciones). Los íconos Lucide de todas las secciones son persistentes; `activeSection` solo controla el resaltado y `aria-current`. Stock y Compartir resumen conservan sus etiquetas «En progreso» con ícono y siguen sin enlace; Cuidadores pasó a dos enlaces reales, «Mis cuidadores» y «Personas que cuido» (HU21). `data-section` limita el encabezado compacto móvil a Medicamentos. El guard sigue protegiendo el contenido.
 
   `/`, `/login` y `/registro` tienen su propio layout (`features/auth/AuthLayout.tsx` y la landing). Ya no hay encabezado ni pie heredados.
 - `components/layout/ProtectedRoute.tsx`: estados de restauración, sin sesión y autenticado. Preservá esa secuencia si cambiás el layout.
@@ -109,7 +109,7 @@ La tarjeta Recordatorios (HU11) activa las notificaciones del navegador, el corr
 
 ## Medicamentos — 13/10/2026
 
-`/medicamentos` presenta la lista alfabética y el formulario de alta siempre visible, en dos columnas desde 52 rem de contenido y apilados por debajo. El único botón «Agregar medicamento» envía el formulario; el enlace «Ir al formulario», visible solo al apilarse, enfoca Nombre del medicamento. Se mantienen carga, vacío, error/reintento, edición en la tarjeta, confirmación de eliminación, consentimiento y retorno de foco con Cancelar/Escape. El reintento enfoca el título de la lista antes de retirar su botón.
+`/medicamentos` presenta las pestañas Catálogo argentino (inicial) y Mi lista. La carga manual se abre a demanda en un diálogo; un resultado sin coincidencias ofrece precargar el texto buscado como nombre editable. La lista conserva carga, vacío, error/reintento, edición en la tarjeta, confirmación de eliminación, consentimiento y retorno de foco con Cancelar/Escape. El reintento enfoca el título antes de retirar su botón. Wireframe aprobado: `docs/wireframes/medicamentos-propuesta.png`.
 
 `useMedications` combina una respuesta pendiente de carga con las escrituras ya confirmadas para preservar una creación concurrente sin duplicarla. Los cambios pendientes se mantienen solo en memoria durante esa consulta. Se conservan `medicationService`, `useMedicationForm`, los contratos de sesión y los endpoints existentes. No se infieren stock, dosis ni asociaciones a tratamientos. Alcance y contratos en `features/medications/README.md`; decisiones visuales y verificación en `docs/ui-decisions.md`.
 
@@ -117,7 +117,7 @@ La tarjeta Recordatorios (HU11) activa las notificaciones del navegador, el corr
 
 `/tratamientos/nuevo` reutiliza `AgendaShell` con `activeSection="treatments"`, también con barra final o mayúsculas. `MainLayout` mantiene título, anuncios, salto al contenido, restauración, guard y logout. El detalle por URL, la edición y la configuración de horarios usan el mismo encuadre.
 
-`TreatmentForm` conserva `useTreatmentForm` y todos sus contratos: validación, foco del primer campo inválido, 422, consentimiento, valores tras rechazo, deshabilitado durante envío, limpieza y foco al medicamento después del éxito. Se agrupa en dos fieldsets nativos, usa `appearance="brand"` de TextField/Button y dispone pares de campos en dos columnas desde 38 rem de contenido. La confirmación real se muestra antes del formulario; su enlace sigue usando el id devuelto por `POST /treatments`. El reintento de `GET /medications` enfoca el título antes de retirar el botón. No hay nuevos endpoints ni dependencias.
+`TreatmentForm` conserva `useTreatmentForm` y todos sus contratos: validación, foco del primer campo inválido, 422, consentimiento, valores tras rechazo, deshabilitado durante envío, limpieza y foco al medicamento después del éxito. Se agrupa en dos fieldsets nativos, usa `appearance="brand"` de TextField/Button y dispone pares de campos en dos columnas desde 38 rem de contenido. La confirmación real se muestra antes del formulario; su enlace sigue usando el id devuelto por `POST /treatments`. El reintento de `GET /medications` enfoca el título antes de retirar el botón. El catálogo compartido agrega los endpoints documentados más abajo, sin dependencias nuevas.
 
 
 ## Calendario compartido e historial (HU16)
@@ -129,3 +129,80 @@ La tarjeta Recordatorios (HU11) activa las notificaciones del navegador, el corr
 ## HU17 — según necesidad (21/10/2026)
 
 El alta permite elegir schedule_type=fixed/as_needed mediante TreatmentFields; la edición conserva el tipo. Para as_needed la frecuencia es nula y no se configuran horarios. Agenda usa AsNeededSection y POST /doses/as-needed con clave de reintento; cantidad y fecha/hora se registran en la zona de la cuenta. Agenda e historial usan doseInstant para distinguir scheduled_at de occurred_at. AgendaDaySummary separa el recuento manual de las programadas. Contratos, migración y QA: docs/hu17-segun-necesidad.md. Tests: AsNeeded.test.tsx y AgendaPage.test.tsx. No cambia tokens, layouts globales ni dependencias.
+
+## Catálogo compartido del VNM — 22/10/2026
+
+`features/medications/CatalogSearch.tsx` comparte búsqueda e incorporación en
+`/medicamentos` y en `TreatmentFields` (alta y edición). Usa
+`services/catalogService.ts`, `types/catalog.ts` y los endpoints reales
+`GET /medication-catalog` y `POST /medications/from-catalog`. Busca por botón o
+Enter, pagina de a 20 resultados, cancela y descarta respuestas anteriores;
+no anida formularios. Muestra composición, forma, envase, laboratorio, código
+opcional y procedencia. Advierte composiciones truncadas y no infiere stock.
+
+`useMedications.addFromCatalog` integra el id personal devuelto con la lista y
+las escrituras concurrentes. Los nuevos campos opcionales de `Medication` son
+`catalog_medication_id` y `catalog_snapshot`. Los importados son de solo lectura;
+la carga manual conserva su contrato y las operaciones existentes. En
+tratamientos, la selección se incorpora a las opciones personales y se elige
+sin completar cantidades ni horarios; alta y edición bloquean controles durante
+la incorporación. El alta permite una lista personal vacía. No cambian rutas,
+layout, tokens ni sesión. Los estilos `.catalog-*` son locales a esta búsqueda.
+
+Backend: migración `0010_shared_medication_catalog.py`, CSV en `backend/data/`,
+importador transaccional y carga inicial en `scripts/start.sh`, sin sobrescribir
+actualizaciones posteriores. Contratos en `docs/api.md`; operación en
+`docs/catalogo-medicamentos.md`. Pruebas del componente y su uso en tratamientos
+en `frontend/tests/CatalogSearch.test.tsx`.
+
+En tratamientos, `TreatmentFields` cierra el buscador después de incorporar
+y seleccionar, confirma la presentación y devuelve el foco al selector para
+seguir con cantidad y frecuencia. Puede volver a abrirse con el desplegable.
+
+
+## UX de Medicamentos con catálogo — 22/10/2026
+
+`MedicationPage` implementa pestañas accesibles que mantienen montados sus paneles,
+con búsqueda/resultados y ediciones conservados al alternar. El recuento personal
+se muestra solo tras una carga correcta. El título de documento de esta ruta en
+`MainLayout` es «Medicamentos»; no cambia el layout compartido.
+
+`ManualMedicationDialog` usa diálogo nativo y `MedicationForm`: foco inicial en
+Nombre, navegación contenida, Cancelar/Escape, retorno al disparador y bloqueo de
+cierre durante el guardado. Tras el éxito, abre Mi lista y enfoca su encabezado.
+Errores de formulario y consentimiento siguen usando las integraciones existentes.
+
+`CatalogSearch` agrega las props optativas `presentation="workspace"` y
+`onManualCreate`. La primera aplica buscador y filas del wireframe solo en
+Medicamentos; la variante compacta sigue en `TreatmentFields`. La segunda ofrece
+carga manual al confirmar cero coincidencias, con la consulta enviada como nombre
+inicial editable. Los errores y las consultas pendientes no disparan esa salida.
+Se mantiene paginación, cancelación/descarte de respuestas, bloqueo de selección
+y foco al recuento o al aviso correspondiente.
+
+`CatalogResult` presenta nombre/composición, envase/forma, laboratorio y acciones;
+«Ver detalles» despliega el código opcional y los datos completos. Escape cierra
+con retorno de foco. `MedicationComposition` mantiene visible la advertencia de
+composición incompleta en la fila. `MedicationDetails` también se usa en la lista
+personal, que distingue Catálogo VNM/Carga manual y conserva sus operaciones.
+
+Los estilos se limitan a `.medication-*` y `.catalog-*`; columnas desde 58 rem
+de contenido y tarjetas por debajo. No cambian backend, API, tokens o dependencias.
+Pruebas de interacciones en `MedicationsPage.test.tsx` y `CatalogSearch.test.tsx`,
+y regresiones de autenticación en `AuthNavigation.test.tsx`/`authProvider.test.tsx`.
+Decisiones, QA y límites en `docs/ui-decisions.md`.
+
+
+## Mi lista compacta — 22/10/2026
+
+`MedicationItem` comparte encabezado de nombre/origen para registros manuales y
+VNM, con «Solo lectura» junto al origen importado. Sus acciones se alinean a la
+derecha desde 52 rem de contenido y se apilan bajo los datos con menos espacio;
+el contenido usa todo el ancho en pantallas pequeñas. Errores y confirmaciones
+ocupan una fila completa, conservando sus contratos y foco.
+
+`MedicationDetails` agrega `compact?: boolean` (false por defecto), usada solo en
+la lista personal. Alinea etiquetas y valores en grupos flexibles y conserva
+composición, forma, envase, laboratorio y advertencias completos. El catálogo y
+tratamientos mantienen el formato anterior. Estilos locales `.medication-item-*`
+y `.medication-product-compact`, sin cambios de tokens, endpoints o dependencias.

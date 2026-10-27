@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 22/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py` y `0010_caregiver_links.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 22/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py` y `0011_caregiver_links.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -21,6 +21,8 @@ erDiagram
     users ||--o{ consent_records : "decide"
     users ||--o{ refresh_tokens : "tiene"
     users ||--o{ medications : "carga"
+    catalog_imports ||--o{ catalog_medications : "observa"
+    catalog_medications |o--o{ medications : "se copia en"
     users ||--o{ treatments : "sigue"
     medications ||--o{ treatments : "se indica en"
     treatments ||--o{ treatment_schedules : "tiene"
@@ -68,7 +70,9 @@ erDiagram
         int id PK
         uuid user_id FK
         string name "150"
-        string presentation "100"
+        string presentation "4000; manual hasta 100"
+        int catalog_medication_id FK "opcional"
+        json catalog_snapshot "opcional, datos al seleccionar"
         timestamptz created_at
         timestamptz deleted_at "opcional, borrado lógico"
     }
@@ -165,8 +169,30 @@ Un refresh token emitido, guardado solo como hash SHA-256 (`token_hash`, único)
 Catálogo personal de medicamentos.
 
 - `UNIQUE (id, user_id)` (`uq_medications_id_user`): destino de la FK compuesta de `treatments`.
-- Índice único parcial `uq_medications_user_name_presentation_live` sobre `(user_id, lower(name), lower(presentation))` **solo para filas con `deleted_at IS NULL`**: no puede haber dos medicamentos vivos iguales en una cuenta, sin distinguir mayúsculas, pero se puede volver a cargar uno eliminado.
+- Índice único parcial `uq_medications_user_name_presentation_live` sobre `(user_id, lower(name), lower(presentation))` **solo para filas con `deleted_at IS NULL AND catalog_medication_id IS NULL`**: no puede haber dos medicamentos vivos iguales en una cuenta, sin distinguir mayúsculas, pero se puede volver a cargar uno eliminado.
 - **Borrado lógico:** si un medicamento borrado está en tratamientos finalizados, se marca `deleted_at` y deja de aparecer en el catálogo, pero el historial de tratamientos lo sigue mostrando. Si ningún tratamiento lo usa, se borra la fila. Si lo usa un tratamiento activo, el borrado se rechaza (409).
+
+### `catalog_imports` y `catalog_medications`
+
+Catálogo global sin `user_id`, migración `0010`. `catalog_imports` registra una
+huella única del archivo/procedencia/modo, SHA-256 del archivo, URL fuente, fecha
+de extracción opcional, fecha de importación y cantidad de presentaciones.
+`catalog_medications` guarda un id interno, huella única de los siete campos
+identificatorios, código de origen, laboratorio, nombre, forma farmacéutica,
+envase, composición, indicador de composición truncada y código de barras
+opcional de texto. Agrega texto normalizado de búsqueda, `is_listed` y FK al lote
+que lo observó por última vez. `is_listed` solo indica presencia en el catálogo,
+sin juicio sobre disponibilidad comercial. El importador conserva los registros
+anteriores y aplica cambios en una transacción.
+
+`medications.catalog_medication_id` referencia la versión compartida con
+`ON DELETE RESTRICT`. `catalog_snapshot` copia sus datos y procedencia al elegir.
+Ambos quedan nulos en medicamentos manuales. `presentation` se amplía a 4000
+para incluir forma, composición y envase completos en selecciones importadas.
+El índice único parcial `uq_medications_user_catalog_live` permite una selección
+viva por `(user_id, catalog_medication_id)`, además del índice previo limitado a
+manuales. La FK compuesta de tratamientos y tomas se conserva. El catálogo no
+actualiza copias personales ni vínculos de registros existentes.
 
 ### `treatments`
 
@@ -224,7 +250,7 @@ Recordatorio enviado de una toma (HU11). Una toma se recuerda a su horario y, si
 
 ### `caregiver_links`
 
-Invitación a ser cuidador y, cuando se acepta, el vínculo (HU21). Migración `0010_caregiver_links.py`.
+Invitación a ser cuidador y, cuando se acepta, el vínculo (HU21). Migración `0011_caregiver_links.py`.
 
 - `patient_id` es la cuenta que invita; `invited_email`, el correo que escribió, en minúsculas. `UNIQUE (patient_id, invited_email)`: volver a invitar a quien rechazó reusa la fila.
 - `caregiver_id` se completa al aceptar, con la cuenta que tiene ese correo. Checks: tiene valor exactamente cuando `status = 'accepted'`, `responded_at` exactamente cuando ya no está `pending`, y nunca es la misma cuenta que invita.

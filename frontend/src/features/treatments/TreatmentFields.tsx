@@ -1,9 +1,11 @@
 import { AlertCircle } from 'lucide-react';
-import { useId } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { TextField } from '../../components/ui/TextField';
 import type { TreatmentFormErrors, TreatmentFormField, TreatmentFormValues } from '../../hooks/useTreatmentForm';
 import type { Medication } from '../../types/medication';
+import { addCatalogMedication } from '../../services/catalogService';
+import { CatalogSearch } from '../medications/CatalogSearch';
 
 interface TreatmentFieldsProps {
   allowScheduleType?: boolean;
@@ -11,6 +13,7 @@ interface TreatmentFieldsProps {
   values: TreatmentFormValues;
   errors: TreatmentFormErrors;
   isSubmitting: boolean;
+  onCatalogBusyChange?: (busy: boolean) => void;
   onChange: <K extends TreatmentFormField>(field: K, value: TreatmentFormValues[K]) => void;
 }
 
@@ -19,10 +22,21 @@ interface TreatmentFieldsProps {
  * edición de un tratamiento (HU07 y HU09), así las etiquetas, la ayuda y los
  * mensajes de error son idénticos en las dos pantallas.
  */
-export function TreatmentFields({ medications, values, errors, isSubmitting, onChange, allowScheduleType = false }: TreatmentFieldsProps) {
+export function TreatmentFields({ medications, values, errors, isSubmitting, onChange, onCatalogBusyChange, allowScheduleType = false }: TreatmentFieldsProps) {
   const id = useId();
+  const [addedMedications, setAddedMedications] = useState<Medication[]>([]);
+  const [catalogOpen, setCatalogOpen] = useState(true);
+  const [catalogSelection, setCatalogSelection] = useState<Medication | null>(null);
+  const medicationRef = useRef<HTMLSelectElement>(null);
+  const options = [...new Map([...medications, ...addedMedications].map((item) => [item.id, item])).values()];
   const medicationId = `medication-${id}`;
   const continuousId = `continuous-${id}`;
+
+  useEffect(() => {
+    if (!catalogOpen && !isSubmitting && catalogSelection && String(catalogSelection.id) === values.medication_id) {
+      medicationRef.current?.focus();
+    }
+  }, [catalogOpen, isSubmitting, catalogSelection, values.medication_id]);
 
   return (
     <>
@@ -43,14 +57,14 @@ export function TreatmentFields({ medications, values, errors, isSubmitting, onC
           <label htmlFor={medicationId} className="font-semibold text-ink">
             Medicamento <span aria-hidden="true" className="text-danger">*</span>
           </label>
-          <select id={medicationId} name="medication_id" required aria-required="true"
+          <select ref={medicationRef} id={medicationId} name="medication_id" required aria-required="true"
             value={values.medication_id} disabled={isSubmitting}
             aria-invalid={Boolean(errors.medication_id)}
             aria-describedby={errors.medication_id ? `${medicationId}-error` : undefined}
             onChange={(event) => onChange('medication_id', event.target.value)}
             className={`min-h-12 w-full min-w-0 rounded-md border bg-surface px-3 py-2 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-canvas disabled:text-muted ${errors.medication_id ? 'border-danger' : 'border-control-border'}`}>
             <option value="">Seleccioná un medicamento</option>
-            {medications.map((medication) => (
+            {options.map((medication) => (
               <option key={medication.id} value={medication.id}>
                 {medication.name} — {medication.presentation}
               </option>
@@ -62,6 +76,22 @@ export function TreatmentFields({ medications, values, errors, isSubmitting, onC
             </p>
           ) : null}
         </div>
+        <details className="catalog-treatment" open={catalogOpen}
+          onToggle={(event) => setCatalogOpen(event.currentTarget.open)}>
+          <summary aria-disabled={isSubmitting} onClick={(event) => { if (isSubmitting) event.preventDefault(); }}
+            className="min-h-11 cursor-pointer py-3 font-semibold text-focus focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">Buscar otro medicamento en el catálogo</summary>
+          <CatalogSearch disabled={isSubmitting} onBusyChange={onCatalogBusyChange}
+            actionLabel="Usar en el tratamiento"
+            onSelect={async (item) => {
+              const medication = await addCatalogMedication(item.id);
+              setAddedMedications((current) => [...current.filter((entry) => entry.id !== medication.id), medication]);
+              onChange('medication_id', String(medication.id));
+              setCatalogSelection(medication);
+              setCatalogOpen(false);
+            }} />
+        </details>
+        {catalogSelection && String(catalogSelection.id) === values.medication_id
+          ? <p role="status" className="text-sm font-medium">Presentación seleccionada para el tratamiento: {catalogSelection.name}.</p> : null}
         <div className="treatment-create-fields">
           <TextField appearance="brand" label="Cantidad por toma" name="quantity" type="number" autoComplete="off"
             min="0.001" max="999999999.999" step="0.001" value={values.quantity}

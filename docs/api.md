@@ -46,12 +46,52 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
 | POST | `/medications` | Sí | Sí | `201` `MedicationRead` | `403` · `409` ya existe con ese nombre y presentación (sin distinguir mayúsculas) · `422` |
+| POST | `/medications/from-catalog` | Sí | Sí | `201` `MedicationRead` al agregar; `200` si ya estaba agregado | `403` · `404` presentación ausente del catálogo actual · `422` |
 | GET | `/medications` | Sí | No | `200` lista (sin eliminados), por nombre | `422` paginación inválida |
 | GET | `/medications/{id}` | Sí | No | `200` `MedicationRead` | `404` |
-| PATCH | `/medications/{id}` | Sí | Sí | `200` `MedicationRead` | `403` · `404` · `409` usado en un tratamiento activo o quedaría duplicado · `422` sin cambios o valores nulos |
+| PATCH | `/medications/{id}` | Sí | Sí | `200` `MedicationRead` | `403` · `404` · `409` datos importados de solo lectura, usado en un tratamiento activo o quedaría duplicado · `422` sin cambios o valores nulos |
 | DELETE | `/medications/{id}` | Sí | Sí | `204` | `403` · `404` · `409` usado en un tratamiento activo |
 
 Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos finalizados (o lo nombra el historial de una toma), se marca `deleted_at` y sigue apareciendo dentro de esos tratamientos.
+
+`POST /medications/from-catalog` recibe `{catalog_medication_id}` (entero positivo).
+La cuenta sale del token y los datos se copian en el servidor, sin aceptar nombres
+ni composiciones del cliente. La incorporación es idempotente por cuenta y
+presentación; registra `medication_created` únicamente al crear una selección.
+
+`MedicationRead` agrega `catalog_medication_id` y `catalog_snapshot`, ambos nulos
+para la carga manual. El snapshot contiene `source_code`, `laboratory`,
+`pharmaceutical_form`, `presentation`, `composition`, `composition_is_truncated`,
+`barcode`, `source_url`, `extracted_on` e `import_batch_id`. Es la copia guardada
+al seleccionar y no cambia al actualizar el catálogo. `presentation` combina
+forma, composición y envase en las selecciones del catálogo (hasta 4000
+caracteres); la carga y edición manual conservan sus límites de nombre 150 y
+presentación 100. Las presentaciones distintas del catálogo pueden coexistir
+con el mismo nombre y envase. Los registros manuales conservan la unicidad
+previa; no se vinculan automáticamente con productos compartidos.
+
+### Catálogo compartido (`/medication-catalog`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| GET | `/medication-catalog` | Sí | No | `200` `{items, total, next_offset, source}` | `422` búsqueda o paginación inválida |
+| GET | `/medication-catalog/{id}` | Sí | No | `200` `CatalogMedicationRead` | `404` no está en el catálogo actual |
+
+La búsqueda recibe `q` (hasta 150 caracteres), `limit` (1–50, por defecto 20) y
+`offset` (desde 0). Busca todas las palabras, sin distinguir mayúsculas ni
+acentos; los caracteres `%` y `_` se tratan literalmente. Se puede buscar por
+nombre, composición, forma, envase, laboratorio o código. Prioriza una
+coincidencia exacta del código de barras y después ordena por nombre e id.
+`total` cuenta todas las coincidencias y `next_offset` es nulo al finalizar.
+
+Cada item devuelve `{id, source_code, name, laboratory, pharmaceutical_form,
+presentation, composition, composition_is_truncated, barcode, import_batch}`.
+`import_batch` y `source` contienen `{id, source_url, extracted_on, imported_at,
+row_count}`. `source` es la última importación y puede ser nulo si aún no hubo
+ninguna; cada item conserva el lote en que se observó. `extracted_on` puede ser
+nulo y `barcode` es texto opcional, con ceros iniciales. El catálogo no devuelve
+información de otras cuentas ni permite escrituras desde la API. Su presencia
+no informa stock o disponibilidad actual. [Importación y actualizaciones](catalogo-medicamentos.md).
 
 ### Tratamientos (`/treatments`)
 

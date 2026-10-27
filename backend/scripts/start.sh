@@ -9,5 +9,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 alembic upgrade head
+python -m app.cli.import_catalog data/medicamentos.csv --extracted-on 2026-10-15 \
+    --complete-snapshot --if-empty
 
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000 "$@"
