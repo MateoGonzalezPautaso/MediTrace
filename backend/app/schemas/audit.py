@@ -15,6 +15,7 @@ ACTION_LABELS: dict[AuditAction, str] = {
     AuditAction.CONSENT_REVOKED: "Revocación del consentimiento",
     AuditAction.MEDICATION_CREATED: "Alta de un medicamento",
     AuditAction.MEDICATION_UPDATED: "Edición de un medicamento",
+    AuditAction.MEDICATION_STOCK_UPDATED: "Actualización del stock de un medicamento",
     AuditAction.MEDICATION_DELETED: "Eliminación de un medicamento",
     AuditAction.TREATMENT_CREATED: "Alta de un tratamiento",
     AuditAction.TREATMENT_UPDATED: "Modificación de un tratamiento",

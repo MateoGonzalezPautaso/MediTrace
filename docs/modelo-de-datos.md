@@ -67,6 +67,8 @@ erDiagram
         uuid user_id FK
         string name "150"
         string presentation "100"
+        numeric stock_quantity "12,3, opcional"
+        timestamptz stock_updated_at "opcional, UTC"
         timestamptz created_at
         timestamptz deleted_at "opcional, borrado lógico"
     }
@@ -156,6 +158,7 @@ Catálogo personal de medicamentos.
 - `UNIQUE (id, user_id)` (`uq_medications_id_user`): destino de la FK compuesta de `treatments`.
 - Índice único parcial `uq_medications_user_name_presentation_live` sobre `(user_id, lower(name), lower(presentation))` **solo para filas con `deleted_at IS NULL`**: no puede haber dos medicamentos vivos iguales en una cuenta, sin distinguir mayúsculas, pero se puede volver a cargar uno eliminado.
 - **Borrado lógico:** si un medicamento borrado está en tratamientos finalizados, se marca `deleted_at` y deja de aparecer en el catálogo, pero el historial de tratamientos lo sigue mostrando. Si ningún tratamiento lo usa, se borra la fila. Si lo usa un tratamiento activo, el borrado se rechaza (409).
+- **Stock (HU18):** `stock_quantity` (`numeric(12,3)`) es la cantidad de unidades que la persona indicó que tiene y `stock_updated_at` es cuándo la indicó o modificó, en UTC. `ck_medications_stock_non_negative` exige `stock_quantity >= 0` cuando está informado; `ck_medications_stock_updated_at` exige que la cantidad y el instante estén ambos presentes o ambos en `NULL`. `NULL` no es `0`: significa «sin informar», mientras que `0` significa que no queda ninguna unidad. El stock se descuenta recién en HU19.
 
 ### `treatments`
 
@@ -220,7 +223,7 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
   - inicio de sesión, correcto o fallido, y cierre de sesión;
   - reuso de un refresh token;
   - aceptación y revocación del consentimiento;
-  - alta, edición y baja de medicamentos;
+  - alta, edición y baja de medicamentos, y cambio de su stock;
   - alta y edición de tratamientos y cambio de horarios;
   - registro de tomas (realizada, pospuesta u omitida);
   - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador.
@@ -241,7 +244,7 @@ Estos modelos existen como archivos vacíos (con un comentario `# Planned`) y **
 | `app/models/caregiver.py` | Vínculos con cuidadores y sus permisos | HU21–HU24 |
 | `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
 
-El stock (HU18–HU20) todavía no tiene archivo de modelo; solo existe `app/services/stock_service.py` como placeholder.
+El stock no tiene una tabla propia: son dos columnas de `medications` (HU18). HU19 y HU20 todavía no están implementadas; `app/services/stock_service.py` sigue siendo un placeholder.
 
 ## HU17 Tratamientos según necesidad
 
@@ -261,3 +264,24 @@ campos nuevos en `NULL`, sin alterar su comportamiento ni su historial.
 La auditoría `dose_as_needed` se registra en la misma transacción, solo con ids.
 El downgrade a 0008 se rechaza si existen tratamientos o tomas según necesidad;
 no descarta registros para volver al esquema anterior.
+
+## HU18 Stock de medicamentos
+
+Migración `0010_medication_stock.py`: agrega `medications.stock_quantity` y
+`medications.stock_updated_at`, ambas nullables, con sus dos checks.
+
+La cantidad usa la misma precisión que la cantidad de un tratamiento
+(`numeric(12,3)`) para que HU19 pueda descontar una toma fraccionaria sin
+redondear. Se puede indicar en el alta del medicamento o modificar después con
+`PATCH /medications/{id}`; `null` vuelve a «sin informar» y `0` significa que no
+queda ninguna unidad. Cambiar solo el stock no se bloquea por un tratamiento
+activo, porque no altera el nombre ni la presentación del medicamento. La API
+devuelve el valor vigente y su última actualización; no se guarda un historial de
+ajustes, y cada cambio manual deja un evento `medication_stock_updated` con el id
+del medicamento, nunca la cantidad.
+
+Registrar una toma realizada u omitida no modifica el stock en esta historia.
+Ese descuento, y la alerta de reposición, son HU19 y HU20.
+
+El downgrade a 0009 se rechaza si algún medicamento tiene stock informado; no
+descarta valores para volver al esquema anterior.

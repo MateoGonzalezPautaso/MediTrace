@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, func, select
@@ -25,20 +26,30 @@ def _is_live() -> ColumnElement[bool]:
     return Medication.deleted_at.is_(None)
 
 
-async def get_owned_medication(db: AsyncSession, user: User, medication_id: int) -> Medication:
+async def get_owned_medication(
+    db: AsyncSession,
+    user: User,
+    medication_id: int,
+    *,
+    for_update: bool = False,
+) -> Medication:
     """Return a live medication of the account.
+
+    ``for_update`` locks the row so two stock changes do not overlap (HU18); on
+    SQLite the clause is ignored, as in the other services.
 
     Raises:
         HTTPException: 404 when it does not exist, belongs to another account, or
             was deleted. The three cases answer the same so nothing is revealed.
     """
-    medication = await db.scalar(
-        select(Medication).where(
-            Medication.id == medication_id,
-            Medication.user_id == user.id,
-            _is_live(),
-        )
+    query = select(Medication).where(
+        Medication.id == medication_id,
+        Medication.user_id == user.id,
+        _is_live(),
     )
+    if for_update:
+        query = query.with_for_update()
+    medication = await db.scalar(query)
     if medication is None:
         # 404 (not 403) so we don't reveal that it exists for another user
         raise HTTPException(
@@ -128,7 +139,15 @@ async def _commit_or_conflict(db: AsyncSession) -> None:
 
 async def create_medication(db: AsyncSession, user: User, data: MedicationCreate) -> Medication:
     await _ensure_not_duplicated(db, user, data.name, data.presentation)
-    medication = Medication(user_id=user.id, **data.model_dump())
+    values = data.model_dump()
+    stock_quantity = values.pop("stock_quantity")
+    medication = Medication(
+        user_id=user.id,
+        stock_quantity=stock_quantity,
+        # The stock starts informed only if the person gave a quantity at creation.
+        stock_updated_at=datetime.now(timezone.utc) if stock_quantity is not None else None,
+        **values,
+    )
     db.add(medication)
     # The audit event needs the generated id, which only exists after the insert.
     await _flush_or_conflict(db)
@@ -164,26 +183,46 @@ async def list_medications(
 async def update_medication(
     db: AsyncSession, user: User, medication_id: int, data: MedicationUpdate
 ) -> Medication:
-    medication = await get_owned_medication(db, user, medication_id)
-    if await _has_active_treatment(db, user, medication.id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="No se puede editar un medicamento utilizado en un tratamiento activo.",
-        )
-    changes = data.model_dump(exclude_unset=True)
-    await _ensure_not_duplicated(
-        db,
-        user,
-        changes.get("name", medication.name),
-        changes.get("presentation", medication.presentation),
-        exclude_id=medication.id,
+    medication = await get_owned_medication(
+        db, user, medication_id, for_update="stock_quantity" in data.model_fields_set
     )
-    for field, value in changes.items():
-        setattr(medication, field, value)
-    _record(db, AuditAction.MEDICATION_UPDATED, user, medication.id)
+    changes = data.model_dump(exclude_unset=True)
+    # Stock is independent of the name and presentation: it can be corrected even
+    # while an active treatment uses the medication (HU18).
+    stock_sent = "stock_quantity" in changes
+    profile_changes = {
+        field: value for field, value in changes.items() if field != "stock_quantity"
+    }
+    if profile_changes:
+        if await _has_active_treatment(db, user, medication.id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="No se puede editar un medicamento utilizado en un tratamiento activo.",
+            )
+        await _ensure_not_duplicated(
+            db,
+            user,
+            profile_changes.get("name", medication.name),
+            profile_changes.get("presentation", medication.presentation),
+            exclude_id=medication.id,
+        )
+        for field, value in profile_changes.items():
+            setattr(medication, field, value)
+        _record(db, AuditAction.MEDICATION_UPDATED, user, medication.id)
+    if stock_sent and changes["stock_quantity"] != medication.stock_quantity:
+        _set_stock(medication, changes["stock_quantity"])
+        _record(db, AuditAction.MEDICATION_STOCK_UPDATED, user, medication.id)
     await _commit_or_conflict(db)
     await db.refresh(medication)
     return medication
+
+
+def _set_stock(medication: Medication, quantity: Decimal | None) -> None:
+    """Set the stock and the instant it was informed; both or neither (HU18)."""
+    medication.stock_quantity = quantity
+    medication.stock_updated_at = (
+        datetime.now(timezone.utc) if quantity is not None else None
+    )
 
 
 async def delete_medication(db: AsyncSession, user: User, medication_id: int) -> None:

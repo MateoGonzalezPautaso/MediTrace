@@ -1,6 +1,6 @@
 # API de MediTrace
 
-Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado). Este documento resume el contrato al 22/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
+Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado). Este documento resume el contrato al 27/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
 
 ## Convenciones
 
@@ -48,10 +48,24 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | POST | `/medications` | Sí | Sí | `201` `MedicationRead` | `403` · `409` ya existe con ese nombre y presentación (sin distinguir mayúsculas) · `422` |
 | GET | `/medications` | Sí | No | `200` lista (sin eliminados), por nombre | `422` paginación inválida |
 | GET | `/medications/{id}` | Sí | No | `200` `MedicationRead` | `404` |
-| PATCH | `/medications/{id}` | Sí | Sí | `200` `MedicationRead` | `403` · `404` · `409` usado en un tratamiento activo o quedaría duplicado · `422` sin cambios o valores nulos |
+| PATCH | `/medications/{id}` | Sí | Sí | `200` `MedicationRead` | `403` · `404` · `409` nombre o presentación con un tratamiento activo, o quedaría duplicado · `422` sin cambios, valores nulos o stock inválido |
 | DELETE | `/medications/{id}` | Sí | Sí | `204` | `403` · `404` · `409` usado en un tratamiento activo |
 
-Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos finalizados (o lo nombra el historial de una toma), se marca `deleted_at` y sigue apareciendo dentro de esos tratamientos.
+`MedicationRead` incluye el stock (HU18): `stock_quantity` es la cantidad de unidades disponible, con hasta 3 decimales y mínimo 0, o `null` si la persona todavía no la indicó; `stock_updated_at` es cuándo se indicó o modificó por última vez, en UTC, o `null` si no hay stock informado. `0` significa que no le queda ninguna unidad y no es lo mismo que `null`. El valor es el actual: la API no guarda un historial de ajustes.
+
+El stock se puede mandar en el alta (`stock_quantity`, opcional) y en el PATCH. En el PATCH, `stock_quantity: null` vuelve a dejarlo «sin informar». Cambiar solo el stock se permite aunque el medicamento esté en un tratamiento activo; cambiar nombre o presentación sigue respondiendo `409` en ese caso, y si el cuerpo trae las dos cosas se rechaza entero. La cantidad no se descuenta al registrar una toma: eso corresponde a HU19.
+
+```json
+{
+  "name": "Medicamento Demo",
+  "presentation": "Comprimidos 500 mg",
+  "stock_quantity": "20.5"
+}
+```
+
+Un stock negativo, con más de 3 decimales o fuera de la precisión `numeric(12,3)` responde `422` en `["body", "stock_quantity"]`, con el mismo formato que el resto de las validaciones.
+
+Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos finalizados (o lo nombra el historial de una toma), se marca `deleted_at` y sigue apareciendo dentro de esos tratamientos. En el borrado lógico la fila conserva el stock, pero deja de mostrarse en el catálogo.
 
 ### Tratamientos (`/treatments`)
 
