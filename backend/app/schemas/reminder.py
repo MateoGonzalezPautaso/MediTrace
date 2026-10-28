@@ -66,6 +66,12 @@ class ReminderSettingsRead(BaseModel):
         ),
         examples=["ana.perez@example.com"],
     )
+    email_verified: bool = Field(
+        description=(
+            "Se abrió el enlace de confirmación enviado a `email`. Los recordatorios por "
+            "correo salen solo con el correo confirmado."
+        )
+    )
     push_subscriptions: int = Field(
         description="Navegadores con las notificaciones activadas para esta cuenta."
     )
@@ -87,6 +93,19 @@ class ReminderSettingsUpdate(BaseModel):
                 "Ingresá el correo donde querés recibir los recordatorios.",
             )
         return self
+
+
+EmailToken = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
+]
+
+
+class ReminderEmailConfirm(BaseModel):
+    token: EmailToken = Field(description="El código del enlace que llegó por correo.")
+
+
+class ReminderEmailConfirmRead(BaseModel):
+    email: str = Field(description="El correo confirmado para los recordatorios.")
 
 
 class PushSubscriptionKeys(BaseModel):

@@ -92,9 +92,19 @@ def test_dose_message_names_medication_quantity_and_links_to_the_dose() -> None:
     message = build_dose_message([due()], ZONE)
 
     assert message.title == "Es hora de tu toma de las 21:30"
-    assert message.body.startswith("Medicamento Demo · Comprimidos 500 mg. Cantidad: 0,5.")
+    assert "Medicamento Demo · Comprimidos 500 mg. Cantidad: 0,5." in message.email_paragraphs
     assert message.path == "/agenda?fecha=2026-10-12&toma=7"
     assert message.tag == "meditrace-toma-7"
+
+
+def test_the_notification_names_no_medication() -> None:
+    """It shows on the lock screen: anyone nearby could read it."""
+    for doses in ([due()], [due(), due(name="Otro Medicamento")]):
+        message = build_dose_message(doses, ZONE)
+        shown = f"{message.title} {message.body}"
+        assert "Medicamento" not in shown
+        assert "Cantidad" not in shown
+        assert "Comprimidos" not in shown
 
 
 def test_test_message_has_no_dose_data() -> None:
@@ -180,7 +190,7 @@ async def test_push_payload_carries_title_body_and_path(monkeypatch: pytest.Monk
     payload = json.loads(captured["data"])
     assert payload == {
         "title": "Es hora de tu toma de las 21:30",
-        "body": payload["body"],
+        "body": "Abrí tu agenda para ver qué te toca y registrar la toma.",
         "url": "/agenda?fecha=2026-10-12&toma=7",
         "tag": "meditrace-toma-7",
     }

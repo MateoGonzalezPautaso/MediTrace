@@ -31,6 +31,8 @@ SETTINGS_URL = "/api/v1/reminders/settings"
 SUBSCRIPTIONS_URL = "/api/v1/reminders/push-subscriptions"
 TEST_URL = "/api/v1/reminders/test"
 NEXT_URL = "/api/v1/reminders/next"
+CONFIRM_URL = "/api/v1/reminders/email/confirm"
+RESEND_URL = "/api/v1/reminders/email/confirmation"
 
 # 21:30 in Buenos Aires: the frozen "now" of the dose tests.
 NOW_LOCAL = "21:30"
@@ -86,13 +88,43 @@ def channels(monkeypatch: pytest.MonkeyPatch, no_channels: None) -> Iterator[Set
     yield settings
 
 
+REAL_SEND_PUSH = notifications.send_push
+# What the channels sent in the running test (see ``sent``).
+_SENT = Outbox()
+
+
+@pytest.fixture(autouse=True)
+def sent(monkeypatch: pytest.MonkeyPatch) -> Outbox:
+    """Nothing reaches the network: every push and email lands here."""
+    global _SENT
+    _SENT = Outbox()
+    monkeypatch.setattr(notifications, "send_push", _SENT.send_push)
+    monkeypatch.setattr(notifications, "send_email", _SENT.send_email)
+    return _SENT
+
+
 @pytest.fixture
-def outbox(monkeypatch: pytest.MonkeyPatch, set_now: SetNow) -> Outbox:  # noqa: F811
-    box = Outbox()
-    monkeypatch.setattr(notifications, "send_push", box.send_push)
-    monkeypatch.setattr(notifications, "send_email", box.send_email)
+def outbox(
+    monkeypatch: pytest.MonkeyPatch, set_now: SetNow, sent: Outbox  # noqa: F811
+) -> Outbox:
     monkeypatch.setattr(reminder_service, "utc_now", lambda: FROZEN_NOW)
-    return box
+    return sent
+
+
+def email_text(message: ReminderMessage) -> str:
+    """What the reminder email says about the doses."""
+    return " ".join(message.email_paragraphs)
+
+
+def confirmation_token(box: Outbox, email: str) -> str:
+    """The code of the last confirmation link sent to ``email``."""
+    paths = [
+        message.path
+        for recipient, message in box.emails
+        if recipient == email and message.path.startswith(reminder_service.CONFIRM_EMAIL_PATH)
+    ]
+    assert paths, f"no confirmation link was sent to {email}"
+    return paths[-1].split("token=", 1)[1]
 
 
 async def subscribe(client: AsyncClient, headers: dict[str, str], **kwargs: Any) -> None:
@@ -103,10 +135,20 @@ async def subscribe(client: AsyncClient, headers: dict[str, str], **kwargs: Any)
 async def enable_email(
     client: AsyncClient, headers: dict[str, str], email: str = "avisos.sinteticos@example.com"
 ) -> None:
+    """Turn the email reminders on and open the confirmation link, like the person."""
     response = await client.put(
         SETTINGS_URL, headers=headers, json={"email_enabled": True, "email": email}
     )
     assert response.status_code == 200
+    token = confirmation_token(_SENT, email)
+    confirmed = await client.post(CONFIRM_URL, json={"token": token})
+    assert confirmed.status_code == 200
+    # Only the reminders are left for the test to look at.
+    _SENT.emails = [
+        (recipient, message)
+        for recipient, message in _SENT.emails
+        if not message.path.startswith(reminder_service.CONFIRM_EMAIL_PATH)
+    ]
 
 
 async def dose_due_now(
@@ -225,6 +267,174 @@ async def test_the_email_cannot_be_turned_on_without_smtp(client: AsyncClient) -
     )
 
     assert response.status_code == 409
+
+
+# Confirming the mailbox --------------------------------------------------------
+
+
+async def turn_email_on(
+    client: AsyncClient, headers: dict[str, str], email: str = "nuevo.correo@example.com"
+) -> dict[str, Any]:
+    response = await client.put(
+        SETTINGS_URL, headers=headers, json={"email_enabled": True, "email": email}
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+@pytest.mark.usefixtures("channels")
+async def test_a_new_mailbox_gets_a_confirmation_link_without_health_data(
+    client: AsyncClient, outbox: Outbox
+) -> None:
+    headers = await register(client)
+    await dose_due_now(client, headers, name="Sertralina Sintetica")
+
+    body = await turn_email_on(client, headers)
+
+    assert (body["email_enabled"], body["email_verified"]) == (True, False)
+    [(recipient, message)] = outbox.emails
+    assert recipient == "nuevo.correo@example.com"
+    assert message.path.startswith("/confirmar-correo?token=")
+    text = " ".join((message.title, message.body, *message.email_paragraphs))
+    assert "Sertralina" not in text
+
+
+@pytest.mark.usefixtures("channels")
+async def test_no_reminder_goes_to_a_mailbox_until_it_is_confirmed(
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
+) -> None:
+    """A typo must never send someone's medication to a stranger."""
+    headers = await register(client)
+    await turn_email_on(client, headers, "typo@example.com")
+    await dose_due_now(client, headers)
+
+    await dispatch(db_session)
+
+    assert [recipient for recipient, _message in outbox.emails] == ["typo@example.com"]
+    assert outbox.emails[0][1].path.startswith("/confirmar-correo")
+    assert (await client.get(NEXT_URL, headers=headers)).json()["email_enabled"] is False
+
+
+@pytest.mark.usefixtures("channels")
+async def test_the_link_confirms_the_mailbox_without_a_session_and_only_once(
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
+) -> None:
+    headers = await register(client)
+    await turn_email_on(client, headers)
+    token = confirmation_token(outbox, "nuevo.correo@example.com")
+
+    confirmed = await client.post(CONFIRM_URL, json={"token": token})
+    again = await client.post(CONFIRM_URL, json={"token": token})
+
+    assert confirmed.status_code == 200
+    assert confirmed.json() == {"email": "nuevo.correo@example.com"}
+    assert again.status_code == 400
+    assert (await client.get(SETTINGS_URL, headers=headers)).json()["email_verified"] is True
+    actions = list(await db_session.scalars(select(AuditEvent.action)))
+    assert "reminder_email_confirmed" in actions
+
+
+@pytest.mark.usefixtures("channels")
+async def test_an_unknown_or_expired_link_is_refused(
+    client: AsyncClient, outbox: Outbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers = await register(client)
+    await turn_email_on(client, headers)
+    token = confirmation_token(outbox, "nuevo.correo@example.com")
+
+    unknown = await client.post(CONFIRM_URL, json={"token": "codigo-inventado"})
+    monkeypatch.setattr(reminder_service, "utc_now", lambda: FROZEN_NOW + timedelta(hours=25))
+    expired = await client.post(CONFIRM_URL, json={"token": token})
+
+    assert (unknown.status_code, expired.status_code) == (400, 400)
+    assert expired.json()["detail"] == reminder_service.INVALID_EMAIL_TOKEN_DETAIL
+    assert (await client.get(SETTINGS_URL, headers=headers)).json()["email_verified"] is False
+
+
+@pytest.mark.usefixtures("channels")
+async def test_changing_the_mailbox_asks_to_confirm_the_new_one(
+    client: AsyncClient, outbox: Outbox
+) -> None:
+    headers = await register(client)
+    await enable_email(client, headers, "primero@example.com")
+
+    body = await turn_email_on(client, headers, "segundo@example.com")
+
+    assert body["email_verified"] is False
+    assert [recipient for recipient, _message in outbox.emails] == ["segundo@example.com"]
+
+
+@pytest.mark.usefixtures("channels")
+async def test_an_older_link_stops_working_when_the_mailbox_changes(
+    client: AsyncClient, outbox: Outbox
+) -> None:
+    headers = await register(client)
+    await turn_email_on(client, headers, "primero@example.com")
+    first = confirmation_token(outbox, "primero@example.com")
+    await turn_email_on(client, headers, "segundo@example.com")
+
+    response = await client.post(CONFIRM_URL, json={"token": first})
+
+    assert response.status_code == 400
+
+
+@pytest.mark.usefixtures("channels")
+async def test_turning_the_email_on_again_does_not_resend_a_valid_link(
+    client: AsyncClient, outbox: Outbox
+) -> None:
+    headers = await register(client)
+    await turn_email_on(client, headers)
+    await client.put(SETTINGS_URL, headers=headers, json={"email_enabled": False})
+
+    await turn_email_on(client, headers)
+
+    assert len(outbox.emails) == 1
+
+
+@pytest.mark.usefixtures("channels")
+async def test_the_link_can_be_sent_again_a_few_times(
+    client: AsyncClient, outbox: Outbox
+) -> None:
+    headers = await register(client)
+    await turn_email_on(client, headers)
+
+    answers = [(await client.post(RESEND_URL, headers=headers)).status_code for _ in range(3)]
+
+    # Saving the address sent the first of the three allowed per hour.
+    assert answers == [200, 200, 429]
+    assert len(outbox.emails) == 3
+    # Only the newest link works.
+    newest = confirmation_token(outbox, "nuevo.correo@example.com")
+    assert (await client.post(CONFIRM_URL, json={"token": newest})).status_code == 200
+
+
+@pytest.mark.usefixtures("channels")
+async def test_there_is_nothing_to_resend_when_confirmed_or_off(client: AsyncClient) -> None:
+    headers = await register(client)
+
+    nothing = await client.post(RESEND_URL, headers=headers)
+    await enable_email(client, headers)
+    confirmed = await client.post(RESEND_URL, headers=headers)
+
+    assert (nothing.status_code, confirmed.status_code) == (409, 409)
+
+
+@pytest.mark.usefixtures("channels")
+async def test_switching_between_addresses_cannot_flood_mailboxes(
+    client: AsyncClient, outbox: Outbox
+) -> None:
+    headers = await register(client)
+    answers = []
+    for n in range(5):
+        response = await client.put(
+            SETTINGS_URL,
+            headers=headers,
+            json={"email_enabled": True, "email": f"destino.{n}@example.com"},
+        )
+        answers.append(response.status_code)
+
+    assert answers == [200, 200, 200, 429, 429]
+    assert len(outbox.emails) == 3
 
 
 # Browser subscriptions -------------------------------------------------------
@@ -398,8 +608,8 @@ async def test_sends_a_push_with_medication_quantity_and_a_link_to_the_dose(
     endpoint, message = outbox.pushes[0]
     assert endpoint == subscription()["endpoint"]
     assert message.title == "Es hora de tu toma de las 21:30"
-    assert "Medicamento Recordado · Comprimidos" in message.body
-    assert "Cantidad: 1" in message.body
+    assert "Medicamento Recordado · Comprimidos" in email_text(message)
+    assert "Cantidad: 1" in email_text(message)
     dose = await db_session.scalar(select(Dose).where(Dose.scheduled_at == FROZEN_NOW))
     assert dose is not None
     assert message.path == f"/agenda?fecha={TODAY.isoformat()}&toma={dose.id}"
@@ -455,7 +665,7 @@ async def test_doses_due_together_go_in_one_reminder(
     assert len(outbox.pushes) == 1
     message = outbox.pushes[0][1]
     assert message.title == "Es hora de tus tomas de las 21:30"
-    assert "Medicamento Uno" in message.body and "Medicamento Dos" in message.body
+    assert "Medicamento Uno" in email_text(message) and "Medicamento Dos" in email_text(message)
 
 
 @pytest.mark.usefixtures("channels")
@@ -558,8 +768,8 @@ async def test_a_postponed_dose_is_reminded_again_at_the_new_time(
     assert len(outbox.pushes) == 2
     message = outbox.pushes[1][1]
     assert message.title == "Te recordamos tu toma pospuesta de las 21:30"
-    assert "Medicamento Pospuesto" in message.body
-    assert "Pospusiste la toma de las 21:30." in message.body
+    assert "Medicamento Pospuesto" in email_text(message)
+    assert "Pospusiste la toma de las 21:30." in email_text(message)
     # The link opens the day of the dose, not the day of the reminder.
     assert message.path == f"/agenda?fecha={TODAY.isoformat()}&toma={dose_id}"
     assert outbox.emails[1][1].email_subject == "Recordatorio de tu toma pospuesta de las 21:30"
@@ -600,9 +810,9 @@ async def test_a_postponed_dose_keeps_its_medication_when_the_treatment_changes(
     assert upcoming["dose"]["medication_name"] == "Medicamento Indicado"
     assert upcoming["dose"]["quantity"] == "1.000"
     message = outbox.pushes[0][1]
-    assert "Medicamento Indicado · Comprimidos" in message.body
-    assert "Cantidad: 1" in message.body
-    assert "Medicamento Nuevo" not in message.body
+    assert "Medicamento Indicado · Comprimidos" in email_text(message)
+    assert "Cantidad: 1" in email_text(message)
+    assert "Medicamento Nuevo" not in email_text(message)
 
 
 @pytest.mark.usefixtures("channels")
@@ -638,9 +848,9 @@ async def test_a_postponed_dose_goes_with_the_doses_due_at_that_time(
     assert len(outbox.pushes) == 1
     message = outbox.pushes[0][1]
     assert message.title == "Es hora de tus tomas"
-    assert "Medicamento Puntual" in message.body
-    assert "Medicamento Pospuesto" in message.body
-    assert "Pospusiste la toma de las 21:30." in message.body
+    assert "Medicamento Puntual" in email_text(message)
+    assert "Medicamento Pospuesto" in email_text(message)
+    assert "Pospusiste la toma de las 21:30." in email_text(message)
 
 
 @pytest.mark.usefixtures("channels")
@@ -743,6 +953,7 @@ async def test_a_saved_browser_outside_the_push_services_is_forgotten_unsent(
         raise AssertionError("the internal host must not be contacted")
 
     monkeypatch.setattr(notifications, "webpush", never)
+    monkeypatch.setattr(notifications, "send_push", REAL_SEND_PUSH)
     monkeypatch.setattr(reminder_service, "utc_now", lambda: FROZEN_NOW)
 
     await dispatch(db_session)
