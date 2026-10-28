@@ -16,7 +16,8 @@ class TreatmentSchedule(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     treatment_id: Mapped[int] = mapped_column(
-        ForeignKey("treatments.id", ondelete="CASCADE"), index=True
+        # No index of its own: uq_treatment_schedule_time starts with treatment_id.
+        ForeignKey("treatments.id", ondelete="CASCADE")
     )
     # Wall-clock time as the user reads it on their own clock, without timezone
     time_of_day: Mapped[time] = mapped_column(Time)
