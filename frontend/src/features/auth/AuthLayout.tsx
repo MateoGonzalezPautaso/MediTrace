@@ -1,7 +1,7 @@
 import { LockKeyhole } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import brandSheet from '../../assets/meditrace-brand.png';
+import darkLogo from '../../assets/meditrace-logo-dark.png';
 import { cn } from '../../utils/cn';
 import { LoginPrivacyNotice } from './LoginPrivacyNotice';
 
@@ -15,9 +15,9 @@ export function AuthLayout({ children, variant = 'login', privacyAction }: AuthL
   return (
     <main id="contenido-principal" tabIndex={-1} className={cn('auth-shell focus:outline-none', variant === 'register' && 'auth-shell-register')}>
       <div className="auth-brand">
-        {/* Display the supplied dark-background logo directly from the brand sheet. */}
-        <svg role="img" aria-label="MediTrace" viewBox="63 780 341 84" className="h-auto w-48 max-w-full mix-blend-lighten">
-          <image href={brandSheet} width="1312" height="1199" />
+        {/* The dark-background logo, cut pixel for pixel from the brand sheet (docs/wireframes/Meditrace-logos.png). */}
+        <svg role="img" aria-label="MediTrace" viewBox="0 0 341 84" className="h-auto w-48 max-w-full mix-blend-lighten">
+          <image href={darkLogo} width="341" height="84" />
         </svg>
       </div>
 

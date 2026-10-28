@@ -76,7 +76,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 ## Marca y assets
 
 - `frontend/src/assets/meditrace-logo-transparent.png`: logo horizontal transparente, usado en la landing, en `HomeRoute` y en `AgendaShell` (todas las rutas privadas).
-- `frontend/src/assets/meditrace-brand.png`: lámina completa de logos (≈1 MB). Login y registro recortan de ahí la variante sobre fondo oscuro; falta un asset independiente de esa variante.
+- `frontend/src/assets/meditrace-logo-dark.png`: variante del logo sobre fondo oscuro que usan login y registro, recortada de la lámina `docs/wireframes/Meditrace-logos.png`.
 - `docs/wireframes/Meditrace-logos.png`: lámina original de referencia. No extraigas ni redibujes logos sin pedirlo.
 - Wireframes disponibles: `docs/wireframes/login-desktop.jpeg`, `register-desktop.png`, `agenda-diaria-desktop.png`, `Tratamientos y detalle.png` y `Configuración, recordatorios y privacidad.png`.
 
