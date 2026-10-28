@@ -131,6 +131,17 @@ export function PostponeForm({ dose, timeZone, onPostponed, onCancel, onSavingCh
   }
 
   const medication = `${dose.medication.name} de las ${dose.local_time}`;
+  const previewId = `${id}-preview`;
+  // Before confirming, say when the exact time falls: an hour already gone moves to the next day.
+  const preview = choice === EXACT_TIME && TIME_PATTERN.test(time) ? exactReminder(dose, time, timeZone) : null;
+  let previewText: string | null = null;
+  if (preview !== null) {
+    const previewDay = localDate(new Date(preview), timeZone);
+    const [year, month, dayOfMonth] = previewDay.split('-');
+    previewText = previewDay === localDate(new Date(doseInstant(dose)), timeZone)
+      ? `Te lo recordamos a las ${time}.`
+      : `Esa hora ya pasó: te lo recordamos el ${dayOfMonth}/${month}/${year} a las ${time}.`;
+  }
   return (
     <form className="agenda-postpone" onSubmit={(event) => void submit(event)} onKeyDown={handleKeyDown}
       aria-label={`Posponer la toma de ${medication}`} noValidate>
@@ -157,11 +168,13 @@ export function PostponeForm({ dose, timeZone, onPostponed, onCancel, onSavingCh
             {/* Text instead of type="time": in es-AR the native field shows a.m./p.m. */}
             <input ref={timeRef} id={`${id}-time`} type="text" inputMode="numeric" placeholder="HH:MM" maxLength={5}
               autoComplete="off" className="agenda-postpone-time" value={time} disabled={choice !== EXACT_TIME}
-              aria-invalid={timeError !== null || undefined} aria-describedby={timeError !== null ? timeErrorId : undefined}
+              aria-invalid={timeError !== null || undefined}
+              aria-describedby={[timeError !== null ? timeErrorId : null, previewText !== null ? previewId : null].filter(Boolean).join(' ') || undefined}
               onChange={(event) => { setTime(formatTimeInput(event.target.value)); setTimeError(null); }}
               onBlur={() => setTime(padTimeInput(time))} />
           </div>
           {timeError !== null && <p id={timeErrorId} role="alert" className="text-sm font-medium text-danger">{timeError}</p>}
+          <p id={previewId} role="status" className="text-sm text-muted">{previewText ?? ''}</p>
         </div>
       </fieldset>
       {failure !== null && (

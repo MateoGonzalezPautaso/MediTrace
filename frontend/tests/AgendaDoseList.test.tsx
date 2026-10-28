@@ -4,7 +4,7 @@ import axios from 'axios';
 import { axe } from 'jest-axe';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgendaDoseList } from '../src/features/agenda/AgendaDoseList';
 import type { DayDoses, Dose } from '../src/types/dose';
@@ -148,5 +148,26 @@ describe('One action at a time for each dose', () => {
     expect(screen.queryByRole('form', { name: /Posponer la toma/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: `Registrar realizada ${LABEL}` })).toBeEnabled();
     await waitFor(() => expect(screen.getByRole('heading', { name: /Medicamento Demo A/ })).toHaveFocus());
+  });
+});
+
+describe('Postponing to an hour that already passed (A11Y-2)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('announces the day of the reminder, not only the hour', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-13T16:00:00Z'));
+    postponeDose.mockImplementation(async (_id: number, body: { remind_at: string }) => ({ ...DOSE, status: 'postponed', remind_at: body.remind_at }));
+    const user = userEvent.setup();
+    renderList();
+    await user.click(screen.getByRole('button', { name: `Posponer ${LABEL}` }));
+    await user.click(screen.getByRole('radio', { name: 'A una hora exacta' }));
+    await user.type(screen.getByLabelText('Hora del recordatorio, en formato 24 horas'), '1500');
+    await user.click(screen.getByRole('button', { name: 'Posponer toma' }));
+
+    expect(postponeDose).toHaveBeenCalledWith(1, { remind_at: '2026-10-14T15:00:00.000Z' });
+    expect(await screen.findByText(/Pospusiste la toma de las 08:00 de Medicamento Demo A\..*Te lo recordamos el 14\/10\/2026 a las 15:00\./)).toBeInTheDocument();
   });
 });

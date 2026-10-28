@@ -147,7 +147,8 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
   function postponed(dose: Dose, updated: Dose) {
     setPostponingId(null);
     onDosePostponed(updated);
-    const until = updated.remind_at !== null ? ` Te lo recordamos a las ${localParts(updated.remind_at, day?.timezone ?? '').time}.` : '';
+    // The same words as the screen: a reminder that moved to another day says so.
+    const until = updated.remind_at !== null && day !== null ? ` ${reminderText(updated.remind_at, day)}` : '';
     setAnnouncement(`Pospusiste la toma de las ${dose.local_time} de ${dose.medication.name}. Sigue sin registrarse como realizada.${until}`);
     headings.current.get(dose.id)?.focus();
   }

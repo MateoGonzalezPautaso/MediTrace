@@ -142,7 +142,7 @@ describe('RegisterPage', () => {
         </MemoryRouter>
       </StrictMode>,
     );
-    await act(async () => { vi.advanceTimersByTime(5000); });
+    await act(async () => { vi.advanceTimersByTime(20_000); });
     expect(screen.getByRole('button', { name: 'Volver' })).toBeInTheDocument();
     expect(vi.getTimerCount()).toBe(0);
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTimeAsync });
@@ -150,7 +150,7 @@ describe('RegisterPage', () => {
     expect(screen.getByRole('heading', { name: 'Página anterior' })).toBeInTheDocument();
   });
 
-  it('starts the countdown only after the API confirms registration and redirects at five seconds', async () => {
+  it('starts the countdown only after the API confirms registration and redirects at twenty seconds', async () => {
     const { resolveRegistration } = await preparePendingRegistration();
     await act(async () => { vi.advanceTimersByTime(6000); });
     expect(screen.getByRole('button', { name: 'Creando cuenta…' })).toBeDisabled();
@@ -158,11 +158,11 @@ describe('RegisterPage', () => {
     expect(screen.queryByRole('heading', { name: 'Iniciá sesión' })).not.toBeInTheDocument();
 
     await act(async () => { resolveRegistration(CREATED_SESSION); });
-    expect(screen.getByRole('timer')).toHaveTextContent('en 5 segundos');
+    expect(screen.getByRole('timer')).toHaveTextContent('en 20 segundos');
     expect(screen.getByRole('timer')).toHaveAttribute('aria-live', 'off');
     expect(screen.getByText(/tu cuenta fue creada correctamente/i).closest('[tabindex="-1"]')).toHaveFocus();
 
-    for (const seconds of [4, 3, 2, 1]) {
+    for (const seconds of [19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]) {
       await act(async () => { vi.advanceTimersByTime(1000); });
       expect(screen.getByRole('timer')).toHaveTextContent(`en ${seconds} ${seconds === 1 ? 'segundo.' : 'segundos.'}`);
     }
