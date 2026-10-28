@@ -73,6 +73,8 @@ describe('TreatmentPage', () => {
     fireEvent.change(screen.getByLabelText(/^fecha de finalización/i), { target: { value: '2026-10-21' } });
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
     expect(await screen.findByText('Tratamiento creado correctamente')).toBeInTheDocument();
+    // A11Y-9: the focus goes to the result, which links to the next step.
+    await waitFor(() => expect(screen.getByText('Tratamiento creado correctamente').closest('[tabindex]')).toHaveFocus());
     expect(listMedications).toHaveBeenCalledOnce();
     expect(createTreatment).toHaveBeenCalledExactlyOnceWith(payload);
     expect(screen.getByText(/7 de octubre de 2026/)).toBeInTheDocument();

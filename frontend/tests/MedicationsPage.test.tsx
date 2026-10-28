@@ -13,6 +13,7 @@ import {
   validateMedicationForm,
 } from '../src/hooks/useMedicationForm';
 import type * as AuthServiceModule from '../src/services/authService';
+import type * as TreatmentServiceModule from '../src/services/treatmentService';
 import type { Medication } from '../src/types/medication';
 import { addCatalogMedication, searchCatalog } from '../src/services/catalogService';
 import type { CatalogMedication } from '../src/types/catalog';
@@ -30,6 +31,10 @@ vi.mock('../src/services/authService', async (importOriginal) => ({
 }));
 vi.mock('../src/services/medicationService', () => ({
   listMedications, createMedication, updateMedication, deleteMedication,
+}));
+const listTreatments = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/treatmentService', async (importOriginal) => ({
+  ...await importOriginal<typeof TreatmentServiceModule>(), listTreatments,
 }));
 
 const SESSION = {
@@ -88,6 +93,7 @@ beforeEach(() => {
   createMedication.mockReset();
   updateMedication.mockReset();
   deleteMedication.mockReset();
+  listTreatments.mockReset().mockResolvedValue([]);
 });
 
 describe('validateMedicationForm', () => {
@@ -381,6 +387,31 @@ describe('MedicationsPage', () => {
     expect(deleteMedication).toHaveBeenCalledExactlyOnceWith(2);
     expect(screen.queryByRole('heading', { name: 'Sintetizol' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Medicamentos registrados' })).toHaveFocus();
+  });
+
+  it('says right away that a medication of an active treatment cannot be deleted (A11Y-5)', async () => {
+    const user = userEvent.setup();
+    listTreatments.mockResolvedValue([
+      { id: 9, medication: medication(2, 'Sintetizol'), is_active: true },
+      { id: 8, medication: medication(1, 'Ácido sintético', 'Jarabe 120 ml'), is_active: false },
+    ]);
+    const { container } = renderPage();
+    await waitForList();
+    await waitFor(() => expect(listTreatments).toHaveBeenCalled());
+
+    await user.click(screen.getByRole('button', { name: 'Eliminar Sintetizol' }));
+    const group = await screen.findByRole('group', { name: 'No se puede eliminar Sintetizol' });
+    expect(within(group).getByText(/se usa en un tratamiento activo/)).toBeInTheDocument();
+    expect(within(group).queryByRole('button', { name: 'Sí, eliminar' })).not.toBeInTheDocument();
+    expect(within(group).getByRole('link', { name: 'Tratamientos' })).toHaveAttribute('href', '/tratamientos');
+    expect((await axe(container)).violations).toEqual([]);
+    await user.click(within(group).getByRole('button', { name: 'Entendido' }));
+    expect(screen.getByRole('button', { name: 'Eliminar Sintetizol' })).toHaveFocus();
+    expect(deleteMedication).not.toHaveBeenCalled();
+
+    // A medication of a finished treatment still asks to confirm.
+    await user.click(screen.getByRole('button', { name: 'Eliminar Ácido sintético' }));
+    expect(screen.getByRole('button', { name: 'Sí, eliminar' })).toBeInTheDocument();
   });
 
   it('keeps the medication and explains why when it is used in an active treatment', async () => {

@@ -1,8 +1,9 @@
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
 import { Button } from '../../components/ui/Button';
+import { AuthContext } from '../../context/AuthContext';
 import { clampAgendaDate, dateInSelectedWeek, formatFullDate, formatWeekRange, getMonthWeeks, getWeekDates, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate, shiftMonth } from './agendaCalendar';
 import type { DoseHistoryPeriod } from '../../types/dose';
 import type { AgendaView } from './useAgendaView';
@@ -42,6 +43,16 @@ export function AgendaCalendarDialog(props: AgendaCalendarDialogProps) {
   const selectedWeek = getWeekDates(selectedDate)[0];
   const cursorWeek = getWeekDates(cursor)[0];
   const monthLabel = new Intl.DateTimeFormat('es-AR', { month: 'long', year: 'numeric' }).format(parseLocalDate(displayDate));
+  // Doses exist from the account's start: the year list goes from that year to the next one,
+  // and always includes the year on screen (the arrows still reach any month). Without a
+  // known account the list keeps every supported year.
+  const signupYear = Number(useContext(AuthContext)?.user?.created_at?.slice(0, 4) ?? NaN);
+  const todayYear = parseLocalDate(today).getFullYear();
+  const maxYear = parseLocalDate(maxDate).getFullYear();
+  const knownStart = Number.isInteger(signupYear);
+  const firstYear = Math.min(knownStart ? signupYear : Number(MIN_AGENDA_DATE.slice(0, 4)), todayYear, year);
+  const lastYear = Math.max(knownStart ? Math.min(todayYear + 1, maxYear) : maxYear, year);
+  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -138,7 +149,7 @@ export function AgendaCalendarDialog(props: AgendaCalendarDialogProps) {
           {MONTHS.map((label, index) => <option key={label} value={index} disabled={`${year}-${String(index + 1).padStart(2, '0')}` > maxDate.slice(0, 7)}>{label}</option>)}
         </select></div>
         <div className="agenda-calendar-field"><label htmlFor="agenda-calendar-year-select">Año</label><select id="agenda-calendar-year-select" value={year} onChange={(event) => browseMonth(shiftMonth(displayDate, (Number(event.target.value) - year) * 12))}>
-          {Array.from({ length: parseLocalDate(maxDate).getFullYear() - 1900 + 1 }, (_, index) => 1900 + index).map((value) => <option key={value} value={value}>{value}</option>)}
+          {years.map((value) => <option key={value} value={value}>{value}</option>)}
         </select></div>
         <Button appearance="brand" variant="secondary" className="agenda-calendar-icon min-w-11 p-2" aria-label="Mes siguiente" disabled={month >= maxDate.slice(0, 7)} onClick={() => browseMonth(shiftMonth(displayDate, 1))}><ChevronRight size={18} aria-hidden="true" /></Button>
       </div>

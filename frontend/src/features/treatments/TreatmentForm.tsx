@@ -16,7 +16,7 @@ interface TreatmentFormProps {
 
 export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
   const { values, errors, formError, requiresConsent, isSubmitting, submitAttempt, failedSubmitCount,
-    successCount, firstInvalidField, handleChange, handleSubmit } = useTreatmentForm(onSubmit);
+    firstInvalidField, handleChange, handleSubmit } = useTreatmentForm(onSubmit);
   const formErrorRef = useFocusOnFailure(failedSubmitCount);
   const formRef = useRef<HTMLFormElement>(null);
   const [catalogBusy, setCatalogBusy] = useState(false);
@@ -27,13 +27,6 @@ export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
       if (control instanceof HTMLElement) control.focus();
     }
   }, [firstInvalidField, submitAttempt]);
-
-  useEffect(() => {
-    if (successCount > 0) {
-      const control = formRef.current?.elements.namedItem('medication_id');
-      if (control instanceof HTMLElement) control.focus();
-    }
-  }, [successCount]);
 
   return (
     <form ref={formRef} noValidate aria-label="Crear tratamiento" aria-busy={isSubmitting || catalogBusy}

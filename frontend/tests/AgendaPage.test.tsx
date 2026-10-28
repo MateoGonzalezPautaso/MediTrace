@@ -35,8 +35,9 @@ function dose(id: number, localTime: string, name: string, overrides: Partial<Do
   };
 }
 
-function renderAgenda() {
-  return render(<MemoryRouter><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>);
+/** A date far from today is not in the year list of the calendar: open it from the link, as a reminder does. */
+function renderAgenda(path = '/agenda') {
+  return render(<MemoryRouter initialEntries={[path]}><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>);
 }
 
 async function chooseDate(value: string) {
@@ -100,10 +101,9 @@ describe('Daily agenda in progress', () => {
     ['2026-10-31', '2026-11-01'],
   ])('moves between calendar dates and returns to today (%s)', async (start, next) => {
     const user = userEvent.setup();
-    renderAgenda();
+    renderAgenda(`/agenda?fecha=${start}`);
     const initialDate = localDateValue(new Date());
-    await chooseDate(start);
-    expect(screen.getByRole('heading', { level: 1, name: 'Tu agenda diaria' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda diaria' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Día siguiente' }));
     expectSelectedDate(next);
     await user.click(screen.getByRole('button', { name: 'Día anterior' }));
@@ -115,14 +115,14 @@ describe('Daily agenda in progress', () => {
 
   it('retains the selected date after cancelling and respects calendar boundaries', async () => {
     const user = userEvent.setup();
-    renderAgenda();
-    await chooseDate('1900-01-01');
-    expect(screen.getByRole('button', { name: 'Día anterior' })).toBeDisabled();
+    const { unmount } = renderAgenda('/agenda?fecha=1900-01-01');
+    expect(await screen.findByRole('button', { name: 'Día anterior' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /^Cambiar día:/ }));
     await user.click(screen.getByRole('button', { name: 'Cancelar' }));
     expectSelectedDate('1900-01-01');
-    await chooseDate('2100-12-31');
-    expect(screen.getByRole('button', { name: 'Día siguiente' })).toBeDisabled();
+    unmount();
+    renderAgenda('/agenda?fecha=2100-12-31');
+    expect(await screen.findByRole('button', { name: 'Día siguiente' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Día anterior' }));
     expectSelectedDate('2100-12-30');
   });
@@ -408,9 +408,8 @@ describe('Day and week views', () => {
     ['2028-02-29', '2028-03-07', /lunes.*28.*febrero.*2028/i, /domingo.*5.*marzo.*2028/i],
   ])('shows a Monday to Sunday week across calendar boundaries (%s)', async (start, next, monday, sunday) => {
     const user = userEvent.setup();
-    renderAgenda();
-    await chooseDate(start);
-    await user.click(screen.getByRole('button', { name: 'Semana' }));
+    renderAgenda(`/agenda?fecha=${start}`);
+    await user.click(await screen.findByRole('button', { name: 'Semana' }));
     expect(screen.getByRole('heading', { name: monday })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: sunday })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Semana siguiente' }));
@@ -438,11 +437,12 @@ describe('Day and week views', () => {
 
   it('blocks weeks and days outside the supported interval', async () => {
     const user = userEvent.setup();
-    renderAgenda();
-    await user.click(screen.getByRole('button', { name: 'Semana' }));
-    await chooseDate('1900-01-01');
+    const { unmount } = renderAgenda('/agenda?fecha=1900-01-01');
+    await user.click(await screen.findByRole('button', { name: 'Semana' }));
     expect(screen.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
-    await chooseDate('2100-12-31');
+    unmount();
+    renderAgenda('/agenda?fecha=2100-12-31');
+    await user.click(await screen.findByRole('button', { name: 'Semana' }));
     expect(screen.getByRole('button', { name: 'Semana siguiente' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Ver día: sábado.*1.*enero.*2101/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Ver día: domingo.*2.*enero.*2101/i })).toBeDisabled();

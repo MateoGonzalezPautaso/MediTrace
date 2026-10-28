@@ -59,7 +59,8 @@ export function treatmentFieldFor(issue: ApiValidationIssue): TreatmentFormField
 export function treatmentFormValues(treatment: TreatmentDetail): TreatmentFormValues {
   return {
     medication_id: String(treatment.medication.id),
-    quantity: treatment.quantity,
+    // The API sends «1.500» (NUMERIC 12,3); in es-AR that reads as one thousand five hundred.
+    quantity: String(Number(treatment.quantity)),
     schedule_type: treatment.schedule_type ?? 'fixed',
     frequency_hours: treatment.frequency_hours === null ? '' : String(treatment.frequency_hours),
     start_date: treatment.start_date,

@@ -455,10 +455,11 @@ export function PrivacyPage() {
                         value={reason}
                         onChange={(event) => setReason(event.target.value)}
                         disabled={isSubmitting}
+                        aria-describedby="motivo-revocacion-ayuda"
                         className="w-full rounded-lg border-2 border-control-border bg-surface px-3 py-2 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-slate-100"
                       />
-                      <p className="text-sm text-muted">
-                        Se guarda junto con la fecha de la revocación.
+                      <p id="motivo-revocacion-ayuda" className="text-sm text-muted">
+                        Hasta {MAX_REASON_LENGTH} caracteres. Se guarda junto con la fecha de la revocación.
                       </p>
                     </div>
 

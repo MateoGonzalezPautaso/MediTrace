@@ -13,7 +13,12 @@ export function formatTimeInput(raw: string): string {
   return digits.length > 2 ? `${digits.slice(0, 2)}:${digits.slice(2)}` : digits;
 }
 
-/** Completes a one-digit hour when leaving the field: "8:30" becomes "08:30". */
+/**
+ * Completes the time when leaving the field: "8:30" becomes "08:30", and an hour
+ * alone ("8", "20" or "8:") becomes that hour sharp ("08:00", "20:00").
+ */
 export function padTimeInput(value: string): string {
+  const hourOnly = /^(\d{1,2}):?$/.exec(value);
+  if (hourOnly !== null && Number(hourOnly[1]) <= 23) return `${hourOnly[1].padStart(2, '0')}:00`;
   return /^\d:\d{2}$/.test(value) ? `0${value}` : value;
 }
