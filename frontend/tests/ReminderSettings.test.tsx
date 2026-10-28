@@ -26,6 +26,7 @@ const browser = vi.hoisted(() => ({
   rememberedPushEndpoint: vi.fn(),
   rememberPushEndpoint: vi.fn(),
   rememberPushOwner: vi.fn(),
+  needsHomeScreenForPush: vi.fn(),
 }));
 vi.mock('../src/utils/pushNotifications', () => browser);
 
@@ -55,6 +56,7 @@ beforeEach(() => {
   browser.pushSupport.mockReturnValue('default');
   browser.currentPushSubscription.mockResolvedValue(null);
   browser.rememberedPushEndpoint.mockReturnValue(null);
+  browser.needsHomeScreenForPush.mockReturnValue(false);
 });
 
 describe('ReminderSettings', () => {
@@ -83,6 +85,16 @@ describe('ReminderSettings', () => {
     expect(await screen.findByText('Activaste las notificaciones en este navegador.')).toBeInTheDocument();
     expect(screen.getByText('Activadas en este navegador')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Desactivar en este navegador' })).toBeInTheDocument();
+  });
+
+  it('tells iPhone and iPad users to add MediTrace to the home screen (JD-5)', async () => {
+    browser.pushSupport.mockReturnValue('unsupported');
+    browser.needsHomeScreenForPush.mockReturnValue(true);
+    render(<ReminderSettings />);
+
+    expect(await screen.findByText('En iPhone y iPad, desde la pantalla de inicio')).toBeInTheDocument();
+    expect(screen.getByText(/tocá Compartir y después «Agregar a inicio»/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Solicitar permiso de notificaciones' })).not.toBeInTheDocument();
   });
 
   it('explains a refused permission without saving anything', async () => {

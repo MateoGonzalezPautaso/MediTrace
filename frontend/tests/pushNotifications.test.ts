@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   base64UrlToBytes,
+  needsHomeScreenForPush,
   pushSupport,
   releaseBrowserForAccount,
   rememberedPushEndpoint,
@@ -88,5 +89,35 @@ describe('pushNotifications', () => {
     await releaseBrowserForAccount('cuenta-b');
 
     expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('needsHomeScreenForPush (JD-5)', () => {
+  const realAgent = navigator.userAgent;
+  function setAgent(agent: string, touchPoints = 0) {
+    Object.defineProperty(navigator, 'userAgent', { value: agent, configurable: true });
+    Object.defineProperty(navigator, 'maxTouchPoints', { value: touchPoints, configurable: true });
+  }
+  afterEach(() => {
+    setAgent(realAgent);
+    Object.defineProperty(navigator, 'standalone', { value: undefined, configurable: true });
+  });
+
+  it('is true for Safari on an iPhone or an iPad that has not installed the app', () => {
+    setAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1');
+    expect(needsHomeScreenForPush()).toBe(true);
+    setAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', 5);
+    expect(needsHomeScreenForPush()).toBe(true);
+  });
+
+  it('is false once opened from the home screen, and on other devices', () => {
+    setAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148');
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true });
+    expect(needsHomeScreenForPush()).toBe(false);
+    Object.defineProperty(navigator, 'standalone', { value: undefined, configurable: true });
+    setAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.0 Safari/605.1.15', 0);
+    expect(needsHomeScreenForPush()).toBe(false);
+    setAgent('Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36', 5);
+    expect(needsHomeScreenForPush()).toBe(false);
   });
 });

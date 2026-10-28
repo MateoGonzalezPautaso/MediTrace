@@ -9,6 +9,7 @@ import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { useReminderSettings } from '../../hooks/useReminderSettings';
 import type { Feedback } from '../../hooks/useReminderSettings';
 import { cn } from '../../utils/cn';
+import { needsHomeScreenForPush } from '../../utils/pushNotifications';
 import type { PushSupport } from '../../utils/pushNotifications';
 
 interface PushStatus {
@@ -20,6 +21,13 @@ interface PushStatus {
 function pushStatus(support: PushSupport, serverAvailable: boolean, subscribed: boolean): PushStatus {
   if (!serverAvailable) {
     return { label: 'No disponibles', help: 'El servidor de MediTrace todavía no tiene configuradas las notificaciones del navegador. Podés usar el correo y la agenda.', active: false };
+  }
+  if (support === 'unsupported' && needsHomeScreenForPush()) {
+    return {
+      label: 'En iPhone y iPad, desde la pantalla de inicio',
+      help: 'Agregá MediTrace a la pantalla de inicio: en Safari, tocá Compartir y después «Agregar a inicio». Abrí MediTrace desde ese ícono y activalas acá. Mientras tanto, podés usar el correo y la agenda.',
+      active: false,
+    };
   }
   if (support === 'unsupported') {
     return { label: 'Este navegador no las admite', help: 'Probá con otro navegador actualizado o usá el correo y la agenda.', active: false };

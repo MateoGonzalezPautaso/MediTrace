@@ -63,6 +63,20 @@ export function pushSupport(): PushSupport {
   return Notification.permission;
 }
 
+/**
+ * iPhone o iPad en el navegador, sin haber agregado MediTrace a la pantalla de inicio:
+ * ahí Safari no ofrece notificaciones web, pero la app instalada sí (iOS 16.4 o posterior).
+ */
+export function needsHomeScreenForPush(): boolean {
+  if (typeof window === 'undefined') return false;
+  const appleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    // iPadOS se presenta como una Mac, pero con pantalla táctil.
+    || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+  const installed = window.matchMedia?.('(display-mode: standalone)').matches === true
+    || (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return appleMobile && !installed;
+}
+
 /** La clave VAPID llega en base64url; `subscribe` la necesita en bytes. */
 export function base64UrlToBytes(value: string): Uint8Array<ArrayBuffer> {
   const padded = `${value}${'='.repeat((4 - (value.length % 4)) % 4)}`.replace(/-/g, '+').replace(/_/g, '/');
