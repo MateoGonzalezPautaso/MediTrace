@@ -5,8 +5,8 @@ product promises, and every acceptance is stored together with the version strin
 declared here. Publishing a new revision means bumping ``POLICY_VERSION`` and the
 frontend then forces the user to read and accept it again.
 
-Two things below are placeholders that a human has to confirm before going to
-production: ``PRIVACY_CONTACT_EMAIL`` and ``ACCOUNT_DELETION_AVAILABLE``. The copy
+``PRIVACY_CONTACT_EMAIL`` is the team mailbox (confirmed by the team on 28/10/2026);
+``ACCOUNT_DELETION_AVAILABLE`` still has to be confirmed before going to production. The copy
 describes product behaviour only, it is not legal advice.
 """
 
@@ -19,8 +19,8 @@ from datetime import date
 POLICY_VERSION = "1.1"
 POLICY_EFFECTIVE_FROM = date(2026, 10, 28)
 
-# Placeholder. Point it at whatever channel the team uses for privacy requests.
-PRIVACY_CONTACT_EMAIL = "privacidad@meditrace.example"
+# The team mailbox, the same one that sends the reminder emails.
+PRIVACY_CONTACT_EMAIL = "meditrace.recordatorios@gmail.com"
 
 # Account deletion is not implemented yet. While this is False the option is not
 # advertised as available, so revoking never promises something the API cannot do.

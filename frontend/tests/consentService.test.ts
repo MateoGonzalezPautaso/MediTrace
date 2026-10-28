@@ -65,7 +65,7 @@ const REVOCATION = {
       {
         code: 'contact_privacy_team',
         label: 'Escribir al equipo de privacidad',
-        description: 'Escribí a privacidad@meditrace.example.',
+        description: 'Escribí a meditrace.recordatorios@gmail.com.',
         available: true,
       },
     ],
