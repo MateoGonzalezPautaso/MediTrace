@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 
 import { useAuth } from '../context/AuthContext';
 import { extractErrorMessage } from '../services/errors';
-import { MAX_PASSWORD_BYTES, PASSWORD_TOO_LONG_MESSAGE, utf8ByteLength } from '../utils/credentials';
+import { EMAIL_PATTERN, MAX_PASSWORD_BYTES, PASSWORD_TOO_LONG_MESSAGE, utf8ByteLength } from '../utils/credentials';
 
 export interface LoginFormValues {
   email: string;
@@ -13,8 +13,6 @@ export interface LoginFormValues {
 export type LoginFormField = keyof LoginFormValues;
 
 export type LoginFormErrors = Partial<Record<LoginFormField, string>>;
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const INITIAL_VALUES: LoginFormValues = {
   email: '',

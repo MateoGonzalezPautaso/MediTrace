@@ -76,8 +76,8 @@ function skipReasonText(dose: Dose) {
   return reason === null ? '' : ` · Motivo: ${reason}${/[.!?]$/.test(reason) ? '' : '.'}`;
 }
 
-/** The request in flight for a dose: its other actions wait until it ends. */
-type Registration = { doseId: number; kind: 'taken' | 'skipped' | 'postponed' };
+/** The request in flight for a dose: its other actions wait until it ends; other doses don't. */
+type Registration = 'taken' | 'skipped' | 'postponed';
 
 /**
  * Tomas generadas del día (HU08), su registro como realizada (HU12) u omitida (HU14)
@@ -86,7 +86,9 @@ type Registration = { doseId: number; kind: 'taken' | 'skipped' | 'postponed' };
  * Registrar el otro estado corrige el registro anterior.
  */
 export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegistered, onDosePostponed, targetDoseId = null }: AgendaDoseListProps) {
-  const [registering, setRegistering] = useState<Registration | null>(null);
+  const [registering, setRegistering] = useState<ReadonlyMap<number, Registration>>(new Map());
+  // Same doses, read synchronously: a double click must not send two requests.
+  const inFlight = useRef(new Set<number>());
   const [skipFormId, setSkipFormId] = useState<number | null>(null);
   const [postponingId, setPostponingId] = useState<number | null>(null);
   const [failure, setFailure] = useState<{ doseId: number; message: string; field?: 'note'; requiresConsent?: boolean } | null>(null);
@@ -106,10 +108,11 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
   }, [targetDoseId, day]);
 
   async function register(dose: Dose, kind: 'taken' | 'skipped', skip?: DoseSkip) {
-    if (registering !== null) return;
+    if (inFlight.current.has(dose.id)) return;
     const trigger = document.activeElement;
-    setRegistering({ doseId: dose.id, kind });
-    setPostponingId(null);
+    markBusy(dose.id, kind);
+    // Closes an open postpone form, unless it is saving for another dose.
+    setPostponingId((current) => (current !== null && current !== dose.id && inFlight.current.has(current) ? current : null));
     setFailure(null);
     setAnnouncement('');
     try {
@@ -127,8 +130,19 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
       const onNote = kind === 'skipped' && extractValidationIssues(error).some((issue) => issueRootField(issue) === 'note');
       setFailure({ doseId: dose.id, message: extractErrorMessage(error), field: onNote ? 'note' : undefined, requiresConsent: isConsentRequiredError(error) });
     } finally {
-      setRegistering(null);
+      markBusy(dose.id, null);
     }
+  }
+
+  function markBusy(doseId: number, kind: Registration | null) {
+    if (kind === null) inFlight.current.delete(doseId);
+    else inFlight.current.add(doseId);
+    setRegistering((current) => {
+      const next = new Map(current);
+      if (kind === null) next.delete(doseId);
+      else next.set(doseId, kind);
+      return next;
+    });
   }
 
   function openSkipForm(dose: Dose) {
@@ -206,7 +220,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
         {day.doses.map((dose) => {
           const { Icon, className } = DOSE_STATUS_STYLES[dose.status];
           const deleted = dose.medication.deleted_at != null;
-          const registeringThis = registering?.doseId === dose.id ? registering.kind : null;
+          const registeringThis = registering.get(dose.id) ?? null;
           const errorId = `agenda-dose-error-${dose.id}`;
           const doseFailure = failure?.doseId === dose.id ? failure : null;
           const hasError = doseFailure !== null && doseFailure.field === undefined;
@@ -261,7 +275,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                 )}
                 {canPostpone && postponingId === dose.id && (
                   <PostponeForm dose={dose} timeZone={day.timezone} onPostponed={(updated) => postponed(dose, updated)} onCancel={() => cancelPostpone(dose.id)}
-                    onSavingChange={(saving) => setRegistering(saving ? { doseId: dose.id, kind: 'postponed' } : null)} />
+                    onSavingChange={(saving) => markBusy(dose.id, saving ? 'postponed' : null)} />
                 )}
                 {skipFormOpen && (
                   <DoseSkipForm dose={dose} isSubmitting={registeringThis === 'skipped'} noteError={doseFailure?.field === 'note' ? doseFailure.message : null}

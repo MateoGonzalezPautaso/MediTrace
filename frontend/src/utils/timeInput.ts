@@ -1,3 +1,6 @@
+/** A valid time in the 24-hour format: 00:00 to 23:59. */
+export const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
 /**
  * Keeps what is typed in the HH:MM shape: digits only, with the colon after the
  * hour. "0830" becomes "08:30"; a typed colon is kept, so "8:30" stays as is.

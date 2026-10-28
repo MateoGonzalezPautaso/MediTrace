@@ -14,8 +14,7 @@ import {
   issueRootField,
 } from '../../services/errors';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+import { EMAIL_PATTERN } from '../../utils/credentials';
 
 function validateInvitationEmail(value: string): string | null {
   const email = value.trim();

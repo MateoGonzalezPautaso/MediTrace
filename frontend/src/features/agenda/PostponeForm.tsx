@@ -6,7 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { postponeDose } from '../../services/doseService';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
-import { formatTimeInput, padTimeInput } from '../../utils/timeInput';
+import { formatTimeInput, padTimeInput, TIME_PATTERN } from '../../utils/timeInput';
 import type { Dose, DosePostponeRequest } from '../../types/dose';
 import { doseInstant } from '../../utils/dose';
 import { formatTimeInZone, zonedTimeToInstant } from '../../utils/zonedTime';
@@ -20,7 +20,6 @@ const QUICK_OPTIONS = [
 ] as const;
 const EXACT_TIME = 'time';
 const DAY_MS = 24 * 60 * 60 * 1000;
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 interface PostponeFormProps {
   dose: Dose;

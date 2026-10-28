@@ -28,14 +28,28 @@ self.addEventListener('push', (event) => {
     icon: '/favicon.png',
     badge: '/favicon.png',
     lang: 'es',
-    data: { url: typeof reminder.url === 'string' && reminder.url.startsWith('/') ? reminder.url : '/agenda' },
+    data: { url: sameOriginPath(reminder.url) },
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
+/**
+ * Only a path of this site opens from a notification. "//otro-sitio/x" or "/\\otro-sitio"
+ * start with "/" but point elsewhere, so the check is on the resolved origin.
+ */
+function sameOriginPath(url) {
+  if (typeof url !== 'string' || !url.startsWith('/')) return '/agenda';
+  try {
+    const resolved = new URL(url, self.location.origin);
+    return resolved.origin === self.location.origin ? resolved.pathname + resolved.search + resolved.hash : '/agenda';
+  } catch {
+    return '/agenda';
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const target = new URL(event.notification.data && event.notification.data.url ? event.notification.data.url : '/agenda', self.location.origin);
+  const target = new URL(sameOriginPath(event.notification.data && event.notification.data.url), self.location.origin);
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = windows.find((client) => new URL(client.url).origin === target.origin);

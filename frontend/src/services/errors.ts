@@ -3,6 +3,9 @@ import axios from 'axios';
 export const NETWORK_ERROR_MESSAGE =
   'No pudimos conectar con el servidor. Revisá tu conexión e intentá de nuevo.';
 
+export const TIMEOUT_ERROR_MESSAGE =
+  'El servidor tardó demasiado en responder. Intentá de nuevo en unos instantes.';
+
 export const GENERIC_ERROR_MESSAGE =
   'No pudimos completar la operación. Intentá de nuevo en unos instantes.';
 
@@ -177,7 +180,7 @@ export function extractErrorMessage(error: unknown): string {
   }
 
   if (!error.response) {
-    return NETWORK_ERROR_MESSAGE;
+    return error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT' ? TIMEOUT_ERROR_MESSAGE : NETWORK_ERROR_MESSAGE;
   }
 
   const detail = getErrorBody(error)?.detail;

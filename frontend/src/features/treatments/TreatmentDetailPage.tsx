@@ -7,13 +7,12 @@ import { Button } from '../../components/ui/Button';
 import { useTreatment } from '../../hooks/useTreatments';
 import { useTreatmentSchedule } from '../../hooks/useTreatmentSchedule';
 import { formatEffectiveDate } from '../../utils/date';
+import { parseRouteId } from '../../utils/routeId';
 import { formatFrequency, formatQuantity } from '../../utils/treatment';
 import { TreatmentStatusBadge } from './TreatmentStatusBadge';
 
 export function TreatmentDetailPage() {
-  const params = useParams<{ id: string }>();
-  const parsed = Number(params.id);
-  const id = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  const id = parseRouteId(useParams<{ id: string }>().id);
 
   // A new route starts a fresh request without displaying the previous treatment.
   return <TreatmentDetailContent key={id ?? 'invalid'} id={id} />;

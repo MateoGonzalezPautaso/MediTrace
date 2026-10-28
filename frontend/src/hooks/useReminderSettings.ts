@@ -22,8 +22,7 @@ import {
   unsubscribeThisBrowser,
 } from '../utils/pushNotifications';
 import type { PushSupport } from '../utils/pushNotifications';
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+import { EMAIL_PATTERN } from '../utils/credentials';
 
 export interface Feedback {
   tone: 'success' | 'error';

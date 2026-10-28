@@ -2,6 +2,7 @@ import { AlertCircle } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
 import { TextField } from '../../components/ui/TextField';
+import { MAX_FREQUENCY_HOURS, MAX_TREATMENT_DATE, MIN_TREATMENT_DATE } from '../../hooks/useTreatmentForm';
 import type { TreatmentFormErrors, TreatmentFormField, TreatmentFormValues } from '../../hooks/useTreatmentForm';
 import type { Medication } from '../../types/medication';
 import { addCatalogMedication } from '../../services/catalogService';
@@ -98,7 +99,7 @@ export function TreatmentFields({ medications, values, errors, isSubmitting, onC
             hint="Indicá la cantidad en las unidades de tu medicamento (por ejemplo, comprimidos o ml), según tu indicación profesional."
             onChange={(value) => onChange('quantity', value)} error={errors.quantity} isSubmitting={isSubmitting} />
           {values.schedule_type !== 'as_needed' && <TextField appearance="brand" label="Frecuencia (cada cuántas horas)" name="frequency_hours" type="number"
-            autoComplete="off" min="1" max="2147483647" step="1" value={values.frequency_hours}
+            autoComplete="off" min="1" max={MAX_FREQUENCY_HOURS} step="1" value={values.frequency_hours}
             hint="Por ejemplo, 8 para cada 8 horas o 24 para una vez al día."
             onChange={(value) => onChange('frequency_hours', value)}
             error={errors.frequency_hours} isSubmitting={isSubmitting} />}
@@ -108,7 +109,7 @@ export function TreatmentFields({ medications, values, errors, isSubmitting, onC
         <legend className="text-xl font-semibold">Duración del tratamiento</legend>
         <div className="treatment-create-fields">
           <TextField appearance="brand" label="Fecha de inicio" name="start_date" type="date" autoComplete="off"
-            value={values.start_date} onChange={(value) => onChange('start_date', value)}
+            min={MIN_TREATMENT_DATE} max={MAX_TREATMENT_DATE} value={values.start_date} onChange={(value) => onChange('start_date', value)}
             error={errors.start_date} isSubmitting={isSubmitting} />
           <div className="flex min-w-0 flex-col gap-4">
             <div className="rounded-md bg-canvas px-3 py-2">
@@ -123,7 +124,7 @@ export function TreatmentFields({ medications, values, errors, isSubmitting, onC
             </div>
             {!values.is_continuous ? (
               <TextField appearance="brand" label="Fecha de finalización" name="end_date" type="date" autoComplete="off"
-                min={values.start_date || undefined} value={values.end_date}
+                min={values.start_date || MIN_TREATMENT_DATE} max={MAX_TREATMENT_DATE} value={values.end_date}
                 onChange={(value) => onChange('end_date', value)} error={errors.end_date} isSubmitting={isSubmitting} />
             ) : null}
           </div>

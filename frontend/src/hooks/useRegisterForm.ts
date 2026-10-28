@@ -12,6 +12,7 @@ import {
 } from '../services/errors';
 import type { User } from '../types/user';
 import {
+  EMAIL_PATTERN,
   MAX_FULL_NAME_LENGTH,
   MAX_PASSWORD_BYTES,
   PASSWORD_TOO_LONG_MESSAGE,
@@ -34,8 +35,6 @@ export type RegisterTextField = Exclude<RegisterFormField, 'consent'>;
 export type RegisterFormField = keyof RegisterFormValues;
 
 export type RegisterFormErrors = Partial<Record<RegisterFormField, string>>;
-
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const INITIAL_VALUES: RegisterFormValues = {
   email: '',

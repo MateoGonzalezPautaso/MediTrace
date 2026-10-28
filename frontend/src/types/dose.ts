@@ -32,7 +32,6 @@ export interface Dose {
   medication: Medication & { deleted_at?: string | null };
   quantity: string;
   remind_at: string | null;
-
 }
 
 export interface DayDoses {
@@ -78,10 +77,5 @@ export interface DoseHistory extends DoseHistoryPeriod {
   has_more: boolean;
 }
 
-// al final del archivo
 /** Cuándo volver a recordar una toma: en N minutos o en un instante exacto, nunca los dos. */
 export type DosePostponeRequest = { minutes: number } | { remind_at: string };
-
-/** Límites que valida el backend (schemas/dose.py). */
-export const MIN_POSTPONE_MINUTES = 1;
-export const MAX_POSTPONE_MINUTES = 24 * 60;
