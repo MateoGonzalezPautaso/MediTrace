@@ -131,6 +131,8 @@ describe('Daily agenda in progress', () => {
     const { container } = renderAgenda();
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
+    // Let the day, the next reminder and the invitations finish loading inside act(), before axe.
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
     expect((await axe(container)).violations).toEqual([]);
   });
 });

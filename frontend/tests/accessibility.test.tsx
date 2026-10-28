@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
@@ -267,6 +267,8 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     const { container } = renderApp('/login');
 
     expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    // Let the agenda finish its requests inside act(), before the audit.
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
     await audit(container);
   });
 

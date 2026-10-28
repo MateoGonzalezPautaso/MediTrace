@@ -37,6 +37,11 @@ function week(selectedDate = SELECTED_DATE, selectedDay = day(selectedDate)) {
     onSelectDay={onSelectDay} onOpenDay={onOpenDay} /><div id="agenda-day-summary" /></MemoryRouter>;
 }
 
+/** The other days of the week load on their own: let those requests end inside act(). */
+async function settle() {
+  await act(async () => { await Promise.resolve(); });
+}
+
 function region(date: string) {
   return screen.getByRole('region', { name: formatFullDate(date) });
 }
@@ -105,9 +110,10 @@ describe('Weekly dose overview', () => {
     expect(onOpenDay).toHaveBeenCalledWith('2026-10-13');
   });
 
-  it.each([1, 2, 3, 10, 30])('shows at most two previews and the exact remaining count for %i doses', (count) => {
+  it.each([1, 2, 3, 10, 30])('shows at most two previews and the exact remaining count for %i doses', async (count) => {
     const doses = Array.from({ length: count }, (_, index) => dose(index + 1, '08:00', `Toma sintética ${index + 1}`));
     render(week(SELECTED_DATE, day(SELECTED_DATE, doses)));
+    await settle();
     const selected = within(region(SELECTED_DATE));
     expect(selected.getByText(`${count} ${count === 1 ? 'toma' : 'tomas'}`)).toBeVisible();
     expect(selected.getAllByRole('listitem')).toHaveLength(Math.min(count, 2));
@@ -179,10 +185,11 @@ describe('Weekly dose overview', () => {
     }
   });
 
-  it('explains the account timezone and includes doses of deleted medications in the preview', () => {
+  it('explains the account timezone and includes doses of deleted medications in the preview', async () => {
     render(week(SELECTED_DATE, { ...day(SELECTED_DATE, [dose(1, '11:00', 'Medicamento de prueba', {
       medication: { id: 1, name: 'Medicamento de prueba', presentation: 'Presentación de prueba', created_at: '2026-10-01T00:00:00Z', deleted_at: '2026-10-12T00:00:00Z' },
     })]), timezone: 'Pacific/Synthetic' }));
+    await settle();
     const selected = within(region(SELECTED_DATE));
     expect(selected.getByText('Horarios de tu cuenta: Pacific/Synthetic.')).toBeInTheDocument();
     expect(selected.getByText('Medicamento de prueba')).toBeInTheDocument();
