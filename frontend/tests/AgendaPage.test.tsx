@@ -607,18 +607,24 @@ describe('Registering a dose as taken (HU12)', () => {
     expect(within(screen.getByRole('listitem')).getByText('No registrada')).toBeInTheDocument();
   });
 
-  it('does not offer to register doses of a later day, but lets the person postpone them', async () => {
-    getDayDoses.mockImplementation((date: string) => Promise.resolve({ ...dayOf(date, [dose(1, '08:00', 'Medicamento Demo A')]), today: '2026-01-01' }));
+  it('offers to register a dose from an hour before its time, and to postpone it before that', async () => {
+    const inTwoHours = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const inHalfAnHour = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, [
+      dose(1, '08:00', 'Medicamento Demo A', { scheduled_at: inTwoHours }),
+      dose(2, '09:00', 'Medicamento Demo B', { scheduled_at: inHalfAnHour }),
+    ])));
     renderAgenda();
 
     expect(
-      await screen.findByText(
-        'Vas a poder registrar estas tomas a partir de su día. Mientras tanto, podés posponerlas.',
-      ),
+      await screen.findByText('Podés registrar una toma como realizada u omitida desde una hora antes de su horario. Mientras tanto, podés posponerla.'),
     ).toBeInTheDocument();
-    const item = within(screen.getByRole('listitem'));
-    expect(item.queryByRole('button', { name: /^Registrar realizada/ })).not.toBeInTheDocument();
-    expect(item.getByRole('button', { name: 'Posponer la toma de las 08:00 de Medicamento Demo A' })).toBeInTheDocument();
+    const [later, soon] = screen.getAllByRole('listitem').map((element) => within(element));
+    expect(later.queryByRole('button', { name: /^Registrar realizada/ })).not.toBeInTheDocument();
+    expect(later.queryByRole('button', { name: /^Registrar omitida/ })).not.toBeInTheDocument();
+    expect(later.getByText(/Podés registrarla desde (las|el)/)).toBeInTheDocument();
+    expect(later.getByRole('button', { name: 'Posponer la toma de las 08:00 de Medicamento Demo A' })).toBeInTheDocument();
+    expect(soon.getByRole('button', { name: 'Registrar realizada la toma de las 09:00 de Medicamento Demo B' })).toBeInTheDocument();
   });
 });
 

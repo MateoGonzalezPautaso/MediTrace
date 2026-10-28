@@ -7,7 +7,8 @@ import { Button } from '../../components/ui/Button';
 import { registerDoseSkipped, registerDoseTaken } from '../../services/doseService';
 import { extractErrorMessage, extractValidationIssues, isConsentRequiredError, issueRootField } from '../../services/errors';
 import type { DayDoses, Dose, DoseSkip } from '../../types/dose';
-import { doseInstant } from '../../utils/dose';
+import { useNow } from '../../hooks/useNow';
+import { doseInstant, registrableFrom } from '../../utils/dose';
 import { formatQuantity } from '../../utils/treatment';
 import { formatFullDate } from './agendaCalendar';
 import { DoseSkipForm } from './DoseSkipForm';
@@ -51,6 +52,12 @@ function localParts(instant: string, timeZone: string) {
   return { date: `${part('year')}-${part('month')}-${part('day')}`, shortDate: `${part('day')}/${part('month')}/${part('year')}`, time: `${part('hour')}:${part('minute')}` };
 }
 
+/** «Podés registrarla desde las 07:00», con la fecha si es otro día. */
+function opensText(opens: number, day: DayDoses) {
+  const local = localParts(new Date(opens).toISOString(), day.timezone);
+  return local.date === day.today ? `Podés registrarla desde las ${local.time}.` : `Podés registrarla desde el ${local.shortDate} a las ${local.time}.`;
+}
+
 /** «Registrada a las 21:30», con la fecha si el registro se hizo otro día. */
 function registeredText(registeredAt: string, day: DayDoses) {
   const local = localParts(registeredAt, day.timezone);
@@ -86,6 +93,8 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
   const [announcement, setAnnouncement] = useState('');
   const headings = useRef(new Map<number, HTMLHeadingElement>());
   const focusedTarget = useRef<number | null>(null);
+  // The registration buttons of a dose appear an hour before its time.
+  const now = useNow(30_000);
 
   useEffect(() => {
     if (targetDoseId === null || focusedTarget.current === targetDoseId) return;
@@ -185,7 +194,11 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
       </EmptyDay>
     );
   }
-  const canRegister = day.date <= day.today;
+  const opensFor = (dose: Dose) => registrableFrom(dose);
+  const waiting = day.doses.filter((dose) => {
+    const opens = opensFor(dose);
+    return opens !== null && opens > now && (dose.status === 'not_registered' || dose.status === 'postponed');
+  });
   return (
     <>
       <ol className="agenda-dose-items">
@@ -200,6 +213,8 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
           const canPostpone = dose.status === 'not_registered' || dose.status === 'postponed';
           const label = `la toma de las ${dose.local_time} de ${dose.medication.name}`;
           const isTarget = dose.id === targetDoseId;
+          const opens = opensFor(dose);
+          const canRegister = opens !== null && opens <= now;
           return (
             <li key={dose.id} className={isTarget ? 'agenda-dose-item agenda-dose-target' : 'agenda-dose-item'}>
               <p className="agenda-dose-time"><time dateTime={doseInstant(dose)}>{dose.local_time}</time></p>
@@ -213,6 +228,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                   Cantidad: {formatQuantity(dose.quantity)}
                   {dose.scheduled_at === null ? ' · Según necesidad, sin horario programado.' : ''}
                   {dose.status === 'not_registered' ? ' · Todavía no registraste qué ocurrió.' : ''}
+                  {!canRegister && opens !== null && canPostpone ? ` · ${opensText(opens, day)}` : ''}
                   {dose.status === 'skipped' ? skipReasonText(dose) : ''}
                   {(dose.status === 'taken' || dose.status === 'skipped') && dose.registered_at != null ? ` · ${registeredText(dose.registered_at, day)}` : ''}
                   {dose.status === 'postponed' && dose.remind_at != null ? ` · ${reminderText(dose.remind_at, day)} Todavía no la registraste como realizada.` : ''}
@@ -262,7 +278,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
         })}
       </ol>
       <p role="status" className="sr-only">{announcement}</p>
-      {!canRegister && <p className="text-sm text-muted">Vas a poder registrar estas tomas a partir de su día. Mientras tanto, podés posponerlas.</p>}
+      {waiting.length > 0 && <p className="text-sm text-muted">Podés registrar una toma como realizada u omitida desde una hora antes de su horario. Mientras tanto, podés posponerla.</p>}
     </>
   );
 }
