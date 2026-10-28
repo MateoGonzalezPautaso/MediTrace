@@ -119,7 +119,7 @@ En el frontend:
 
 ## Consentimiento
 
-- El registro exige `consent: {granted: true, policy_version}` con la versión vigente (`app/core/privacy.py`, hoy `1.0`). Cuenta, consentimiento y refresh token se guardan en la misma transacción.
+- El registro exige `consent: {granted: true, policy_version}` con la versión vigente (`app/core/privacy.py`, hoy `1.1`). Cuenta, consentimiento y refresh token se guardan en la misma transacción.
 - `consent_records` es un registro de **solo agregado**: aceptar o revocar agrega una fila; nunca se modifica ni se borra. El estado actual es la última fila. Las escrituras de una cuenta se serializan con `SELECT … FOR UPDATE` sobre el usuario.
 - **Aplicación:** todo endpoint que crea, modifica o borra medicamentos, tratamientos u horarios, o que registra una toma, depende de `ConsentedUser`. Sin consentimiento vigente de la versión actual responde `403` con `code: "consent_required"`. La lectura sigue disponible después de revocar, porque el aviso de revocación lo promete.
 - El frontend detecta ese código con `isConsentRequiredError` y muestra un enlace a `/privacidad`; aceptar sigue siendo una acción explícita.
