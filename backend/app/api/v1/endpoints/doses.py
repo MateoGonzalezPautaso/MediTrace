@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Query
 
-from app.api.deps import ConsentedUser, CurrentUser, DbSession
+from app.api.deps import ConsentedUser, CurrentUser, DbSession, ResourceId
 from app.core.timezone import account_today, account_zone, as_utc
 from app.schemas.dose import (
     MAX_HISTORY_OFFSET,
@@ -152,7 +152,9 @@ async def list_history_doses(
         409: {"description": "La toma ya está registrada como realizada o es de un día posterior."},
     },
 )
-async def register_taken(dose_id: int, db: DbSession, current_user: ConsentedUser) -> DoseRead:
+async def register_taken(
+    dose_id: ResourceId, db: DbSession, current_user: ConsentedUser
+) -> DoseRead:
     """Registra la toma como realizada (HU12), con la hora del registro.
 
     Es un autorreporte: la app no verifica la ingesta.
@@ -173,7 +175,7 @@ async def register_taken(dose_id: int, db: DbSession, current_user: ConsentedUse
     },
 )
 async def register_skipped(
-    dose_id: int, db: DbSession, current_user: ConsentedUser, payload: DoseSkip | None = None
+    dose_id: ResourceId, db: DbSession, current_user: ConsentedUser, payload: DoseSkip | None = None
 ) -> DoseRead:
     """Registra la toma como omitida (HU14), con un motivo opcional.
 
@@ -199,7 +201,7 @@ async def register_skipped(
     },
 )
 async def postpone_dose(
-    dose_id: int, payload: DosePostpone, db: DbSession, current_user: ConsentedUser
+    dose_id: ResourceId, payload: DosePostpone, db: DbSession, current_user: ConsentedUser
 ) -> DoseRead:
     """Pospone una toma y fija cuándo volver a recordarla (HU13).
 

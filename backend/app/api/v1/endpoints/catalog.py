@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import CurrentUser, DbSession, ResourceId
 from app.schemas.catalog import CatalogMedicationRead, CatalogPageRead
 from app.services import catalog_service
 
@@ -22,7 +22,7 @@ async def search_catalog(
 
 @router.get("/{item_id}", response_model=CatalogMedicationRead)
 async def get_catalog_medication(
-    item_id: int, db: DbSession, current_user: CurrentUser
+    item_id: ResourceId, db: DbSession, current_user: CurrentUser
 ) -> CatalogMedicationRead:
     return CatalogMedicationRead.model_validate(
         await catalog_service.get_catalog_medication(db, item_id)

@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Response, status
 
-from app.api.deps import ConsentedUser, CurrentUser, DbSession
+from app.api.deps import ConsentedUser, CurrentUser, DbSession, ResourceId
 from app.schemas.catalog import MedicationFromCatalog
 from app.schemas.medication import MedicationCreate, MedicationRead, MedicationUpdate
 from app.services import medication_service
@@ -65,7 +65,7 @@ async def add_from_catalog(
 
 @router.get("/{medication_id}", response_model=MedicationRead)
 async def get_medication(
-    medication_id: int, db: DbSession, current_user: CurrentUser
+    medication_id: ResourceId, db: DbSession, current_user: CurrentUser
 ) -> MedicationRead:
     medication = await medication_service.get_owned_medication(db, current_user, medication_id)
     return MedicationRead.model_validate(medication)
@@ -80,7 +80,7 @@ async def get_medication(
     },
 )
 async def update_medication(
-    medication_id: int, data: MedicationUpdate, db: DbSession, current_user: ConsentedUser
+    medication_id: ResourceId, data: MedicationUpdate, db: DbSession, current_user: ConsentedUser
 ) -> MedicationRead:
     medication = await medication_service.update_medication(db, current_user, medication_id, data)
     return MedicationRead.model_validate(medication)
@@ -95,7 +95,7 @@ async def update_medication(
     },
 )
 async def delete_medication(
-    medication_id: int, db: DbSession, current_user: ConsentedUser
+    medication_id: ResourceId, db: DbSession, current_user: ConsentedUser
 ) -> Response:
     """Saca el medicamento del catálogo.
 

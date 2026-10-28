@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.deps import ConsentedUser, CurrentUser, DbSession
+from app.api.deps import ConsentedUser, CurrentUser, DbSession, ResourceId
 from app.schemas.schedule import ScheduleRead, ScheduleUpdate
 from app.services import schedule_service
 
@@ -9,7 +9,7 @@ router = APIRouter(prefix="/treatments/{treatment_id}/schedule", tags=["Horarios
 
 @router.get("", response_model=ScheduleRead)
 async def get_schedule(
-    treatment_id: int, db: DbSession, current_user: CurrentUser
+    treatment_id: ResourceId, db: DbSession, current_user: CurrentUser
 ) -> ScheduleRead:
     return await schedule_service.get_schedule(db, current_user, treatment_id)
 
@@ -25,6 +25,6 @@ async def get_schedule(
     },
 )
 async def replace_schedule(
-    treatment_id: int, data: ScheduleUpdate, db: DbSession, current_user: ConsentedUser
+    treatment_id: ResourceId, data: ScheduleUpdate, db: DbSession, current_user: ConsentedUser
 ) -> ScheduleRead:
     return await schedule_service.replace_schedule(db, current_user, treatment_id, data)

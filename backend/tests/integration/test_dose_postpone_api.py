@@ -310,3 +310,19 @@ async def test_the_database_refuses_an_inconsistent_reminder(
     with pytest.raises(IntegrityError):
         await db_session.execute(update(Dose).where(Dose.id == dose["id"]).values(**values))
     await db_session.rollback()
+
+
+@pytest.mark.parametrize(
+    "remind_at",
+    ["0001-01-01T00:30:00+14:00", "9999-12-31T23:00:00-05:00", "9999-12-31T23:59:59Z"],
+)
+async def test_an_instant_outside_the_calendar_is_a_422_not_a_500(
+    client: AsyncClient, remind_at: str
+) -> None:
+    """BACKEND-8: converting these to UTC overflows; the API answers like any other limit."""
+    headers, dose = await overdue_dose(client)
+
+    response = await postpone(client, headers, dose["id"], remind_at=remind_at)
+
+    assert response.status_code == 422
+    assert "24 horas" in response.text

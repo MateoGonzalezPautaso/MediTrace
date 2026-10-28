@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Self
 from uuid import UUID
@@ -63,6 +63,12 @@ class DosePostpone(BaseModel):
             raise ValueError("Indicá en cuántos minutos o a qué hora, pero no las dos cosas.")
         if self.remind_at is not None and self.remind_at.tzinfo is None:
             raise ValueError("La hora del nuevo recordatorio tiene que incluir la zona horaria.")
+        if self.remind_at is not None:
+            try:
+                # Year 1 at +14:00 or year 9999 at -05:00 fall outside what datetime holds in UTC.
+                self.remind_at.astimezone(timezone.utc)
+            except OverflowError:
+                raise ValueError("Solo se puede posponer hasta 24 horas.") from None
         return self
 
 
