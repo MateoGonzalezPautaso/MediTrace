@@ -24,7 +24,14 @@ vi.mock('../src/services/authService', () => ({
 
 const unsubscribeThisBrowserMock = vi.hoisted(() => vi.fn());
 const removePushSubscriptionMock = vi.hoisted(() => vi.fn());
-vi.mock('../src/utils/pushNotifications', () => ({ unsubscribeThisBrowser: unsubscribeThisBrowserMock, rememberPushEndpoint: vi.fn() }));
+const releaseBrowserForAccountMock = vi.hoisted(() => vi.fn());
+const rememberPushOwnerMock = vi.hoisted(() => vi.fn());
+vi.mock('../src/utils/pushNotifications', () => ({
+  unsubscribeThisBrowser: unsubscribeThisBrowserMock,
+  rememberPushEndpoint: vi.fn(),
+  rememberPushOwner: rememberPushOwnerMock,
+  releaseBrowserForAccount: releaseBrowserForAccountMock,
+}));
 vi.mock('../src/services/reminderService', () => ({ removePushSubscription: removePushSubscriptionMock }));
 
 const EXPIRES_IN_SECONDS = 900;
@@ -77,6 +84,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   clearAccessToken();
   refreshSessionMock.mockReset();
+  releaseBrowserForAccountMock.mockReset();
+  releaseBrowserForAccountMock.mockResolvedValue(undefined);
   loginUserMock.mockReset();
   logoutUserMock.mockReset().mockResolvedValue(undefined);
   unsubscribeThisBrowserMock.mockReset().mockResolvedValue(null);
@@ -210,6 +219,22 @@ describe('SessionController', () => {
     expect(removePushSubscriptionMock).toHaveBeenCalledWith('https://push.example.com/synthetic');
     expect(logoutUserMock).toHaveBeenCalledTimes(1);
     expect(controller.status).toBe('unauthenticated');
+  });
+
+  it('lets go of the notifications of another account when a session starts', async () => {
+    releaseBrowserForAccountMock.mockResolvedValue(undefined);
+    await startAuthenticated('token-1');
+
+    expect(releaseBrowserForAccountMock).toHaveBeenCalledWith('00000000-0000-4000-8000-000000000042');
+  });
+
+  it('forgets who owned the notifications on logout', async () => {
+    await startAuthenticated('token-1');
+    unsubscribeThisBrowserMock.mockResolvedValue(null);
+
+    await controller.logout();
+
+    expect(rememberPushOwnerMock).toHaveBeenCalledWith(null);
   });
 
   it('logs out even if the notifications cannot be turned off', async () => {

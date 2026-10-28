@@ -12,6 +12,7 @@ import { RegisterPage } from './features/auth/RegisterPage';
 import { RegistrationRoute } from './features/auth/RegistrationRoute';
 import { HomeRoute } from './features/home/HomeRoute';
 import { MedicationsPage } from './features/medications/MedicationPage';
+import { ConfirmEmailPage } from './features/privacy/ConfirmEmailPage';
 import { PrivacyPage } from './features/privacy/PrivacyPage';
 import { SchedulePage } from './features/treatments/SchedulePage';
 import { TreatmentEditPage } from './features/treatments/TreatmentEditPage';
@@ -26,6 +27,7 @@ export function App() {
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomeRoute />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/confirmar-correo" element={<ConfirmEmailPage />} />
           <Route element={<RegistrationRoute />}>
             <Route path="/registro" element={<RegisterPage />} />
           </Route>

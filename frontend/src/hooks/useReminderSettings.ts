@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
+
+import { AuthContext } from '../context/AuthContext';
 
 import { extractErrorMessage, extractValidationIssues, issueField, issueMessage } from '../services/errors';
 import {
   addPushSubscription,
   getReminderSettings,
   removePushSubscription,
+  resendEmailConfirmation,
   sendTestReminder,
   updateReminderSettings,
 } from '../services/reminderService';
@@ -14,6 +17,7 @@ import {
   pushSupport,
   rememberedPushEndpoint,
   rememberPushEndpoint,
+  rememberPushOwner,
   subscribeThisBrowser,
   unsubscribeThisBrowser,
 } from '../utils/pushNotifications';
@@ -36,6 +40,11 @@ function testFeedback(pushDelivered: number, emailDelivered: boolean, emailEnabl
   const missing = emailEnabled && !emailDelivered ? ' El correo no se pudo enviar.' : '';
   const spam = emailDelivered ? ' Si el correo no aparece en unos minutos, revisá la carpeta de spam.' : '';
   return { tone: 'success', text: `Enviamos ${parts.join(' y ')}.${missing}${spam}` };
+}
+
+/** A mailbox not confirmed yet waits for its link before any reminder goes there. */
+function pendingText(saved: ReminderSettings): string {
+  return `Te mandamos un correo a ${saved.email} con un enlace para confirmarlo. Los recordatorios por correo empiezan cuando lo abras.`;
 }
 
 /**
@@ -63,6 +72,7 @@ async function loadSettings(): Promise<[ReminderSettings, PushSubscription | nul
 
 /** Ajustes de recordatorios de la cuenta y estado de las notificaciones en este navegador (HU11). */
 export function useReminderSettings() {
+  const ownerId = useContext(AuthContext)?.user?.id ?? null;
   const [settings, setSettings] = useState<ReminderSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -79,6 +89,9 @@ export function useReminderSettings() {
   const [saveFeedback, setSaveFeedback] = useState<Feedback | null>(null);
   const [saveFailures, setSaveFailures] = useState(0);
   const [emailFailures, setEmailFailures] = useState(0);
+
+  const [resending, setResending] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<Feedback | null>(null);
 
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<Feedback | null>(null);
@@ -114,6 +127,8 @@ export function useReminderSettings() {
     setPushBusy(true);
     setPushFeedback(null);
     try {
+      // Antes de suscribir: una renovación de la sesión en el medio no la confunde con otra cuenta.
+      rememberPushOwner(ownerId);
       const subscription = await subscribeThisBrowser(publicKey);
       setSupport(pushSupport());
       if (subscription === null) {
@@ -140,6 +155,7 @@ export function useReminderSettings() {
       const endpoint = await unsubscribeThisBrowser();
       if (endpoint !== null) await removePushSubscription(endpoint);
       rememberPushEndpoint(null);
+      rememberPushOwner(null);
       setSettings(await getReminderSettings());
       setBrowserSubscribed(false);
       setPushFeedback({ tone: 'success', text: 'Desactivaste las notificaciones en este navegador.' });
@@ -165,7 +181,9 @@ export function useReminderSettings() {
       setSettings(saved);
       setSaveFeedback({
         tone: 'success',
-        text: saved.email_enabled ? `Activaste los recordatorios por correo en ${saved.email}.` : 'Desactivaste los recordatorios por correo.',
+        text: !saved.email_enabled
+          ? 'Desactivaste los recordatorios por correo.'
+          : saved.email_verified ? `Activaste los recordatorios por correo en ${saved.email}.` : pendingText(saved),
       });
     } catch (error: unknown) {
       setEmailEnabled(!value);
@@ -196,7 +214,9 @@ export function useReminderSettings() {
       setEmail(saved.email);
       setSaveFeedback({
         tone: 'success',
-        text: saved.email_enabled ? `Guardado. Vas a recibir los recordatorios también en ${saved.email}.` : 'Guardado. No vas a recibir recordatorios por correo.',
+        text: !saved.email_enabled
+          ? 'Guardado. No vas a recibir recordatorios por correo.'
+          : saved.email_verified ? `Guardado. Vas a recibir los recordatorios también en ${saved.email}.` : `Guardado. ${pendingText(saved)}`,
       });
     } catch (error: unknown) {
       const emailIssue = extractValidationIssues(error).find((issue) => issueField(issue) === 'email');
@@ -212,6 +232,21 @@ export function useReminderSettings() {
     }
   }
 
+  async function resendConfirmation() {
+    if (resending) return;
+    setResending(true);
+    setResendFeedback(null);
+    try {
+      const saved = await resendEmailConfirmation();
+      setSettings(saved);
+      setResendFeedback({ tone: 'success', text: `Te mandamos otro enlace a ${saved.email}. Revisá también la carpeta de spam.` });
+    } catch (error: unknown) {
+      setResendFeedback({ tone: 'error', text: extractErrorMessage(error) });
+    } finally {
+      setResending(false);
+    }
+  }
+
   async function sendTest() {
     if (testing) return;
     setTesting(true);
@@ -221,7 +256,7 @@ export function useReminderSettings() {
       // The server forgets the browsers its push service no longer knows: refresh the count.
       const refreshed = await getReminderSettings().catch(() => null);
       if (refreshed !== null) setSettings(refreshed);
-      setTestResult(testFeedback(result.push_delivered, result.email_delivered, settings?.email_enabled ?? false));
+      setTestResult(testFeedback(result.push_delivered, result.email_delivered, (settings?.email_enabled ?? false) && (settings?.email_verified ?? false)));
     } catch (error: unknown) {
       setTestResult({ tone: 'error', text: extractErrorMessage(error) });
     } finally {
@@ -255,6 +290,9 @@ export function useReminderSettings() {
     saveFeedback,
     saveFailures,
     saveEmail,
+    resending,
+    resendFeedback,
+    resendConfirmation,
     testing,
     testResult,
     sendTest,

@@ -27,6 +27,30 @@ export function rememberPushEndpoint(endpoint: string | null): void {
   }
 }
 
+/**
+ * Cuenta dueña de la suscripción de este navegador. Una computadora compartida no
+ * tiene que seguir mostrando los avisos de otra persona: cuando inicia sesión una
+ * cuenta distinta, la suscripción se da de baja (ver `releaseBrowserForAccount`).
+ */
+export const PUSH_OWNER_STORAGE_KEY = 'meditrace.push.owner';
+
+export function rememberedPushOwner(): string | null {
+  try {
+    return window.localStorage.getItem(PUSH_OWNER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberPushOwner(userId: string | null): void {
+  try {
+    if (userId === null) window.localStorage.removeItem(PUSH_OWNER_STORAGE_KEY);
+    else window.localStorage.setItem(PUSH_OWNER_STORAGE_KEY, userId);
+  } catch {
+    // Sin almacenamiento no se puede saber de quién es: se pierde solo esta protección.
+  }
+}
+
 /** Qué permite este navegador: el permiso se pide recién cuando la persona lo activa. */
 export type PushSupport = 'unsupported' | 'insecure' | 'denied' | 'default' | 'granted';
 
@@ -92,6 +116,25 @@ export async function unsubscribeThisBrowser(): Promise<string | null> {
   const { endpoint } = subscription;
   await subscription.unsubscribe();
   return endpoint;
+}
+
+/**
+ * Al iniciar sesión, da de baja la suscripción de este navegador si es de otra cuenta
+ * (o de una cuenta desconocida). Sin sesión de esa cuenta no se la puede borrar del
+ * servidor, pero el servicio de notificaciones la rechaza en el próximo aviso y el
+ * backend la olvida. Nunca falla: el inicio de sesión no depende de esto.
+ */
+export async function releaseBrowserForAccount(userId: string): Promise<void> {
+  const owner = rememberedPushOwner();
+  if (owner === userId) return;
+  try {
+    const subscription = await currentPushSubscription();
+    if (subscription !== null) await subscription.unsubscribe();
+  } catch {
+    return;
+  }
+  rememberPushEndpoint(null);
+  rememberPushOwner(null);
 }
 
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
