@@ -60,6 +60,8 @@ chore: fijar la versión de Node del frontend
 
 Opcionalmente se puede indicar el alcance: `fix(backend): …`, `fix(frontend): …`.
 
+**PR de Dependabot:** llegan una vez por mes, agrupados por ecosistema, con mensaje `chore: bump …` en inglés (excepción a la convención). Pasan la misma CI y revisión. Las versiones mayores de TypeScript se actualizan a mano (ver `.github/dependabot.yml`).
+
 **No se reescribe el historial** de ramas compartidas: nada de `git push --force` sobre `main` ni sobre ramas en revisión. Para corregir, se agrega un commit nuevo.
 
 ## Identidad en Git

@@ -6,7 +6,7 @@ Este mapa describe el código al 22/10/2026. Antes de usarlo, verificá el check
 
 React 19, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de Vite, Axios, Lucide y `cn` (clsx + tailwind-merge). Tests con Vitest, Testing Library, user-event y jest-axe sobre jsdom. De Radix solo están instalados `@radix-ui/react-label` y `@radix-ui/react-slot`.
 
-`frontend/package.json` y su lockfile mandan. Docker usa Node 22.22.2 (`frontend/Dockerfile`) y la CI, la última 22 (`node-version: '22'`); algunos paquetes del lock exigen 22.22.2 o superior. Si falla la instalación, revisá `engines`; no bajes versiones ni regeneres el lock para esconder el problema.
+`frontend/package.json` y su lockfile mandan. Docker usa Node 22.22.2 (`frontend/Dockerfile`) y la CI, la última 22 (`node-version: '22'`); algunos paquetes del lock exigen 22.22.2 o superior. Si falla la instalación, revisá la versión de Node: los `engines` de las dependencias (por ejemplo jsdom) piden 22.22.2 o superior; no bajes versiones ni regeneres el lock para esconder el problema.
 
 ## Rutas
 

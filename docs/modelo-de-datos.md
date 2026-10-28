@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 22/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py` y `0011_caregiver_links.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 28/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py` y `0013_dose_indexes.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -121,6 +121,9 @@ erDiagram
         uuid user_id PK, FK
         bool email_enabled
         string email "255, opcional"
+        string verified_email "255, opcional"
+        string email_token_hash "64, UK, opcional"
+        timestamptz email_token_expires_at "opcional"
         timestamptz updated_at
     }
     push_subscriptions {
@@ -222,7 +225,7 @@ Tomas generadas a partir de la frecuencia, los horarios y el período de un trat
 - `postponed_until`: cuándo volver a recordar una toma pospuesta (HU13, migración `0005_dose_postponed_until.py`). `ck_dose_postponed_until` exige que esté cargado solo mientras la toma es `postponed`; registrarla como realizada u omitida lo borra.
 - `skip_reason` y `skip_note`: el motivo opcional de una omisión que elige la persona (HU14, migración `0006_dose_skip_reason.py`). `ck_dose_skip_reason` admite los cinco motivos y solo en una toma `skipped`; `ck_dose_skip_note` admite el texto libre (hasta 200 caracteres) solo con el motivo `other`. El sistema no infiere ni interpreta el motivo.
 - `medication_id` y `quantity`: el medicamento y la cantidad que tenía la toma, fijados cuando el tratamiento los cambia (HU09, migración `0008_dose_fixed_medication.py`). Se fijan en las tomas ya vencidas y en las registradas como realizadas u omitidas, así el historial no cambia con la edición. Mientras están vacíos, la toma muestra los del tratamiento. `ck_dose_fixed_medication` exige los dos o ninguno, `ck_dose_quantity_positive` exige una cantidad mayor a 0, y `fk_doses_medication_same_user` exige un medicamento de la misma cuenta. Un medicamento que nombra el historial de una toma solo se borra lógicamente.
-- `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día.
+- `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día. Migración `0013_dose_indexes.py`: `ix_doses_pending_remind_at`, parcial sobre `coalesce(postponed_until, scheduled_at)` para las tomas `not_registered` y `postponed`, que es lo que busca el despachador de recordatorios cada 30 segundos; y `ix_doses_medication_user` sobre `(medication_id, user_id)` donde hay medicamento fijado, para la FK compuesta y el borrado de medicamentos. La misma migración quita `ix_refresh_tokens_user_id` y `ix_treatment_schedules_treatment_id`, que repetían el comienzo de otro índice.
 - FK a `users` y a `treatments` con `ON DELETE CASCADE`. Si el medicamento se elimina del catálogo, sus tomas siguen en el historial (borrado lógico).
 
 ### `reminder_preferences`
@@ -230,6 +233,7 @@ Tomas generadas a partir de la frecuencia, los horarios y el período de un trat
 Cómo quiere cada cuenta sus recordatorios por correo (HU11). Una fila por cuenta (`user_id` es la PK), creada al guardar los ajustes; sin fila, el correo está apagado.
 
 - `email_enabled` (por defecto `false`) y `email` (255, opcional): el correo de los recordatorios, que puede ser distinto del de la cuenta. Está apagado por defecto porque el correo lleva el nombre del medicamento fuera de la app.
+- `verified_email` (255, opcional): la dirección que la persona confirmó con el enlace (migración `0012_reminder_email_verification.py`). Los recordatorios solo salen si coincide con `email`; cambiar el correo pide confirmarlo de nuevo. `email_token_hash` (SHA-256 del enlace pendiente, único) y `email_token_expires_at` (24 horas) guardan el enlace de confirmación; se vacían al confirmar.
 - FK a `users` con `ON DELETE CASCADE`.
 
 ### `push_subscriptions`
