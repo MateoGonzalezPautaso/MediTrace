@@ -1,6 +1,7 @@
 import datetime as dt
 from decimal import Decimal
 from typing import Annotated, Self
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, EmailStr, Field, StringConstraints, model_validator
 
@@ -14,6 +15,32 @@ PushKey = Annotated[
 PushEndpoint = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048)
 ]
+
+# The push services of the browsers MediTrace supports, and their subdomains:
+# Chrome/Android (Google), Firefox (Mozilla), Safari (Apple) and Edge (Microsoft).
+# The server POSTs every reminder to the endpoint, so any other host is refused:
+# a free URL would let one account point the server at a host that never answers
+# (holding up everyone's reminders) or at the internal network.
+PUSH_SERVICE_HOSTS = (
+    "fcm.googleapis.com",
+    "android.googleapis.com",
+    "push.services.mozilla.com",
+    "push.apple.com",
+    "notify.windows.com",
+)
+
+
+def is_push_service_url(url: str) -> bool:
+    """``url`` is an https URL of a known push service, on the default port."""
+    try:
+        parts = urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return False
+    host = (parts.hostname or "").lower()
+    if parts.scheme != "https" or parts.username or parts.password or port not in (None, 443):
+        return False
+    return any(host == allowed or host.endswith(f".{allowed}") for allowed in PUSH_SERVICE_HOSTS)
 
 
 class ReminderChannelsRead(BaseModel):
@@ -75,7 +102,7 @@ class PushSubscriptionCreate(BaseModel):
 
     @model_validator(mode="after")
     def validate_endpoint(self) -> Self:
-        if not self.endpoint.startswith("https://"):
+        if not is_push_service_url(self.endpoint):
             raise field_error(
                 type(self).__name__, "endpoint", "La suscripción del navegador no es válida."
             )

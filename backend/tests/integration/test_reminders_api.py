@@ -1,5 +1,6 @@
 """Dose reminders (HU11): settings, browser subscriptions and the scheduled run."""
 
+import asyncio
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -35,7 +36,12 @@ NEXT_URL = "/api/v1/reminders/next"
 NOW_LOCAL = "21:30"
 
 
-def subscription(endpoint: str = "https://push.example.com/synthetic-browser-1") -> dict[str, Any]:
+# A Chrome subscription: the API only accepts the push services of the browsers.
+BROWSER_ENDPOINT = "https://fcm.googleapis.com/fcm/send/synthetic-browser-1"
+FIREFOX_ENDPOINT = "https://updates.push.services.mozilla.com/wpush/v2/synthetic-browser-2"
+
+
+def subscription(endpoint: str = BROWSER_ENDPOINT) -> dict[str, Any]:
     return {
         "endpoint": endpoint,
         "keys": {"p256dh": "synthetic-p256dh-key", "auth": "synthetic-auth"},
@@ -285,6 +291,85 @@ async def test_a_subscription_must_be_https(client: AsyncClient) -> None:
 
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["body", "endpoint"]
+
+
+@pytest.mark.usefixtures("channels")
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://127.0.0.1:9443/internal",
+        "https://push.example.com/x",
+        "https://fcm.googleapis.com.attacker.example/x",
+        "https://evilfcm.googleapis.com.example/x",
+        "https://fcm.googleapis.com:8443/fcm/send/x",
+        "https://someone@fcm.googleapis.com/fcm/send/x",
+        "https://[::1]/x",
+    ],
+)
+async def test_only_the_push_services_of_the_browsers_are_accepted(
+    client: AsyncClient, endpoint: str
+) -> None:
+    """The server POSTs to the endpoint: a free URL could point it anywhere."""
+    headers = await register(client)
+
+    response = await client.post(SUBSCRIPTIONS_URL, headers=headers, json=subscription(endpoint))
+
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", "endpoint"]
+    assert endpoint not in response.text
+
+
+@pytest.mark.usefixtures("channels")
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        BROWSER_ENDPOINT,
+        FIREFOX_ENDPOINT,
+        "https://web.push.apple.com/QGuQyavXutnMH",
+        "https://wns2-par02p.notify.windows.com/w/?token=synthetic",
+        "https://android.googleapis.com/gcm/send/synthetic",
+    ],
+)
+async def test_the_push_services_of_chrome_firefox_safari_and_edge_are_accepted(
+    client: AsyncClient, endpoint: str
+) -> None:
+    headers = await register(client)
+
+    response = await client.post(SUBSCRIPTIONS_URL, headers=headers, json=subscription(endpoint))
+
+    assert response.status_code == 201
+
+
+@pytest.mark.usefixtures("channels")
+async def test_an_account_keeps_only_its_newest_browsers(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers = await register(client)
+    limit = reminder_service.MAX_PUSH_SUBSCRIPTIONS
+    endpoints = [f"https://fcm.googleapis.com/fcm/send/browser-{n}" for n in range(limit + 2)]
+    for endpoint in endpoints:
+        await subscribe(client, headers, endpoint=endpoint)
+
+    body = (await client.get(SETTINGS_URL, headers=headers)).json()
+    kept = set(await db_session.scalars(select(PushSubscription.endpoint)))
+
+    assert body["push_subscriptions"] == limit
+    assert kept == set(endpoints[2:])
+
+
+@pytest.mark.usefixtures("channels")
+async def test_subscribing_the_same_browser_again_does_not_drop_another(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    headers = await register(client)
+    limit = reminder_service.MAX_PUSH_SUBSCRIPTIONS
+    endpoints = [f"https://fcm.googleapis.com/fcm/send/browser-{n}" for n in range(limit)]
+    for endpoint in endpoints:
+        await subscribe(client, headers, endpoint=endpoint)
+
+    await subscribe(client, headers, endpoint=endpoints[0])
+
+    assert set(await db_session.scalars(select(PushSubscription.endpoint))) == set(endpoints)
 
 
 async def test_cannot_subscribe_without_web_push_keys(client: AsyncClient) -> None:
@@ -573,6 +658,99 @@ async def test_no_reminders_without_a_standing_consent(
 
 
 @pytest.mark.usefixtures("channels")
+async def test_a_dose_without_consent_is_set_aside_and_not_read_again(
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Otherwise those doses would come back on every run, filling the batch."""
+    monkeypatch.setattr(reminder_service, "DISPATCH_BATCH", 1)
+    revoked = await register(client, email="revoked.owner@example.com")
+    await subscribe(client, revoked, endpoint=FIREFOX_ENDPOINT)
+    await dose_due_now(client, revoked, name="Aaa Primero")
+    assert (await client.post("/api/v1/consent/revoke", headers=revoked)).status_code == 200
+    headers = await register(client)
+    await subscribe(client, headers)
+    await dose_due_now(client, headers, name="Zzz Segundo")
+
+    await dispatch(db_session)
+    await dispatch(db_session, FROZEN_NOW + timedelta(seconds=30))
+
+    assert [endpoint for endpoint, _message in outbox.pushes] == [BROWSER_ENDPOINT]
+
+
+@pytest.mark.usefixtures("channels")
+async def test_accounts_without_channels_do_not_hold_up_the_others(
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every channel is opt-in, so most accounts have none: they never fill the batch."""
+    monkeypatch.setattr(reminder_service, "DISPATCH_BATCH", 2)
+    for n in range(3):
+        quiet = await register(client, email=f"quiet.{n}@example.com")
+        await dose_due_now(client, quiet, name=f"Aaa {n}")
+    headers = await register(client)
+    await subscribe(client, headers)
+    await dose_due_now(client, headers, name="Zzz Ultimo")
+
+    await dispatch(db_session)
+
+    assert [endpoint for endpoint, _message in outbox.pushes] == [BROWSER_ENDPOINT]
+
+
+@pytest.mark.usefixtures("channels")
+async def test_a_slow_push_service_does_not_delay_the_other_accounts(
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Sends go out at the same time, so one account's slow browsers hold up nobody."""
+    slow = await register(client, email="slow.owner@example.com")
+    for n in range(reminder_service.MAX_PUSH_SUBSCRIPTIONS):
+        await subscribe(client, slow, endpoint=f"https://fcm.googleapis.com/fcm/send/slow-{n}")
+    await dose_due_now(client, slow, name="Aaa Lento")
+    headers = await register(client)
+    await subscribe(client, headers, endpoint=FIREFOX_ENDPOINT)
+    await dose_due_now(client, headers, name="Zzz Rapido")
+    started = asyncio.get_running_loop().time()
+    reached: dict[str, float] = {}
+
+    async def send_push(target: PushTarget, message: ReminderMessage) -> PushOutcome:
+        if "/slow-" in target.endpoint:
+            await asyncio.sleep(0.5)
+        reached[target.endpoint] = asyncio.get_running_loop().time() - started
+        return PushOutcome.DELIVERED
+
+    monkeypatch.setattr(notifications, "send_push", send_push)
+
+    assert await dispatch(db_session) == 2
+
+    assert reached[FIREFOX_ENDPOINT] < 0.4
+    assert max(reached.values()) < 1.5
+    delivered = list(await db_session.scalars(select(DoseReminder.push_delivered)))
+    assert sorted(delivered) == [1, reminder_service.MAX_PUSH_SUBSCRIPTIONS]
+
+
+@pytest.mark.usefixtures("channels")
+async def test_a_saved_browser_outside_the_push_services_is_forgotten_unsent(
+    client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A row saved before the API checked the host is never contacted."""
+    headers = await register(client)
+    await subscribe(client, headers)
+    await dose_due_now(client, headers)
+    row = await db_session.scalar(select(PushSubscription))
+    assert row is not None
+    row.endpoint = "https://127.0.0.1:9443/internal"
+    await db_session.commit()
+
+    def never(*_args: Any, **_kwargs: Any) -> None:
+        raise AssertionError("the internal host must not be contacted")
+
+    monkeypatch.setattr(notifications, "webpush", never)
+    monkeypatch.setattr(reminder_service, "utc_now", lambda: FROZEN_NOW)
+
+    await dispatch(db_session)
+
+    assert await db_session.scalar(select(func.count()).select_from(PushSubscription)) == 0
+
+
+@pytest.mark.usefixtures("channels")
 async def test_accounts_without_channels_get_nothing(
     client: AsyncClient, db_session: AsyncSession, outbox: Outbox
 ) -> None:
@@ -592,7 +770,7 @@ async def test_reminders_go_only_to_the_owner_of_the_dose(
 ) -> None:
     owner = await register(client)
     other = await register(client, email="other.owner@example.com")
-    await subscribe(client, other, endpoint="https://push.example.com/other-browser")
+    await subscribe(client, other, endpoint=FIREFOX_ENDPOINT)
     await dose_due_now(client, owner)
 
     await dispatch(db_session)

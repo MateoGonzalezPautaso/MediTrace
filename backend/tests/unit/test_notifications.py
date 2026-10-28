@@ -24,7 +24,7 @@ from tests.integration.test_dose_api import FROZEN_NOW
 
 ZONE = ZoneInfo("America/Argentina/Buenos_Aires")
 TARGET = PushTarget(
-    id=1, endpoint="https://push.example.com/synthetic", p256dh="key", auth="auth"
+    id=1, endpoint="https://fcm.googleapis.com/fcm/send/synthetic", p256dh="key", auth="auth"
 )
 
 

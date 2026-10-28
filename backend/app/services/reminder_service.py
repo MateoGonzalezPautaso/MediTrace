@@ -21,6 +21,7 @@ Accounts without a standing consent get no reminders: revoking the consent stops
 every use of the health data, the alerts included.
 """
 
+import asyncio
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable
@@ -30,7 +31,7 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import ColumnElement, delete, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,6 +61,12 @@ from app.services.notifications import PushOutcome, PushTarget, ReminderMessage
 NEXT_REMINDER_DAYS = 7
 # Doses handled per scheduler run; the rest wait for the next one.
 DISPATCH_BATCH = 500
+# Browsers one account can have subscribed. Subscribing one more forgets the oldest,
+# so nobody gets stuck, and no account can multiply the work of every run.
+MAX_PUSH_SUBSCRIPTIONS = 10
+# Notifications and emails sent at the same time. One slow push service or mail
+# server only holds up its own sends, never the reminders of the other accounts.
+MAX_CONCURRENT_SENDS = 20
 
 NO_CHANNELS_DETAIL = (
     "Activá las notificaciones del navegador o el correo para recibir un recordatorio de prueba."
@@ -71,6 +78,8 @@ EMAIL_UNAVAILABLE_DETAIL = "El envío de correos no está disponible en este ser
 REMINDED_STATUSES = (DoseStatus.NOT_REGISTERED, DoseStatus.POSTPONED)
 # When to remind a dose: ``postponed_until`` is only set while it is postponed.
 REMIND_AT = func.coalesce(Dose.postponed_until, Dose.scheduled_at)
+# The account turned the email reminders on.
+EMAIL_REMINDERS_ON = ReminderPreference.email_enabled.is_(True)
 
 EMAIL_FOOTER = (
     "Recibís este correo porque activaste los recordatorios por correo en MediTrace. "
@@ -183,6 +192,7 @@ async def add_push_subscription(
     subscription.p256dh = data.keys.p256dh
     subscription.auth = data.keys.auth
     await db.flush()
+    await _forget_oldest_subscriptions(db, user.id, keep=subscription.id)
     record_audit(
         db,
         AuditAction.PUSH_SUBSCRIPTION_ADDED,
@@ -192,6 +202,25 @@ async def add_push_subscription(
     )
     await db.commit()
     return await read_settings(db, user)
+
+
+async def _forget_oldest_subscriptions(
+    db: AsyncSession, user_id: uuid.UUID, keep: int
+) -> None:
+    """Keep at most ``MAX_PUSH_SUBSCRIPTIONS`` browsers: the newest ones and ``keep``."""
+    newest = (
+        select(PushSubscription.id)
+        .where(PushSubscription.user_id == user_id, PushSubscription.id != keep)
+        .order_by(PushSubscription.created_at.desc(), PushSubscription.id.desc())
+        .limit(MAX_PUSH_SUBSCRIPTIONS - 1)
+    )
+    await db.execute(
+        delete(PushSubscription).where(
+            PushSubscription.user_id == user_id,
+            PushSubscription.id != keep,
+            PushSubscription.id.not_in(newest.scalar_subquery()),
+        )
+    )
 
 
 async def remove_push_subscription(db: AsyncSession, user: User, endpoint: str) -> None:
@@ -303,34 +332,56 @@ def build_test_message() -> ReminderMessage:
     )
 
 
-async def _push_all(
-    db: AsyncSession, subscriptions: Iterable[PushTarget], message: ReminderMessage
-) -> int:
-    """Send to every browser; forget the ones the push service no longer knows."""
-    delivered = 0
-    gone: list[int] = []
-    for subscription in subscriptions:
-        outcome = await notifications.send_push(subscription, message)
-        if outcome == PushOutcome.DELIVERED:
-            delivered += 1
-        elif outcome == PushOutcome.GONE:
-            gone.append(subscription.id)
-    if gone:
-        await db.execute(delete(PushSubscription).where(PushSubscription.id.in_(gone)))
-    return delivered
+@dataclass
+class Delivery:
+    """What happened with one reminder: browsers reached, email, browsers gone."""
+
+    push_delivered: int = 0
+    email_delivered: bool = False
+    gone: tuple[int, ...] = ()
 
 
 async def _deliver(
-    db: AsyncSession, recipient: Recipient, message: ReminderMessage
-) -> tuple[int, bool]:
+    recipient: Recipient, message: ReminderMessage, limit: asyncio.Semaphore
+) -> Delivery:
+    """Send to every browser and the email at once. Touches no database session.
+
+    Every send waits for a slot of ``limit``, shared by the whole run, so a run
+    never opens more than ``MAX_CONCURRENT_SENDS`` connections.
+    """
     settings = get_settings()
-    delivered = 0
-    if settings.push_configured and recipient.subscriptions:
-        delivered = await _push_all(db, recipient.subscriptions, message)
-    emailed = False
-    if settings.email_configured and recipient.email:
-        emailed = await notifications.send_email(recipient.email, message)
-    return delivered, emailed
+
+    async def push(target: PushTarget) -> PushOutcome:
+        async with limit:
+            return await notifications.send_push(target, message)
+
+    async def email(address: str) -> bool:
+        async with limit:
+            return await notifications.send_email(address, message)
+
+    targets = recipient.subscriptions if settings.push_configured else ()
+    push_tasks = [push(target) for target in targets]
+    email_task = (
+        [email(recipient.email)] if settings.email_configured and recipient.email else []
+    )
+    results = await asyncio.gather(*push_tasks, *email_task)
+    outcomes = results[: len(push_tasks)]
+    return Delivery(
+        push_delivered=sum(outcome == PushOutcome.DELIVERED for outcome in outcomes),
+        email_delivered=bool(email_task) and bool(results[-1]),
+        gone=tuple(
+            target.id
+            for target, outcome in zip(targets, outcomes, strict=True)
+            if outcome == PushOutcome.GONE
+        ),
+    )
+
+
+async def _forget_gone(db: AsyncSession, deliveries: Iterable[Delivery]) -> None:
+    """Delete the browsers whose push service said they no longer exist."""
+    gone = [subscription for delivery in deliveries for subscription in delivery.gone]
+    if gone:
+        await db.execute(delete(PushSubscription).where(PushSubscription.id.in_(gone)))
 
 
 async def _recipient(db: AsyncSession, user: User) -> Recipient:
@@ -360,9 +411,14 @@ async def send_test(db: AsyncSession, user: User) -> ReminderTestRead:
     has_email = settings.email_configured and recipient.email is not None
     if not (has_push or has_email):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NO_CHANNELS_DETAIL)
-    delivered, emailed = await _deliver(db, recipient, build_test_message())
+    delivery = await _deliver(
+        recipient, build_test_message(), asyncio.Semaphore(MAX_CONCURRENT_SENDS)
+    )
+    await _forget_gone(db, [delivery])
     await db.commit()
-    return ReminderTestRead(push_delivered=delivered, email_delivered=emailed)
+    return ReminderTestRead(
+        push_delivered=delivery.push_delivered, email_delivered=delivery.email_delivered
+    )
 
 
 async def next_reminder(db: AsyncSession, user: User) -> NextReminderRead:
@@ -418,6 +474,28 @@ async def next_reminder(db: AsyncSession, user: User) -> NextReminderRead:
     )
 
 
+def _has_channel() -> ColumnElement[bool]:
+    """The account has a channel this server can send to.
+
+    Filtering in the query keeps the batch for the accounts that get reminders:
+    the doses of the accounts without any (most of them, since every channel is
+    opt-in) would otherwise fill it on every run.
+    """
+    settings = get_settings()
+    channels: list[ColumnElement[bool]] = []
+    if settings.push_configured:
+        channels.append(
+            select(PushSubscription.id).where(PushSubscription.user_id == User.id).exists()
+        )
+    if settings.email_configured:
+        channels.append(
+            select(ReminderPreference.user_id)
+            .where(ReminderPreference.user_id == User.id, EMAIL_REMINDERS_ON)
+            .exists()
+        )
+    return or_(*channels) if channels else false()
+
+
 async def _due_doses(db: AsyncSession, now: datetime) -> list[DueDose]:
     grace = timedelta(minutes=get_settings().reminder_grace_minutes)
     rows = await db.execute(
@@ -444,6 +522,7 @@ async def _due_doses(db: AsyncSession, now: datetime) -> list[DueDose]:
             REMIND_AT > now - grace,
             DoseReminder.id.is_(None),
             User.is_active.is_(True),
+            _has_channel(),
         )
         .order_by(REMIND_AT, Medication.name, Dose.id)
         .limit(DISPATCH_BATCH)
@@ -474,30 +553,44 @@ async def _claim(
 
 
 async def dispatch_due_reminders(db: AsyncSession, now: datetime | None = None) -> int:
-    """Send the reminders of the doses that are due. Returns how many doses."""
+    """Send the reminders of the doses that are due. Returns how many doses.
+
+    First every reminder is claimed in the database, then all of them are sent at
+    once (``MAX_CONCURRENT_SENDS`` at a time), then the results are saved. So a
+    browser or mail server that is slow to answer delays only its own reminder.
+
+    The doses of an account that gets no reminders right now (it has no standing
+    consent) are claimed without sending, so they do not come back on every run.
+    """
     now = now or utc_now()
     groups: dict[tuple[uuid.UUID, datetime], list[DueDose]] = defaultdict(list)
     for dose in await _due_doses(db, now):
         groups[(dose.user_id, as_utc(dose.remind_at))].append(dose)
 
     recipients: dict[uuid.UUID, Recipient | None] = {}
+    pending: list[tuple[list[DoseReminder], Recipient, ReminderMessage]] = []
     reminded = 0
     for (user_id, _instant), doses in groups.items():
         if user_id not in recipients:
             recipients[user_id] = await _load_recipient(db, user_id)
         recipient = recipients[user_id]
-        if recipient is None:
+        claims = await _claim(db, doses, now)
+        if claims is None or recipient is None:
             continue
         message = build_dose_message(doses, account_zone(recipient.timezone))
-        claims = await _claim(db, doses, now)
-        if claims is None:
-            continue
-        delivered, emailed = await _deliver(db, recipient, message)
-        for claim in claims:
-            claim.push_delivered = delivered
-            claim.email_delivered = emailed
-        await db.commit()
+        pending.append((claims, recipient, message))
         reminded += len(doses)
+
+    limit = asyncio.Semaphore(MAX_CONCURRENT_SENDS)
+    deliveries = await asyncio.gather(
+        *(_deliver(recipient, message, limit) for _claims, recipient, message in pending)
+    )
+    for (claims, _recipient, _message), delivery in zip(pending, deliveries, strict=True):
+        for claim in claims:
+            claim.push_delivered = delivery.push_delivered
+            claim.email_delivered = delivery.email_delivered
+    await _forget_gone(db, deliveries)
+    await db.commit()
     return reminded
 
 
@@ -531,10 +624,7 @@ async def extend_reminded_accounts(db: AsyncSession, now: datetime | None = None
                     .where(PushSubscription.user_id == User.id)
                     .exists(),
                     select(ReminderPreference.user_id)
-                    .where(
-                        ReminderPreference.user_id == User.id,
-                        ReminderPreference.email_enabled.is_(True),
-                    )
+                    .where(ReminderPreference.user_id == User.id, EMAIL_REMINDERS_ON)
                     .exists(),
                 ),
             )
