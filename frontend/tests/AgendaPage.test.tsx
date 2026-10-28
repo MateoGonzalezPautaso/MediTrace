@@ -5,6 +5,8 @@ import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuthContext } from '../src/context/AuthContext';
+import { AgendaNextReminder } from '../src/features/agenda/AgendaNextReminder';
 import { AgendaPage } from '../src/features/agenda/AgendaPage';
 import { AgendaShell } from '../src/features/agenda/AgendaShell';
 import { formatFullDate, getWeekDates, localDateValue } from '../src/features/agenda/agendaCalendar';
@@ -854,3 +856,43 @@ describe('Reminders in the agenda (HU11)', () => {
 function user() {
   return userEvent.setup();
 }
+
+describe('«Hoy» is the day of the account, not of the device (N3)', () => {
+  // 12:00 UTC of 12/10: the device (west of UTC+12) is still on 12/10; Kiritimati (UTC+14) is on 13/10.
+  const NOW = new Date('2026-10-12T12:00:00Z');
+  const ACCOUNT_ZONE = 'Pacific/Kiritimati';
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('opens the account\'s today and calls it «hoy»', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    getNextReminder.mockResolvedValue({ dose: null, date: null, push_subscriptions: 0, email_enabled: false });
+    getDayDoses.mockImplementation((date: string) => Promise.resolve({ date, today: '2026-10-13', timezone: ACCOUNT_ZONE, available_until: '2100-12-31', doses: [] }));
+    const user = { id: 'cuenta', email: 'persona@example.invalid', full_name: 'Persona', is_active: true, created_at: '2026-10-01T00:00:00Z', timezone: ACCOUNT_ZONE };
+    render(
+      <AuthContext.Provider value={{ status: 'authenticated', user, login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn() }}>
+        <MemoryRouter><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>
+      </AuthContext.Provider>,
+    );
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
+    expect(getDayDoses.mock.calls[0][0]).toBe('2026-10-13');
+  });
+
+  it('says «Hoy» for a reminder due today in the account', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const next = {
+      dose: { id: 1, scheduled_at: '2026-10-12T18:00:00Z', local_time: '08:00', remind_at: '2026-10-12T18:00:00Z', remind_time: '08:00',
+        postponed: false, medication_name: 'Medicamento A', presentation: 'Comp', quantity: '1.000' },
+      date: '2026-10-13', push_subscriptions: 1, email_enabled: false,
+    };
+    render(<MemoryRouter><AgendaNextReminder today="2026-10-13" next={next} isLoading={false} error={null} onRetry={vi.fn()} /></MemoryRouter>);
+
+    expect(screen.getByText(/Hoy · 08:00/)).toBeInTheDocument();
+    expect(screen.queryByText(/Mañana/)).not.toBeInTheDocument();
+  });
+});
