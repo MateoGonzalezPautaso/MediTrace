@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     login_rate_limit: int = Field(default=5, ge=1)
     login_rate_window_seconds: int = Field(default=60, ge=1)
+    # All the logins of one address, whatever the account: trying one password
+    # against many accounts. High enough for a shared network.
+    login_ip_rate_limit: int = Field(default=30, ge=1)
+    login_ip_rate_window_seconds: int = Field(default=60, ge=1)
     register_rate_limit: int = Field(default=5, ge=1)
     register_rate_window_seconds: int = Field(default=600, ge=1)
     refresh_rate_limit: int = Field(default=30, ge=1)
