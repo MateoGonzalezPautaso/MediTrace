@@ -1,16 +1,25 @@
-"""Caregivers (HU21): the invitation of a person to follow someone's treatment.
+"""Caregivers (HU21, HU22): a person invited to follow someone's treatment.
 
 One row per person invited by one account. It starts as an invitation to an
 email address, which may not have an account yet; the person who owns that
-email accepts it from their own account (or declines it). What an accepted
-caregiver can see is HU22, and taking the access away is HU23.
+email accepts it from their own account (or declines it). The patient chooses
+which categories of their data the caregiver can see (HU22) and changes them at
+any time; taking the access away is HU23.
 """
 
 import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, String, UniqueConstraint, Uuid
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    String,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -24,6 +33,18 @@ class CaregiverLinkStatus(StrEnum):
     DECLINED = "declined"
 
 
+class CaregiverPermission(StrEnum):
+    """A category of the patient's data a caregiver may see (HU22).
+
+    The value is the name of the field in the API; the column is ``share_<value>``.
+    """
+
+    ACTIVE_TREATMENTS = "active_treatments"
+    UPCOMING_DOSES = "upcoming_doses"
+    SKIPPED_DOSES = "skipped_doses"
+    STOCK = "stock"
+
+
 class CaregiverLink(Base):
     """An invitation to be the caregiver of ``patient_id``, and the link once accepted.
 
@@ -31,6 +52,11 @@ class CaregiverLink(Base):
     person sees the invitation when they sign in with that email, and only that
     account can accept it: ``caregiver_id`` is set on acceptance. Inviting the
     same email again reuses the row, so there is one per patient and email.
+
+    The ``share_*`` columns are what the caregiver may see once they accept
+    (HU22). They start false: nothing is shared until the patient chooses it,
+    when inviting or later. They are read on every access of the caregiver, so a
+    change applies from the next one.
 
     A cancelled invitation is deleted (nothing was shared yet). Both foreign keys
     cascade: deleting either account (HU31) removes the link.
@@ -77,3 +103,22 @@ class CaregiverLink(Base):
     responded_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
+    # HU22: the categories the patient shares with this caregiver.
+    share_active_treatments: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    share_upcoming_doses: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    share_skipped_doses: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    share_stock: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+
+    def shares(self, permission: CaregiverPermission) -> bool:
+        return bool(getattr(self, f"share_{permission.value}"))
+
+    def set_share(self, permission: CaregiverPermission, value: bool) -> None:
+        setattr(self, f"share_{permission.value}", value)
