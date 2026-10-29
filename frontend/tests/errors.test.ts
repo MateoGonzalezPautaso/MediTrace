@@ -10,7 +10,10 @@ import {
   issueItemIndex,
   issuePath,
   issueRootField,
+  NETWORK_ERROR_MESSAGE,
+  TIMEOUT_ERROR_MESSAGE,
 } from '../src/services/errors';
+import { api, REQUEST_TIMEOUT_MS } from '../src/services/api';
 import type { ApiValidationIssue } from '../src/services/errors';
 import { scheduleErrorsFromIssues } from '../src/hooks/useScheduleForm';
 
@@ -106,5 +109,18 @@ describe('scheduleErrorsFromIssues', () => {
 
   it('leaves the form message empty when there are no issues', () => {
     expect(scheduleErrorsFromIssues([], ['08:00'], ['08:00']).form).toBeUndefined();
+  });
+});
+
+describe('Requests that take too long (FE-9)', () => {
+  it('says the server took too long, not that there is no connection', () => {
+    const timeout = new axios.AxiosError('timeout of 20000ms exceeded', 'ECONNABORTED');
+    expect(extractErrorMessage(timeout)).toBe(TIMEOUT_ERROR_MESSAGE);
+    expect(extractErrorMessage(new axios.AxiosError('Network Error', 'ERR_NETWORK'))).toBe(NETWORK_ERROR_MESSAGE);
+  });
+
+  it('gives every request of the API client a limit', () => {
+    expect(api.defaults.timeout).toBe(REQUEST_TIMEOUT_MS);
+    expect(REQUEST_TIMEOUT_MS).toBeGreaterThan(0);
   });
 });

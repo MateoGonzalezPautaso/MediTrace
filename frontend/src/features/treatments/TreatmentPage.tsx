@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
@@ -14,6 +14,12 @@ export function TreatmentPage() {
   const { medications, isLoading, loadError, reload } = useMedications();
   const [created, setCreated] = useState<TreatmentDetail | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // After creating, the focus goes to the result and its next step (the times), not to the empty form.
+  const successRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (created !== null) successRef.current?.focus();
+  }, [created]);
 
   function handleReload() {
     headingRef.current?.focus();
@@ -35,7 +41,7 @@ export function TreatmentPage() {
       <div aria-live="polite" aria-atomic="true">
         {created ? (
           <div className="mt-6">
-            <Alert tone="success" title="Tratamiento creado correctamente">
+            <Alert tone="success" title="Tratamiento creado correctamente" focusRef={successRef}>
               <p>
                 {created.medication.name}: {formatQuantity(created.quantity)} por toma,{' '}
                 {formatFrequency(created.frequency_hours).toLowerCase()}.

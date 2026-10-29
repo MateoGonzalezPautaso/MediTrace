@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Path, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,8 +12,12 @@ from app.core.database import get_db
 from app.core.rate_limit import RateLimitExceeded, RateLimitRule, rate_limiter
 from app.core.security import decode_access_token
 from app.models.user import User
+from app.schemas.validation import MAX_DB_ID
 from app.services.auth_service import get_user_by_id
 from app.services.consent_service import get_consent_status
+
+# An id in the path: a number past the integer column is a 422, not a database error.
+ResourceId = Annotated[int, Path(le=MAX_DB_ID)]
 
 bearer_scheme = HTTPBearer(
     auto_error=False,

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit import AuditEvent
 from app.models.dose import Dose
+from app.services.dose_service import FUTURE_DOSE_DETAIL
 from tests.integration.test_dose_api import (  # noqa: F401  set_now is a fixture
     EVERY_8_HOURS,
     TODAY,
@@ -195,7 +196,7 @@ async def test_a_dose_of_a_later_day_cannot_be_skipped(
     response = await skip(client, headers, dose["id"])
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Solo podés registrar tomas de hoy o de días anteriores."
+    assert response.json()["detail"] == FUTURE_DOSE_DETAIL
     stored = await db_session.get(Dose, dose["id"], populate_existing=True)
     assert stored is not None and stored.status == "not_registered"
 

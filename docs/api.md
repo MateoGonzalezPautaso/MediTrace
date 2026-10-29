@@ -1,13 +1,15 @@
 # API de MediTrace
 
-Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado). Este documento resume el contrato al 22/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
+Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado; `/docs`, `/redoc` y `/openapi.json` solo se publican con `ENVIRONMENT=development`). Este documento resume el contrato al 28/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
 
 ## Convenciones
 
 - **Autenticación:** `Authorization: Bearer <access_token>`. El token se obtiene en registro, login o refresh. El refresh token viaja solo en la cookie httpOnly `meditrace_refresh` (path `/api/v1/auth`), así que el cliente tiene que mandar credenciales (`withCredentials`).
 - **Consentimiento:** las escrituras de datos de salud exigen consentimiento vigente de la versión actual (ver [403 `consent_required`](#403-consent_required)).
 - **Propiedad:** un recurso de otra cuenta responde `404`, igual que uno inexistente o un medicamento eliminado.
-- **Mensajes:** `detail` siempre en español. Las respuestas de error nunca devuelven el valor recibido.
+- **Mensajes:** `detail` siempre en español, también en el 404 y el 405 de una ruta o un método que no existen. Las respuestas de error nunca devuelven el valor recibido.
+- **Ids:** un id de la ruta, o un `medication_id` del cuerpo, mayor que 2147483647 (el máximo de la columna) responde `422` «Debe ser menor o igual a 2147483647.».
+- **Encabezados:** todas las respuestas llevan `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` y `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` (salvo la documentación interactiva).
 - **401:** cualquier endpoint con Bearer responde `401` con `WWW-Authenticate: Bearer` y `{"detail": "Necesita iniciar sesión para acceder a este recurso."}` si falta el token, está vencido o es inválido, o la cuenta está deshabilitada.
 
 ## Endpoints
@@ -19,7 +21,7 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
 | POST | `/auth/register` | No | Se envía en el body | `201` `{user, token}` + cookie. Acepta `timezone` (zona IANA del navegador); si falta o no se reconoce, usa `America/Argentina/Buenos_Aires`. `user.timezone` la devuelve | `409` correo ya registrado o versión de condiciones desactualizada · `422` validación o consentimiento no otorgado · `429` |
-| POST | `/auth/login` | No | — | `200` `{user, token}` + cookie | `401` credenciales inválidas (mismo mensaje para correo inexistente) · `403` cuenta deshabilitada · `422` · `429` |
+| POST | `/auth/login` | No | — | `200` `{user, token}` + cookie | `401` credenciales inválidas (mismo mensaje para correo inexistente) · `403` cuenta deshabilitada · `422` · `429` (5 por minuto por IP y cuenta, y 30 por minuto por IP para cualquier cuenta) |
 | POST | `/auth/refresh` | Cookie | — | `200` `{user, token}` + cookie rotada | `401` sin cookie, token desconocido, vencido o reutilizado (revoca la familia) · `429` |
 | POST | `/auth/logout` | Cookie (opcional) | — | `200` `{message}` y borra la cookie | Idempotente: sin cookie o con cookie desconocida también responde `200` |
 | GET | `/auth/me` | Sí | — | `200` `UserRead` | — |
@@ -124,15 +126,15 @@ Guardar los horarios genera las tomas de hoy y de los próximos 14 días (HU08).
 | GET | `/doses?date=AAAA-MM-DD` | Sí | No | `200` `{date, today, timezone, available_until, doses}` | `422` fecha inválida o fuera de 1900–2100 |
 | GET | `/doses/history?start_date=AAAA-MM-DD&end_date=AAAA-MM-DD` | Sí | No | `200` `HistoryDosesRead`, resumen global y detalle paginado de días cerrados | `422` fechas inválidas, fuera de 1900–2100 o posteriores a ayer en la cuenta, inicio posterior al fin o paginación inválida |
 | POST | `/doses/as-needed` | Sí | Sí | `201` la toma manual (HU17) | `404` tratamiento inexistente o ajeno; `409` `client_request_id` repetido con otro contenido; `422` tratamiento que no es según necesidad, hora futura o fuera del período, cantidad inválida. Ver [HU17](#hu17-tratamientos-y-tomas-según-necesidad) |
-| POST | `/doses/{id}/taken` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada o es de un día posterior |
-| POST | `/doses/{id}/postpone` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada u omitida; `422` el recordatorio no es posterior a la toma y a este momento, pasa de 24 horas, o el cuerpo no trae exactamente uno de `minutes` y `remind_at` |
-| POST | `/doses/{id}/skipped` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como omitida o es de un día posterior; `422` motivo inválido |
+| POST | `/doses/{id}/taken` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada o todavía falta más de una hora para su horario |
+| POST | `/doses/{id}/postpone` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como realizada u omitida; `422` el recordatorio no es posterior a la toma y a este momento, pasa de 24 horas (también un instante que no entra en UTC, como el año 1 a +14:00), o el cuerpo no trae exactamente uno de `minutes` y `remind_at` |
+| POST | `/doses/{id}/skipped` | Sí | Sí | `200` la toma | `404` no existe o es de otra cuenta; `409` ya estaba registrada como omitida o todavía falta más de una hora para su horario; `422` motivo inválido |
 
-`GET /doses` devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma (`DoseRead`, compartido con el historial) trae `id`, `treatment_id`, `scheduled_at` (instante en UTC; `null` en una toma según necesidad), `occurred_at` (hora declarada de una toma según necesidad, en UTC; `null` en las programadas), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `skip_reason`, `skip_reason_label` y `skip_note` (el motivo de una omisión, o `null`), `remind_at` (cuándo se vuelve a recordar una toma pospuesta, en UTC; `null` en cualquier otro estado), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
+`GET /doses` devuelve las tomas de un día del calendario de la cuenta, en orden cronológico. Sin `date`, muestra hoy en la zona de la cuenta; `today` dice qué día es hoy en esa zona. Cada toma (`DoseRead`, compartido con el historial) trae `id`, `treatment_id`, `scheduled_at` (instante en UTC; `null` en una toma según necesidad), `occurred_at` (hora declarada de una toma según necesidad, en UTC; `null` en las programadas), `local_time` (`"HH:MM"` en la zona de la cuenta), `status` (`not_registered`, `taken`, `postponed` o `skipped`), `status_label` en español, `registered_at` (cuándo la persona registró lo que pasó, en UTC; `null` si no lo registró), `skip_reason`, `skip_reason_label` y `skip_note` (el motivo de una omisión, o `null`), `remind_at` (cuándo se vuelve a recordar una toma pospuesta, en UTC; `null` en cualquier otro estado), `registrable_from` (desde cuándo se puede registrar como realizada u omitida: una hora antes de `scheduled_at`; `null` en una toma según necesidad), `medication` embebido (con `deleted_at` si se eliminó del catálogo después) y `quantity`.
 
 - La consulta genera las tomas que faltan hasta ese día, a lo sumo 90 días después de hoy (`available_until`). Un día posterior llega con la lista vacía. Si el consentimiento no está vigente, no genera nada nuevo y muestra lo que ya existía.
 - Toda toma empieza como `not_registered` y el sistema nunca la pasa sola a `skipped` (HU14).
-- `POST /doses/{id}/taken` (HU12) la registra como realizada, sin cuerpo. `registered_at` lo pone el servidor, así que no se puede cargar un registro con otra hora. Acepta tomas de hoy, incluso de más tarde, y de días anteriores; las de un día posterior responden `409`. Es un autorreporte: no verifica la ingesta. Queda en la auditoría como `dose_taken`, sin el nombre del medicamento.
+- `POST /doses/{id}/taken` (HU12) la registra como realizada, sin cuerpo. `registered_at` lo pone el servidor, así que no se puede cargar un registro con otra hora. Acepta tomas desde una hora antes de su horario (`registrable_from`) y de días anteriores; antes responde `409` «Todavía no podés registrar esta toma: se habilita una hora antes de su horario. Mientras tanto, podés posponerla.». Una toma registrada antes de hora cuenta como la de su turno: si después cambian los horarios, no se genera otra toma para ese mismo turno. Es un autorreporte: no verifica la ingesta. Queda en la auditoría como `dose_taken`, sin el nombre del medicamento.
 - `POST /doses/{id}/postpone` (HU13) la pospone: queda `postponed`, **no** se registra como realizada y se vuelve a recordar en `remind_at`. El cuerpo lleva uno solo de `{"minutes": 15}` (de 1 a 1440, contados desde ahora o desde el horario de la toma, lo que sea más tarde) o `{"remind_at": …}` (instante con zona horaria, posterior a la toma y a este momento, y a lo sumo 24 horas después). Acepta tomas de cualquier día, antes o después de su horario, y se puede volver a posponer para mover el aviso. `registered_at` guarda cuándo se pospuso. La auditoría guarda `dose_postponed`.
 - `POST /doses/{id}/skipped` (HU14) la registra como omitida. El cuerpo es opcional: `{"reason": …, "note": …}`. `reason` es uno de `forgot` («Me la olvidé»), `not_available` («No la tenía»), `unwanted_effect` («Efecto no deseado»), `professional_advice` («Indicación profesional») u `other` («Otro»), o `null` sin motivo. `note` es el texto del motivo `other`, obligatorio con ese motivo y de hasta 200 caracteres; con cualquier otro responde `422` en `note`. Las mismas reglas de fecha que una toma realizada. Una toma omitida no cuenta como realizada: registrar uno de los dos estados reemplaza al otro, y registrarla como realizada borra el motivo. Una toma pospuesta (HU13) también se puede registrar como omitida, y pierde el recordatorio (`remind_at` vuelve a `null`). La auditoría guarda `dose_skipped` sin el motivo ni el texto.
 
@@ -179,21 +181,24 @@ La consulta se integra en la ruta protegida `/historial`, con dashboard y listad
 
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
-| GET | `/reminders/settings` | Sí | No | `200` `{email_enabled, email, push_subscriptions, channels}` | — |
-| PUT | `/reminders/settings` | Sí | No | `200` igual que el GET | `409` el servidor no puede enviar correos; `422` falta el correo o no es válido |
-| POST | `/reminders/push-subscriptions` | Sí | No | `201` igual que el GET | `409` el servidor no tiene claves de Web Push; `422` suscripción inválida (`endpoint` tiene que ser https) |
+| GET | `/reminders/settings` | Sí | No | `200` `{email_enabled, email, email_verified, push_subscriptions, channels}` | — |
+| PUT | `/reminders/settings` | Sí | No | `200` igual que el GET | `409` el servidor no puede enviar correos; `422` falta el correo o no es válido; `429` demasiados enlaces de confirmación |
+| POST | `/reminders/email/confirmation` | Sí | No | `200` igual que el GET; vuelve a mandar el enlace de confirmación | `409` no hay correo pendiente de confirmar o no se pueden enviar correos; `429` más de 3 por hora |
+| POST | `/reminders/email/confirm` | No | No | `200` `{email}`, el correo confirmado | `400` el enlace no es válido, ya se usó o venció |
+| POST | `/reminders/push-subscriptions` | Sí | No | `201` igual que el GET | `409` el servidor no tiene claves de Web Push; `422` suscripción inválida (`endpoint` tiene que ser https y de un servicio de push conocido) |
 | DELETE | `/reminders/push-subscriptions` | Sí | No | `204` | — |
 | POST | `/reminders/test` | Sí | No | `200` `{push_delivered, email_delivered}` | `409` no hay ningún canal activado; `429` más de 3 pruebas en 10 minutos |
 | GET | `/reminders/next` | Sí | No | `200` `{dose, date, push_subscriptions, email_enabled}` | — |
 
-Recordatorios de tomas (HU11). Cuando llega el horario de una toma `not_registered`, o la hora a la que se pospuso una toma `postponed` (HU13), el backend manda una notificación a cada navegador donde la persona las activó (Web Push) y, si lo pidió, un correo. Ambos dicen medicamento, presentación, cantidad y horario, y enlazan a `/agenda?fecha=AAAA-MM-DD&toma={id}`. El recordatorio **no cambia la toma**: conserva su estado hasta que la persona registra qué pasó.
+Recordatorios de tomas (HU11). Cuando llega el horario de una toma `not_registered`, o la hora a la que se pospuso una toma `postponed` (HU13), el backend manda una notificación a cada navegador donde la persona las activó (Web Push) y, si lo pidió y confirmó el correo, un correo. La notificación dice solo la hora y no nombra el medicamento («Es hora de tu toma de las 08:00» / «Abrí tu agenda para ver qué te toca y registrar la toma.»), porque se ve en la pantalla bloqueada; el correo dice medicamento, presentación, cantidad y horario. Ambos enlazan a `/agenda?fecha=AAAA-MM-DD&toma={id}`. El recordatorio **no cambia la toma**: conserva su estado hasta que la persona registra qué pasó.
 
 - `channels` dice qué puede enviar el servidor: `push_available` y `push_public_key` (clave VAPID para `PushManager.subscribe`) salen de `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`; `email_available`, de `SMTP_HOST` junto con `MAIL_FROM` o `SMTP_USERNAME`. Sin configuración el canal figura como no disponible.
 - `email` es el correo de los recordatorios: si nunca se guardó, el de la cuenta. El correo está apagado por defecto porque saca el nombre del medicamento de la app. `PUT` con `email_enabled: false` y sin `email` lo apaga y conserva el correo guardado.
-- `POST /reminders/push-subscriptions` recibe lo que devuelve `PushSubscription.toJSON()` (`{endpoint, keys: {p256dh, auth}}`). El mismo navegador no se duplica; si lo había suscripto otra cuenta, pasa a la cuenta con sesión. `DELETE` recibe `{endpoint}` en el cuerpo; si no estaba, no hace nada.
+- Un correo nuevo, o uno que todavía no se confirmó, recibe un enlace a `/confirmar-correo?token=…` (vale 24 horas, se guarda solo su hash). Hasta abrirlo, `email_verified` es `false` y no sale ningún recordatorio por correo. `POST /reminders/email/confirm` con `{token}` lo confirma; no pide sesión, porque el enlace se puede abrir en otro dispositivo. Cambiar el correo vuelve a pedir la confirmación. La auditoría guarda `reminder_email_confirmation_sent` y `reminder_email_confirmed`, sin el correo.
+- `POST /reminders/push-subscriptions` recibe lo que devuelve `PushSubscription.toJSON()` (`{endpoint, keys: {p256dh, auth}}`). Solo se aceptan endpoints https de los servicios de push de los navegadores (Google, Mozilla, Apple y Microsoft): el servidor nunca le hace pedidos a otra dirección. Cada cuenta guarda hasta 10 navegadores; al suscribir uno más se olvida el más viejo. El mismo navegador no se duplica; si lo había suscripto otra cuenta, pasa a la cuenta con sesión (el frontend, además, lo desuscribe al cambiar de cuenta o cerrar sesión). `DELETE` recibe `{endpoint}` en el cuerpo; si no estaba, no hace nada.
 - `POST /reminders/test` manda un aviso que no corresponde a ninguna toma, para comprobar los canales.
-- `GET /reminders/next` devuelve el próximo recordatorio de los próximos 7 días que todavía no salió, de una toma sin registrar o pospuesta (`dose` con `id`, `scheduled_at`, `local_time`, `remind_at`, `remind_time`, `postponed`, `medication_name`, `presentation`, `quantity`; `date`, el día del recordatorio en el calendario de la cuenta), o `null`.
-- Las tomas de varias medicaciones a la misma hora van en un solo aviso. Cada toma se recuerda una vez a su horario y una vez más cada vez que se pospone; tomada u omitida, ya no se recuerda. Un recordatorio con más de `REMINDER_GRACE_MINUTES` (30) de atraso ya no se recuerda, para no mandar avisos viejos después de una caída del servidor. Sin consentimiento vigente no sale ningún recordatorio.
+- `GET /reminders/next` devuelve el próximo recordatorio de los próximos 7 días que todavía no salió, de una toma sin registrar o pospuesta (`dose` con `id`, `scheduled_at`, `local_time`, `remind_at`, `remind_time`, `postponed`, `medication_name`, `presentation`, `quantity`; `date`, el día del recordatorio en el calendario de la cuenta). Si no hay ninguno, `dose` y `date` llegan en `null`; `push_subscriptions` y `email_enabled` vienen siempre.
+- Las tomas de varias medicaciones a la misma hora van en un solo aviso. Cada toma se recuerda una vez a su horario y una vez más cada vez que se pospone; tomada u omitida, ya no se recuerda. Un recordatorio con más de `REMINDER_GRACE_MINUTES` (30) de atraso ya no se recuerda, para no mandar avisos viejos después de una caída del servidor. Sin consentimiento vigente no sale ningún recordatorio. Los envíos de distintas cuentas van en paralelo (hasta 20 a la vez) y sin tener la base ocupada, así que un servicio de push lento no atrasa a las demás cuentas.
 - Activar o desactivar canales queda en la auditoría (`reminder_settings_updated`, `push_subscription_added`, `push_subscription_removed`), sin correos ni endpoints.
 
 ### Cuidadores (`/caregivers`)
@@ -238,7 +243,7 @@ Retry-After: 42
 {"detail": "Demasiados intentos. Esperá unos minutos y volvé a intentar."}
 ```
 
-`Retry-After` está en segundos. Aplica a `/auth/register`, `/auth/login`, `/auth/refresh` y `/reminders/test` (por cuenta).
+`Retry-After` está en segundos. Aplica a `/auth/register`, `/auth/login`, `/auth/refresh`, `/reminders/test` y a los enlaces de confirmación del correo (estos dos, por cuenta).
 
 ### 422 validación
 
@@ -267,7 +272,7 @@ En el backend, una regla de negocio usa `validation_error(...)` de `app/api/erro
 
 ### Resto de errores
 
-`401`, `404` y `409` devuelven `{"detail": "<texto>"}`.
+`400`, `401`, `404`, `405` y `409` devuelven `{"detail": "<texto>"}`. Un error inesperado responde `500` `{"detail": "Tuvimos un problema en el servidor. Probá de nuevo en unos minutos."}`, con los encabezados de CORS, para que el navegador no lo confunda con un problema de conexión.
 
 ## Paginación
 

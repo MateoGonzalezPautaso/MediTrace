@@ -13,10 +13,11 @@ interface AgendaNextReminderProps {
   onRetry: () => void;
   /** Bloque compacto de la vista Semana; sin él, el panel destacado de la vista Día. */
   compact?: boolean;
+  /** Hoy en el calendario de la cuenta (`day.today`); sin él, el del dispositivo. */
+  today?: string;
 }
 
-function dayLabel(date: string): string {
-  const today = localDateValue(new Date());
+function dayLabel(date: string, today: string): string {
   if (date === today) return 'Hoy';
   if (date === shiftDate(today, 1)) return 'Mañana';
   const label = formatFullDate(date);
@@ -31,7 +32,7 @@ function channelsText(next: NextReminder): string | null {
 }
 
 /** «Próximo recordatorio» de la agenda (HU11): la próxima toma sin registrar y por dónde llega el aviso. */
-export function AgendaNextReminder({ next, isLoading, error, onRetry, compact = false }: AgendaNextReminderProps) {
+export function AgendaNextReminder({ next, isLoading, error, onRetry, compact = false, today = localDateValue(new Date()) }: AgendaNextReminderProps) {
   const titleId = compact ? 'agenda-week-reminder-title' : 'agenda-reminder-title';
   const dose = next?.dose ?? null;
   const channels = next === null ? null : channelsText(next);
@@ -52,7 +53,7 @@ export function AgendaNextReminder({ next, isLoading, error, onRetry, compact = 
     content = (
       <>
         <p className="agenda-reminder-dose">
-          <time dateTime={dose.remind_at}>{dayLabel(next.date)} · {dose.remind_time}</time>
+          <time dateTime={dose.remind_at}>{dayLabel(next.date, today)} · {dose.remind_time}</time>
         </p>
         <p className="agenda-reminder-medication">{dose.medication_name} · {dose.presentation}</p>
         <p>Cantidad: {formatQuantity(dose.quantity)}</p>

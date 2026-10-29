@@ -1,6 +1,6 @@
 from fastapi import APIRouter, status
 
-from app.api.deps import ConsentedUser, CurrentUser, DbSession, enforce_rate_limit
+from app.api.deps import ConsentedUser, CurrentUser, DbSession, ResourceId, enforce_rate_limit
 from app.core.config import get_settings
 from app.core.rate_limit import RateLimitRule
 from app.schemas.caregiver import (
@@ -68,7 +68,9 @@ async def invite_caregiver(
         409: {"description": "La persona ya aceptó la invitación."},
     },
 )
-async def cancel_invitation(invitation_id: int, db: DbSession, current_user: CurrentUser) -> None:
+async def cancel_invitation(
+    invitation_id: ResourceId, db: DbSession, current_user: CurrentUser
+) -> None:
     """Cancela una invitación pendiente, o quita de la lista una que no fue aceptada.
 
     No exige consentimiento vigente: dejar de compartir tiene que ser siempre posible.
@@ -93,7 +95,7 @@ async def list_cared_people(db: DbSession, current_user: CurrentUser) -> list[Ca
     },
 )
 async def accept_invitation(
-    invitation_id: int, db: DbSession, current_user: ConsentedUser
+    invitation_id: ResourceId, db: DbSession, current_user: ConsentedUser
 ) -> CaredPersonRead:
     """Acepta una invitación dirigida al correo de tu cuenta y te vincula como cuidador."""
     return await caregiver_service.accept(db, current_user, invitation_id)
@@ -108,6 +110,8 @@ async def accept_invitation(
         409: {"description": "La invitación ya fue respondida."},
     },
 )
-async def decline_invitation(invitation_id: int, db: DbSession, current_user: CurrentUser) -> None:
+async def decline_invitation(
+    invitation_id: ResourceId, db: DbSession, current_user: CurrentUser
+) -> None:
     """Rechaza una invitación. Quien te invitó la ve como no aceptada."""
     await caregiver_service.decline(db, current_user, invitation_id)

@@ -9,6 +9,8 @@ declare module 'axios' {
   }
 }
 
+export const REQUEST_TIMEOUT_MS = 20_000;
+
 export const API_BASE_URL: string = import.meta.env.VITE_API_URL ?? '/api/v1';
 
 export const api = axios.create({
@@ -17,6 +19,8 @@ export const api = axios.create({
   // El refresh token viaja en una cookie httpOnly: sin esto el navegador no la
   // manda y /auth/refresh siempre responde 401.
   withCredentials: true,
+  // Without a limit, a hung server leaves «Guardando…» on screen for minutes.
+  timeout: REQUEST_TIMEOUT_MS,
 });
 
 /**

@@ -24,6 +24,7 @@ from html import escape
 from pywebpush import WebPushException, webpush
 
 from app.core.config import get_settings
+from app.schemas.reminder import is_push_service_url
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +101,13 @@ def _send_push_blocking(subscription: PushTarget, message: ReminderMessage) -> P
 
 
 async def send_push(subscription: PushTarget, message: ReminderMessage) -> PushOutcome:
-    """Send ``message`` to one browser. Requires the VAPID keys (``push_configured``)."""
+    """Send ``message`` to one browser. Requires the VAPID keys (``push_configured``).
+
+    A subscription that does not point at a known push service (saved before the
+    API checked it) is never contacted and is reported gone, so it gets deleted.
+    """
+    if not is_push_service_url(subscription.endpoint):
+        return PushOutcome.GONE
     return await asyncio.to_thread(_send_push_blocking, subscription, message)
 
 

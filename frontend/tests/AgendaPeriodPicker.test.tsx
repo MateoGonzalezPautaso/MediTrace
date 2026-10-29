@@ -2,8 +2,9 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { StrictMode, useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
+import { AuthContext } from '../src/context/AuthContext';
 import { AgendaPeriodPicker } from '../src/features/agenda/AgendaPeriodPicker';
 import { dateInSelectedWeek, formatFullDate, getMonthWeeks, shiftMonth } from '../src/features/agenda/agendaCalendar';
 import type { AgendaView } from '../src/features/agenda/useAgendaView';
@@ -65,6 +66,30 @@ describe('Unified agenda period picker', () => {
     await user.click(trigger);
     expect(within(screen.getByRole('dialog')).getByLabelText('Año')).toHaveValue('2026');
     expect(within(screen.getByRole('dialog')).getByLabelText('Mes')).toHaveValue('9');
+  });
+
+  const ACCOUNT = { id: 'cuenta', email: 'persona@example.invalid', full_name: 'Persona', is_active: true, created_at: '2025-03-01T00:00:00Z', timezone: 'UTC' };
+  function renderWithAccount(initialDate?: string) {
+    return render(
+      <AuthContext.Provider value={{ status: 'authenticated', user: ACCOUNT, login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn() }}>
+        <Picker initialDate={initialDate} />
+      </AuthContext.Provider>,
+    );
+  }
+
+  it('offers a short list of years: from the account start to next year (A11Y-12)', async () => {
+    renderWithAccount();
+    const { dialog } = await openPicker();
+    const years = within(within(dialog).getByLabelText('Año')).getAllByRole('option').map((option) => option.textContent);
+    expect(years).toEqual(['2025', '2026', '2027']);
+  });
+
+  it('keeps the year on screen in the list when it is out of that range', async () => {
+    renderWithAccount('2020-05-15');
+    const { dialog } = await openPicker();
+    const years = within(within(dialog).getByLabelText('Año')).getAllByRole('option').map((option) => option.textContent);
+    expect(years).toEqual(['2020', '2021', '2022', '2023', '2024', '2025', '2026', '2027']);
+    expect(within(dialog).getByLabelText('Año')).toHaveValue('2020');
   });
 
   it('selects weeks across years and returns focus after clicking a row', async () => {

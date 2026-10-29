@@ -3,10 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { Button } from '../../components/ui/Button';
 
-const REDIRECT_DELAY_SECONDS = 5;
+// WCAG 2.2.1: at least 20 seconds, enough to hear the message and reach «Quedarme».
+export const REDIRECT_DELAY_SECONDS = 20;
 
 /**
- * After a registration: goes to login after five seconds, unless the person stops
+ * After a registration: goes to login after twenty seconds, unless the person stops
  * it to keep reading (WCAG 2.2.1). The login link is always there to go earlier.
  */
 export function RegistrationCountdown() {

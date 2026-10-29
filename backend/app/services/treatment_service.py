@@ -200,22 +200,35 @@ async def update_treatment(
         if spacing_problem is not None:
             raise validation_error(("times",), spacing_problem)
 
-    if any(
-        field in changes and changes[field] != getattr(treatment, field) for field in _SHOWN_FIELDS
-    ):
+    def changed(field: str) -> bool:
+        return field in changes and changes[field] != getattr(treatment, field)
+
+    if any(changed(field) for field in _SHOWN_FIELDS):
+        # The days nobody opened had the old medication too: create their doses first.
+        await dose_service.fill_unopened_days(db, user, treatment)
         await dose_service.fix_history(db, treatment)
+
+    # The edit screen sends every field, the times included, even when only the
+    # quantity changed: only a real change rebuilds the doses, so a postponed dose
+    # keeps its new reminder.
+    times_changed = "times" in changes and sorted(times) != sorted(previous_times)
+    rule_changed = any(changed(field) for field in _DOSE_FIELDS)
+    period_changed = changed("start_date") or changed("end_date")
 
     previous_rule = dose_service.DoseRule.of(treatment)
     for field, value in changes.items():
         if field != "times":
             setattr(treatment, field, value)
 
-    if "times" in changes:
+    if times_changed:
         await _replace_times(db, treatment.id, times)
+
+    if period_changed:
+        await dose_service.drop_unregistered_outside_period(db, user, treatment)
 
     # Rebuild only when something that decides the due instants changed and there
     # are times to schedule; without a schedule there is nothing to regenerate.
-    if times and ("times" in changes or any(field in changes for field in _DOSE_FIELDS)):
+    if times and (times_changed or rule_changed):
         await dose_service.regenerate_doses(
             db,
             user,

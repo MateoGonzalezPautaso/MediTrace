@@ -418,7 +418,7 @@ async def test_medication_and_quantity_changes_keep_the_history(client: AsyncCli
 async def test_a_dose_registered_ahead_keeps_its_medication(
     client: AsyncClient, set_now: SetNow
 ) -> None:
-    set_now(datetime(2026, 10, 12, 12, tzinfo=timezone.utc))  # 09:00 in Buenos Aires
+    set_now(datetime(2026, 10, 12, 18, 30, tzinfo=timezone.utc))  # 15:30 in Buenos Aires
     headers = await register(client)
     other = await add_medication(client, headers, "Otro medicamento")
     treatment_id = await add_treatment(client, headers, times=EVERY_8_HOURS)
@@ -618,3 +618,132 @@ async def test_the_update_is_audited_with_ids_only(client: AsyncClient) -> None:
     assert latest["resource_type"] == "treatment"
     assert latest["resource_id"] == str(treatment_id)
     assert latest["action_label"] == "Modificación de un tratamiento"
+
+
+# --- Audit 21/10: what an edit must not change -------------------------------
+
+
+def edit_screen_payload(
+    medication_id: int, times: list[str], quantity: str, start_date: date
+) -> dict[str, Any]:
+    """What the «Editar» screen sends: every field, the times included."""
+    return {
+        "medication_id": medication_id,
+        "quantity": quantity,
+        "frequency_hours": 24,
+        "start_date": start_date.isoformat(),
+        "end_date": None,
+        "is_continuous": True,
+        "times": times,
+    }
+
+
+async def postpone_the_22_dose(client: AsyncClient, headers: dict[str, str]) -> dict[str, Any]:
+    doses = (await agenda(client, headers, TODAY))["doses"]
+    dose = next(d for d in doses if d["local_time"] == "22:00")
+    response = await client.post(
+        f"/api/v1/doses/{dose['id']}/postpone", headers=headers, json={"minutes": 60}
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+async def test_saving_the_edit_screen_keeps_a_dose_postponed_ahead_of_its_time(
+    client: AsyncClient,
+) -> None:
+    """At 21:30 the 22:00 dose is postponed to 23:00; then only the quantity changes."""
+    headers = await register(client)
+    medication_id = await add_medication(client, headers)
+    start = TODAY - timedelta(days=5)
+    treatment_id = await add_treatment(
+        client, headers, medication_id=medication_id, frequency_hours=24, times=["22:00"],
+        start_date=start,
+    )
+    postponed = await postpone_the_22_dose(client, headers)
+
+    response = await patch(
+        client, headers, treatment_id, edit_screen_payload(medication_id, ["22:00"], "2", start)
+    )
+
+    assert response.status_code == 200
+    [dose] = (await agenda(client, headers, TODAY))["doses"]
+    assert (dose["status"], dose["remind_at"]) == ("postponed", postponed["remind_at"])
+
+
+async def test_saving_the_same_times_again_keeps_a_postponed_dose(client: AsyncClient) -> None:
+    headers = await register(client)
+    treatment_id = await add_treatment(client, headers, frequency_hours=24, times=["22:00"])
+    await postpone_the_22_dose(client, headers)
+
+    response = await client.put(
+        f"{URL}/{treatment_id}/schedule", headers=headers, json={"times": ["22:00"]}
+    )
+
+    assert response.status_code == 200
+    [dose] = (await agenda(client, headers, TODAY))["doses"]
+    assert dose["status"] == "postponed"
+
+
+async def test_days_nobody_opened_keep_the_medication_they_had(
+    client: AsyncClient, set_now: SetNow
+) -> None:
+    """The agenda was opened on day 1 only; on day 20 the medication changes."""
+    set_now(datetime(2026, 10, 12, 15, tzinfo=timezone.utc))  # 12:00 in Buenos Aires
+    headers = await register(client)
+    second = await add_medication(client, headers, "Medicamento Nuevo")
+    treatment_id = await add_treatment(
+        client, headers, frequency_hours=24, times=["08:00"], start_date=TODAY
+    )
+    await agenda(client, headers, TODAY)
+    later = TODAY + timedelta(days=20)
+    set_now(datetime(later.year, later.month, later.day, 15, tzinfo=timezone.utc))
+
+    response = await patch(client, headers, treatment_id, {"medication_id": second})
+
+    assert response.status_code == 200
+    for offset in (5, 15, 18, 20):
+        [dose] = (await agenda(client, headers, TODAY + timedelta(days=offset)))["doses"]
+        assert dose["medication"]["name"] == "Medicamento Demo", offset
+    [tomorrow] = (await agenda(client, headers, later + timedelta(days=1)))["doses"]
+    assert tomorrow["medication"]["name"] == "Medicamento Nuevo"
+
+
+async def test_ending_the_treatment_yesterday_drops_the_doses_after_it(
+    client: AsyncClient, set_now: SetNow
+) -> None:
+    """At 12:00 the treatment ends «yesterday»: today's doses never belonged to it."""
+    set_now(datetime(2026, 10, 12, 15, tzinfo=timezone.utc))  # 12:00 in Buenos Aires
+    headers = await register(client)
+    treatment_id = await add_treatment(
+        client, headers, frequency_hours=12, times=["08:00", "20:00"],
+        start_date=TODAY - timedelta(days=2),
+    )
+    yesterday = TODAY - timedelta(days=1)
+    assert local_times(await agenda(client, headers, TODAY)) == ["08:00", "20:00"]
+
+    response = await patch(
+        client, headers, treatment_id, {"is_continuous": False, "end_date": yesterday.isoformat()}
+    )
+
+    assert response.status_code == 200
+    assert (await agenda(client, headers, TODAY))["doses"] == []
+
+
+async def test_a_later_start_drops_unregistered_doses_before_it_and_keeps_records(
+    client: AsyncClient, set_now: SetNow
+) -> None:
+    set_now(datetime(2026, 10, 12, 15, tzinfo=timezone.utc))  # 12:00 in Buenos Aires
+    headers = await register(client)
+    treatment_id = await add_treatment(client, headers, start_date=TODAY - timedelta(days=2))
+    today = (await agenda(client, headers, TODAY))["doses"]
+    assert local_times({"doses": today}) == ["00:00", "08:00", "16:00"]
+    taken = await client.post(f"/api/v1/doses/{today[1]['id']}/taken", headers=headers)
+    assert taken.status_code == 200
+
+    tomorrow = TODAY + timedelta(days=1)
+    response = await patch(client, headers, treatment_id, {"start_date": tomorrow.isoformat()})
+
+    assert response.status_code == 200
+    kept = (await agenda(client, headers, TODAY))["doses"]
+    assert [(d["local_time"], d["status"]) for d in kept] == [("08:00", "taken")]
+    assert local_times(await agenda(client, headers, tomorrow)) == ["00:00", "08:00", "16:00"]

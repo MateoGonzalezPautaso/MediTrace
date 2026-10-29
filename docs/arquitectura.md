@@ -63,7 +63,9 @@ frontend/src/
 ├── services/               api.ts (cliente Axios + interceptores), accessTokenStore, refreshLock,
 │                           errors.ts y un servicio por recurso
 ├── hooks/                  lógica de formularios y datos (useMedications, useTreatmentForm, …)
-├── features/               pantallas por dominio: auth, home, agenda, doses, medications, treatments, privacy
+├── features/               pantallas por dominio: auth, home, agenda, doses, medications, treatments, privacy, caregivers
+│                           (stock y summary, con solo `.gitkeep`, están reservadas; el registro de tomas vive en agenda)
+├── components/accessibility/ reservada (.gitkeep)
 ├── components/layout/      MainLayout, ProtectedRoute
 ├── components/ui/          Button, TextField, TimeField, Alert, ConsentCheckbox
 ├── types/                  contratos de la API
@@ -119,7 +121,7 @@ En el frontend:
 
 ## Consentimiento
 
-- El registro exige `consent: {granted: true, policy_version}` con la versión vigente (`app/core/privacy.py`, hoy `1.0`). Cuenta, consentimiento y refresh token se guardan en la misma transacción.
+- El registro exige `consent: {granted: true, policy_version}` con la versión vigente (`app/core/privacy.py`, hoy `1.1`). Cuenta, consentimiento y refresh token se guardan en la misma transacción.
 - `consent_records` es un registro de **solo agregado**: aceptar o revocar agrega una fila; nunca se modifica ni se borra. El estado actual es la última fila. Las escrituras de una cuenta se serializan con `SELECT … FOR UPDATE` sobre el usuario.
 - **Aplicación:** todo endpoint que crea, modifica o borra medicamentos, tratamientos u horarios, o que registra una toma, depende de `ConsentedUser`. Sin consentimiento vigente de la versión actual responde `403` con `code: "consent_required"`. La lectura sigue disponible después de revocar, porque el aviso de revocación lo promete.
 - El frontend detecta ese código con `isConsentRequiredError` y muestra un enlace a `/privacidad`; aceptar sigue siendo una acción explícita.
@@ -128,7 +130,7 @@ En el frontend:
 ## Límite de intentos
 
 - Ventana deslizante en memoria (`app/core/rate_limit.py`), por proceso: con varios workers o réplicas el límite se multiplica y habría que pasar a un almacén compartido.
-- Valores por defecto: login 5 por minuto por IP + correo; registro 5 cada 10 minutos por IP; refresh 30 por minuto por IP. Configurables por variables de entorno y desactivables con `RATE_LIMIT_ENABLED=false`.
+- Valores por defecto: login 5 por minuto por IP + correo, y 30 por minuto por IP sea cual sea la cuenta; registro 5 cada 10 minutos por IP; refresh 30 por minuto por IP; invitaciones a cuidadores 10 por hora por cuenta; prueba de recordatorios 3 cada 10 minutos por cuenta (`REMINDER_TEST_RATE_LIMIT`, `REMINDER_TEST_RATE_WINDOW_SECONDS`); enlaces de confirmación del correo de recordatorios 3 por hora por cuenta. Configurables por variables de entorno y desactivables con `RATE_LIMIT_ENABLED=false`.
 - Al superar el límite: `429` con encabezado `Retry-After` (segundos). Un intento rechazado no se cuenta.
 - La clave usa `request.client.host`: detrás de un proxy hay que reenviar la IP real (`--proxy-headers`).
 

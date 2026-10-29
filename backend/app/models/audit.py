@@ -28,6 +28,8 @@ class AuditAction(StrEnum):
     DOSE_SKIPPED = "dose_skipped"
     DOSE_POSTPONED = "dose_postponed"
     REMINDER_SETTINGS_UPDATED = "reminder_settings_updated"
+    REMINDER_EMAIL_CONFIRMATION_SENT = "reminder_email_confirmation_sent"
+    REMINDER_EMAIL_CONFIRMED = "reminder_email_confirmed"
     PUSH_SUBSCRIPTION_ADDED = "push_subscription_added"
     PUSH_SUBSCRIPTION_REMOVED = "push_subscription_removed"
     CAREGIVER_INVITED = "caregiver_invited"

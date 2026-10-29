@@ -9,6 +9,7 @@ import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { useReminderSettings } from '../../hooks/useReminderSettings';
 import type { Feedback } from '../../hooks/useReminderSettings';
 import { cn } from '../../utils/cn';
+import { needsHomeScreenForPush } from '../../utils/pushNotifications';
 import type { PushSupport } from '../../utils/pushNotifications';
 
 interface PushStatus {
@@ -20,6 +21,13 @@ interface PushStatus {
 function pushStatus(support: PushSupport, serverAvailable: boolean, subscribed: boolean): PushStatus {
   if (!serverAvailable) {
     return { label: 'No disponibles', help: 'El servidor de MediTrace todavía no tiene configuradas las notificaciones del navegador. Podés usar el correo y la agenda.', active: false };
+  }
+  if (support === 'unsupported' && needsHomeScreenForPush()) {
+    return {
+      label: 'En iPhone y iPad, desde la pantalla de inicio',
+      help: 'Agregá MediTrace a la pantalla de inicio: en Safari, tocá Compartir y después «Agregar a inicio». Abrí MediTrace desde ese ícono y activalas acá. Mientras tanto, podés usar el correo y la agenda.',
+      active: false,
+    };
   }
   if (support === 'unsupported') {
     return { label: 'Este navegador no las admite', help: 'Probá con otro navegador actualizado o usá el correo y la agenda.', active: false };
@@ -35,11 +43,15 @@ function pushStatus(support: PushSupport, serverAvailable: boolean, subscribed: 
     };
   }
   if (subscribed) {
-    return { label: 'Activadas en este navegador', help: 'Este navegador muestra un aviso cuando corresponde una toma, aunque MediTrace esté cerrado, siempre que el navegador esté abierto y tengas la sesión iniciada en él. Activalas en cada navegador donde quieras recibirlas.', active: true };
+    return {
+      label: 'Activadas en este navegador',
+      help: 'Este navegador muestra un aviso cuando corresponde una toma, aunque MediTrace esté cerrado, siempre que el navegador esté abierto. El aviso dice solo la hora; qué medicamento te toca lo ves en la agenda. Si cerrás la sesión o entra otra cuenta en este navegador, deja de recibirlos. Activalas en cada navegador donde quieras recibirlas.',
+      active: true,
+    };
   }
   return {
     label: support === 'granted' ? 'Desactivadas en este navegador' : 'Navegador compatible · permiso no solicitado',
-    help: 'Necesitan tu permiso. Funcionan en cada navegador donde las actives, también con MediTrace cerrado.',
+    help: 'Necesitan tu permiso. Funcionan en cada navegador donde las actives, también con MediTrace cerrado. El aviso dice solo la hora de la toma, sin el medicamento.',
     active: false,
   };
 }
@@ -71,7 +83,8 @@ export function ReminderSettings() {
   const push = settings === null ? null : pushStatus(reminders.support, settings.channels.push_available, reminders.browserSubscribed);
   const canRequestPush = settings !== null && settings.channels.push_available && (reminders.support === 'default' || reminders.support === 'granted');
   const emailAvailable = settings?.channels.email_available ?? false;
-  const hasChannel = settings !== null && (settings.push_subscriptions > 0 || settings.email_enabled);
+  const emailPending = settings !== null && settings.email_enabled && !settings.email_verified;
+  const hasChannel = settings !== null && (settings.push_subscriptions > 0 || (settings.email_enabled && settings.email_verified));
 
   return (
     <section className="privacy-card" aria-labelledby="reminders-title">
@@ -136,6 +149,19 @@ export function ReminderSettings() {
                   <TextField appearance="brand" label="Correo para los recordatorios" name="reminder-email" type="email" autoComplete="email"
                     value={reminders.email} onChange={reminders.setEmail} error={reminders.emailError} isSubmitting={reminders.saving}
                     inputRef={emailInputRef} />
+                </div>
+              ) : null}
+              {emailPending && !reminders.emailChanged ? (
+                <div className="mt-4">
+                  <p id="reminder-email-pending" className="reminder-state"><Mail size={18} aria-hidden="true" /> Falta confirmar {settings.email}</p>
+                  <p id="reminder-email-pending-help" className="mt-2 text-sm text-muted">
+                    Te mandamos un correo con un enlace. Hasta que lo abras no te llegan recordatorios por correo, así un error de tipeo no le manda tus datos a otra persona.
+                  </p>
+                  <Button appearance="brand" variant="secondary" className="mt-3" aria-disabled={reminders.resending || undefined}
+                    aria-describedby="reminder-email-pending-help" onClick={() => void reminders.resendConfirmation()}>
+                    {reminders.resending ? 'Enviando…' : 'Reenviar el enlace'}
+                  </Button>
+                  <div className="mt-2"><FeedbackText feedback={reminders.resendFeedback} /></div>
                 </div>
               ) : null}
               {reminders.saveFeedback?.tone === 'error' ? (

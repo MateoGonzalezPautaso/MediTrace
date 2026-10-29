@@ -14,7 +14,7 @@ from pydantic import (
 
 from app.schemas.medication import MedicationRead
 from app.schemas.schedule import normalize_times
-from app.schemas.validation import field_error
+from app.schemas.validation import MAX_DB_ID, field_error
 
 if TYPE_CHECKING:
     from app.models.treatment import Treatment
@@ -30,7 +30,7 @@ DATE_OUT_OF_RANGE_DETAIL = "Ingresá una fecha entre el año 2000 y el 2100."
 class TreatmentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    medication_id: Annotated[int, Field(strict=True, gt=0)]
+    medication_id: Annotated[int, Field(strict=True, gt=0, le=MAX_DB_ID)]
     quantity: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=3)]
     schedule_type: Literal["fixed", "as_needed"] = "fixed"
     frequency_hours: Annotated[int | None, Field(strict=True, ge=1, le=MAX_FREQUENCY_HOURS)] = None
@@ -83,7 +83,7 @@ class TreatmentUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    medication_id: Annotated[int | None, Field(strict=True, gt=0)] = None
+    medication_id: Annotated[int | None, Field(strict=True, gt=0, le=MAX_DB_ID)] = None
     quantity: Annotated[Decimal | None, Field(gt=0, max_digits=12, decimal_places=3)] = None
     frequency_hours: Annotated[int | None, Field(strict=True, ge=1, le=MAX_FREQUENCY_HOURS)] = None
     start_date: date | None = None

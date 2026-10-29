@@ -10,6 +10,8 @@ import { AgendaDaySummary } from './AgendaDaySummary';
 import { AgendaNextReminder } from './AgendaNextReminder';
 
 interface AgendaWeekSupportProps {
+  /** Hoy en el calendario de la cuenta. */
+  today: string;
   selectedDate: string;
   day: DayDoses | null;
   loadError: string | null;
@@ -17,15 +19,15 @@ interface AgendaWeekSupportProps {
   onAsNeededRegistered: (dose: Dose) => void;
 }
 
-export function AgendaWeekSupport({ nextReminder, onAsNeededRegistered, ...props }: AgendaWeekSupportProps) {
+export function AgendaWeekSupport({ today, nextReminder, onAsNeededRegistered, ...props }: AgendaWeekSupportProps) {
   return (
     <section className="agenda-week-support" aria-label="Resumen y herramientas de la agenda">
       <AgendaDaySummary {...props} compact />
 
       <section className="agenda-week-tools" aria-labelledby="agenda-week-tools-title">
-        <h2 id="agenda-week-tools-title" className="text-base font-semibold text-muted">Herramientas de la agenda · en desarrollo</h2>
+        <h2 id="agenda-week-tools-title" className="text-base font-semibold text-muted">Herramientas de la agenda</h2>
         <div className="agenda-week-tool-grid">
-          <AgendaNextReminder compact next={nextReminder.next} isLoading={nextReminder.isLoading} error={nextReminder.error} onRetry={nextReminder.reload} />
+          <AgendaNextReminder compact today={today} next={nextReminder.next} isLoading={nextReminder.isLoading} error={nextReminder.error} onRetry={nextReminder.reload} />
           <section className="agenda-week-tool" aria-labelledby="agenda-week-stock-title">
             <h3 id="agenda-week-stock-title"><Package size={20} aria-hidden="true" /> Stock y reposición</h3>
             <p id="agenda-week-stock-help">Los avisos de stock y la gestión de reposición todavía no están disponibles.</p>

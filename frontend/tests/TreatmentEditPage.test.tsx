@@ -116,9 +116,18 @@ describe('TreatmentEditPage', () => {
     expect(screen.queryByRole('button', { name: 'Agregar horario' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(updateTreatment).toHaveBeenCalledExactlyOnceWith(3, {
-      medication_id: 7, quantity: '1.000', frequency_hours: 8, start_date: '2026-10-07',
+      medication_id: 7, quantity: '1', frequency_hours: 8, start_date: '2026-10-07',
       end_date: null, is_continuous: true,
     });
+  });
+
+  it('shows a decimal quantity without the trailing zeros, so 1,5 does not read as 1.500 (A11Y-3)', async () => {
+    getTreatment.mockResolvedValue(treatment({ quantity: '1.500' }));
+    renderPage();
+    await screen.findByRole('form', { name: 'Editar tratamiento' });
+    const quantity = screen.getByLabelText(/^cantidad por toma/i);
+    expect(quantity).toHaveValue(1.5);
+    expect((quantity as HTMLInputElement).value).toBe('1.5');
   });
 
   it('blocks a frequency change whose times no longer match, without calling the API', async () => {

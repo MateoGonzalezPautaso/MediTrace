@@ -265,5 +265,13 @@ describe('TreatmentDetailPage', () => {
     expect(await screen.findByText('Tratamiento no encontrado.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Detalle del tratamiento' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Volver a mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
+    // FE-7: a retry cannot find it either.
+    expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+  });
+
+  it.each(['0x10', '1e3', '016', '1.0', '99999999999999999999'])('does not read %s as another id (FE-7)', async (raw) => {
+    renderAt(`/tratamientos/${raw}`);
+    expect(await screen.findByText('Tratamiento no encontrado.')).toBeInTheDocument();
+    expect(getTreatment).not.toHaveBeenCalled();
   });
 });

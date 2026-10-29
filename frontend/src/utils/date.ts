@@ -15,15 +15,22 @@ export function formatEffectiveDate(isoDate: string): string {
   }).format(new Date(year, month - 1, day));
 }
 
-/** El backend escribe las marcas en UTC con sufijo Z, que Date entiende tal cual. */
+/**
+ * El backend escribe las marcas en UTC con sufijo Z, que Date entiende tal cual.
+ * La hora va en 24 horas y sin segundos, como en el resto de la app: «21 de oct de 2026, 03:07».
+ */
 export function formatTimestamp(value: string): string {
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
   return new Intl.DateTimeFormat('es-AR', {
-    dateStyle: 'medium',
-    timeStyle: 'medium',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
   }).format(parsed);
 }
 /** Day of an instant from the API, e.g. "26 de octubre de 2026". */

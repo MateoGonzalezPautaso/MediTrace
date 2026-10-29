@@ -1,6 +1,10 @@
 from pydantic import ValidationError
 from pydantic_core import InitErrorDetails, PydanticCustomError
 
+# Ids are ``integer`` columns: a larger number can't be a row, and PostgreSQL
+# rejects it with an error that would reach the client as a 500.
+MAX_DB_ID = 2_147_483_647
+
 
 def field_error(model_name: str, field: str, message: str, value: object = None) -> ValidationError:
     """A validation error of a model-level rule, located at one of its fields.

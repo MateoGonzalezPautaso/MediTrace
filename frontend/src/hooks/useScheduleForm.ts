@@ -12,6 +12,7 @@ import {
 } from '../services/errors';
 import type { ApiValidationIssue } from '../services/errors';
 import type { SchedulePayload } from '../types/schedule';
+import { TIME_PATTERN } from '../utils/timeInput';
 
 export const MAX_TIMES_PER_DAY = 24;
 
@@ -25,7 +26,6 @@ export interface ScheduleFormErrors {
   requiresConsent?: boolean;
 }
 
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MINUTES_PER_DAY = 24 * 60;
 
 function toMinutes(value: string): number {

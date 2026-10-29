@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Self
 from uuid import UUID
@@ -27,6 +27,9 @@ SKIP_REASON_LABELS: dict[SkipReason, str] = {
 }
 
 
+# A dose can be registered as taken or skipped from this long before its time:
+# taking it a bit early is common, a record further ahead would be a guess.
+EARLY_REGISTRATION_MINUTES = 60
 MIN_POSTPONE_MINUTES = 1
 MAX_POSTPONE_MINUTES = 24 * 60
 # PostgreSQL and SQLite offsets must fit a signed 64-bit integer.
@@ -60,6 +63,12 @@ class DosePostpone(BaseModel):
             raise ValueError("Indicá en cuántos minutos o a qué hora, pero no las dos cosas.")
         if self.remind_at is not None and self.remind_at.tzinfo is None:
             raise ValueError("La hora del nuevo recordatorio tiene que incluir la zona horaria.")
+        if self.remind_at is not None:
+            try:
+                # Year 1 at +14:00 or year 9999 at -05:00 fall outside what datetime holds in UTC.
+                self.remind_at.astimezone(timezone.utc)
+            except OverflowError:
+                raise ValueError("Solo se puede posponer hasta 24 horas.") from None
         return self
 
 
@@ -90,6 +99,18 @@ class DoseRead(BaseModel):
     )
     medication: MedicationRead
     quantity: Decimal
+
+    @computed_field(
+        description=(
+            "Desde cuándo se puede registrar como realizada u omitida: una hora antes del "
+            "horario. Nula si es según necesidad."
+        )
+    )
+    @property
+    def registrable_from(self) -> datetime | None:
+        if self.scheduled_at is None:
+            return None
+        return self.scheduled_at - timedelta(minutes=EARLY_REGISTRATION_MINUTES)
 
     @computed_field
     @property

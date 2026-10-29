@@ -23,7 +23,11 @@ describe('formatTimeInput', () => {
 });
 
 describe('padTimeInput', () => {
-  it.each([['8:30', '08:30'], ['08:30', '08:30'], ['8:3', '8:3'], ['', '']])('pads %o as %o', (value, expected) => {
+  it.each([
+    ['8:30', '08:30'], ['08:30', '08:30'], ['8:3', '8:3'], ['', ''],
+    // A11Y-11: an hour alone is that hour sharp; an hour past 23 stays for the validation.
+    ['8', '08:00'], ['08', '08:00'], ['20', '20:00'], ['8:', '08:00'], ['0', '00:00'], ['24', '24'],
+  ])('pads %o as %o', (value, expected) => {
     expect(padTimeInput(value)).toBe(expected);
   });
 });

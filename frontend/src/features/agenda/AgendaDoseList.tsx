@@ -7,7 +7,8 @@ import { Button } from '../../components/ui/Button';
 import { registerDoseSkipped, registerDoseTaken } from '../../services/doseService';
 import { extractErrorMessage, extractValidationIssues, isConsentRequiredError, issueRootField } from '../../services/errors';
 import type { DayDoses, Dose, DoseSkip } from '../../types/dose';
-import { doseInstant } from '../../utils/dose';
+import { useNow } from '../../hooks/useNow';
+import { doseInstant, registrableFrom } from '../../utils/dose';
 import { formatQuantity } from '../../utils/treatment';
 import { formatFullDate } from './agendaCalendar';
 import { DoseSkipForm } from './DoseSkipForm';
@@ -51,6 +52,12 @@ function localParts(instant: string, timeZone: string) {
   return { date: `${part('year')}-${part('month')}-${part('day')}`, shortDate: `${part('day')}/${part('month')}/${part('year')}`, time: `${part('hour')}:${part('minute')}` };
 }
 
+/** «Podés registrarla desde las 07:00», con la fecha si es otro día. */
+function opensText(opens: number, day: DayDoses) {
+  const local = localParts(new Date(opens).toISOString(), day.timezone);
+  return local.date === day.today ? `Podés registrarla desde las ${local.time}.` : `Podés registrarla desde el ${local.shortDate} a las ${local.time}.`;
+}
+
 /** «Registrada a las 21:30», con la fecha si el registro se hizo otro día. */
 function registeredText(registeredAt: string, day: DayDoses) {
   const local = localParts(registeredAt, day.timezone);
@@ -69,8 +76,8 @@ function skipReasonText(dose: Dose) {
   return reason === null ? '' : ` · Motivo: ${reason}${/[.!?]$/.test(reason) ? '' : '.'}`;
 }
 
-/** The request in flight for a dose: its other actions wait until it ends. */
-type Registration = { doseId: number; kind: 'taken' | 'skipped' | 'postponed' };
+/** The request in flight for a dose: its other actions wait until it ends; other doses don't. */
+type Registration = 'taken' | 'skipped' | 'postponed';
 
 /**
  * Tomas generadas del día (HU08), su registro como realizada (HU12) u omitida (HU14)
@@ -79,13 +86,17 @@ type Registration = { doseId: number; kind: 'taken' | 'skipped' | 'postponed' };
  * Registrar el otro estado corrige el registro anterior.
  */
 export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegistered, onDosePostponed, targetDoseId = null }: AgendaDoseListProps) {
-  const [registering, setRegistering] = useState<Registration | null>(null);
+  const [registering, setRegistering] = useState<ReadonlyMap<number, Registration>>(new Map());
+  // Same doses, read synchronously: a double click must not send two requests.
+  const inFlight = useRef(new Set<number>());
   const [skipFormId, setSkipFormId] = useState<number | null>(null);
   const [postponingId, setPostponingId] = useState<number | null>(null);
   const [failure, setFailure] = useState<{ doseId: number; message: string; field?: 'note'; requiresConsent?: boolean } | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const headings = useRef(new Map<number, HTMLHeadingElement>());
   const focusedTarget = useRef<number | null>(null);
+  // The registration buttons of a dose appear an hour before its time.
+  const now = useNow(30_000);
 
   useEffect(() => {
     if (targetDoseId === null || focusedTarget.current === targetDoseId) return;
@@ -97,10 +108,11 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
   }, [targetDoseId, day]);
 
   async function register(dose: Dose, kind: 'taken' | 'skipped', skip?: DoseSkip) {
-    if (registering !== null) return;
+    if (inFlight.current.has(dose.id)) return;
     const trigger = document.activeElement;
-    setRegistering({ doseId: dose.id, kind });
-    setPostponingId(null);
+    markBusy(dose.id, kind);
+    // Closes an open postpone form, unless it is saving for another dose.
+    setPostponingId((current) => (current !== null && current !== dose.id && inFlight.current.has(current) ? current : null));
     setFailure(null);
     setAnnouncement('');
     try {
@@ -118,8 +130,19 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
       const onNote = kind === 'skipped' && extractValidationIssues(error).some((issue) => issueRootField(issue) === 'note');
       setFailure({ doseId: dose.id, message: extractErrorMessage(error), field: onNote ? 'note' : undefined, requiresConsent: isConsentRequiredError(error) });
     } finally {
-      setRegistering(null);
+      markBusy(dose.id, null);
     }
+  }
+
+  function markBusy(doseId: number, kind: Registration | null) {
+    if (kind === null) inFlight.current.delete(doseId);
+    else inFlight.current.add(doseId);
+    setRegistering((current) => {
+      const next = new Map(current);
+      if (kind === null) next.delete(doseId);
+      else next.set(doseId, kind);
+      return next;
+    });
   }
 
   function openSkipForm(dose: Dose) {
@@ -138,7 +161,8 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
   function postponed(dose: Dose, updated: Dose) {
     setPostponingId(null);
     onDosePostponed(updated);
-    const until = updated.remind_at !== null ? ` Te lo recordamos a las ${localParts(updated.remind_at, day?.timezone ?? '').time}.` : '';
+    // The same words as the screen: a reminder that moved to another day says so.
+    const until = updated.remind_at !== null && day !== null ? ` ${reminderText(updated.remind_at, day)}` : '';
     setAnnouncement(`Pospusiste la toma de las ${dose.local_time} de ${dose.medication.name}. Sigue sin registrarse como realizada.${until}`);
     headings.current.get(dose.id)?.focus();
   }
@@ -185,14 +209,18 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
       </EmptyDay>
     );
   }
-  const canRegister = day.date <= day.today;
+  const opensFor = (dose: Dose) => registrableFrom(dose);
+  const waiting = day.doses.filter((dose) => {
+    const opens = opensFor(dose);
+    return opens !== null && opens > now && (dose.status === 'not_registered' || dose.status === 'postponed');
+  });
   return (
     <>
       <ol className="agenda-dose-items">
         {day.doses.map((dose) => {
           const { Icon, className } = DOSE_STATUS_STYLES[dose.status];
           const deleted = dose.medication.deleted_at != null;
-          const registeringThis = registering?.doseId === dose.id ? registering.kind : null;
+          const registeringThis = registering.get(dose.id) ?? null;
           const errorId = `agenda-dose-error-${dose.id}`;
           const doseFailure = failure?.doseId === dose.id ? failure : null;
           const hasError = doseFailure !== null && doseFailure.field === undefined;
@@ -200,6 +228,8 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
           const canPostpone = dose.status === 'not_registered' || dose.status === 'postponed';
           const label = `la toma de las ${dose.local_time} de ${dose.medication.name}`;
           const isTarget = dose.id === targetDoseId;
+          const opens = opensFor(dose);
+          const canRegister = opens !== null && opens <= now;
           return (
             <li key={dose.id} className={isTarget ? 'agenda-dose-item agenda-dose-target' : 'agenda-dose-item'}>
               <p className="agenda-dose-time"><time dateTime={doseInstant(dose)}>{dose.local_time}</time></p>
@@ -213,6 +243,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                   Cantidad: {formatQuantity(dose.quantity)}
                   {dose.scheduled_at === null ? ' · Según necesidad, sin horario programado.' : ''}
                   {dose.status === 'not_registered' ? ' · Todavía no registraste qué ocurrió.' : ''}
+                  {!canRegister && opens !== null && canPostpone ? ` · ${opensText(opens, day)}` : ''}
                   {dose.status === 'skipped' ? skipReasonText(dose) : ''}
                   {(dose.status === 'taken' || dose.status === 'skipped') && dose.registered_at != null ? ` · ${registeredText(dose.registered_at, day)}` : ''}
                   {dose.status === 'postponed' && dose.remind_at != null ? ` · ${reminderText(dose.remind_at, day)} Todavía no la registraste como realizada.` : ''}
@@ -244,7 +275,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                 )}
                 {canPostpone && postponingId === dose.id && (
                   <PostponeForm dose={dose} timeZone={day.timezone} onPostponed={(updated) => postponed(dose, updated)} onCancel={() => cancelPostpone(dose.id)}
-                    onSavingChange={(saving) => setRegistering(saving ? { doseId: dose.id, kind: 'postponed' } : null)} />
+                    onSavingChange={(saving) => markBusy(dose.id, saving ? 'postponed' : null)} />
                 )}
                 {skipFormOpen && (
                   <DoseSkipForm dose={dose} isSubmitting={registeringThis === 'skipped'} noteError={doseFailure?.field === 'note' ? doseFailure.message : null}
@@ -262,7 +293,7 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
         })}
       </ol>
       <p role="status" className="sr-only">{announcement}</p>
-      {!canRegister && <p className="text-sm text-muted">Vas a poder registrar estas tomas a partir de su día. Mientras tanto, podés posponerlas.</p>}
+      {waiting.length > 0 && <p className="text-sm text-muted">Podés registrar una toma como realizada u omitida desde una hora antes de su horario. Mientras tanto, podés posponerla.</p>}
     </>
   );
 }

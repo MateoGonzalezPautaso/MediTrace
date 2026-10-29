@@ -8,7 +8,7 @@ Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Inform
 
 - **Backend:** Python 3.11 + FastAPI.
 - **Base de datos:** PostgreSQL 15 + SQLAlchemy 2.1 async (asyncpg). El esquema lo manejan las migraciones de Alembic: al arrancar, el contenedor del backend aplica las pendientes (`alembic upgrade head`).
-- **Frontend:** React 18 + TypeScript + Vite + Tailwind CSS 4. De Radix UI se usan solo los primitives instalados (`Label` y `Slot`).
+- **Frontend:** React 19 + TypeScript 5 (estricto) + Vite 8 + Tailwind CSS 4. De Radix UI se usan solo los primitives instalados (`Label` y `Slot`).
 - **Contenedores:** Docker con Compose v2.
 
 ## Cómo correr el proyecto

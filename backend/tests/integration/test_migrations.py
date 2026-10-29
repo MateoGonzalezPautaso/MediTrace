@@ -19,6 +19,7 @@ to enable it, e.g.
 
 import os
 from collections.abc import AsyncIterator, Callable
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -201,6 +202,86 @@ async def test_migrations_match_the_models_on_postgres() -> None:
 
         await _run(engine, _downgrade)
         assert await _run(engine, _table_names) == {"alembic_version"}
+    finally:
+        await _run(engine, _downgrade)
+        await engine.dispose()
+
+
+def at(day: int, hour: int) -> datetime:
+    return datetime(2026, 10, day, hour, tzinfo=timezone.utc)
+
+
+def _load_doses_in_every_state(connection: Connection) -> None:
+    """One account with a dose in each state, as the schema of 0007 stores them."""
+    user_id = "0123456789abcdef0123456789abcdef"
+    connection.execute(text(
+        "INSERT INTO users (id, email, full_name, hashed_password, is_active) "
+        "VALUES (:id, 'migraciones@example.com', 'Persona Sintética', 'x', true)"
+    ), {"id": user_id})
+    connection.execute(text(
+        "INSERT INTO medications (id, user_id, name, presentation) "
+        "VALUES (1, :id, 'Medicamento A', 'Comprimidos')"
+    ), {"id": user_id})
+    connection.execute(text(
+        "INSERT INTO treatments (id, user_id, medication_id, quantity, frequency_hours, "
+        "start_date, is_continuous) VALUES (1, :id, 1, 1, 8, '2026-10-01', true)"
+    ), {"id": user_id})
+    rows = [
+        (1, "not_registered", None, None, None),
+        (2, "taken", at(2, 8), None, None),
+        (3, "skipped", at(3, 16), None, "forgot"),
+        (4, "postponed", at(4, 7), at(4, 9), None),
+    ]
+    for dose_id, status, registered_at, postponed_until, skip_reason in rows:
+        connection.execute(text(
+            "INSERT INTO doses (id, user_id, treatment_id, scheduled_at, status, registered_at, "
+            "postponed_until, skip_reason) VALUES (:id, :user, 1, :at, :status, :registered, "
+            ":postponed, :reason)"
+        ), {
+            "id": dose_id, "user": user_id, "at": at(dose_id, 8),
+            "status": status, "registered": registered_at, "postponed": postponed_until,
+            "reason": skip_reason,
+        })
+
+
+def _dose_states(connection: Connection) -> dict[int, tuple[str, bool]]:
+    rows = connection.execute(text("SELECT id, status, registered_at FROM doses ORDER BY id"))
+    return {row.id: (row.status, row.registered_at is not None) for row in rows}
+
+
+async def _round_trip_with_data(engine: AsyncEngine) -> None:
+    await _run(engine, lambda connection: _upgrade(connection, "0007"))
+    await _run(engine, _load_doses_in_every_state)
+    await _run(engine, _upgrade)
+    # A rollback of the deploy, and the next start (scripts/start.sh migrates to head).
+    await _run(engine, lambda connection: _downgrade(connection, "0003"))
+    await _run(engine, _upgrade)
+
+    assert await _run(engine, _current_revision) == _head_revision()
+    assert await _run(engine, _dose_states) == {
+        1: ("not_registered", False),
+        2: ("taken", True),
+        3: ("skipped", True),
+        # Its reminder time was lost with the downgrade: it is unregistered again.
+        4: ("not_registered", False),
+    }
+
+
+async def test_a_downgrade_with_data_does_not_block_the_next_upgrade(
+    sqlite_engine: AsyncEngine,
+) -> None:
+    """DB-2: after `downgrade 0003` with registered or postponed doses, `upgrade head`
+    failed on the CHECK of 0004 or 0005 and the container could not start."""
+    await _round_trip_with_data(sqlite_engine)
+
+
+@pytest.mark.skipif(POSTGRES_URL is None, reason="Necesita PostgreSQL (TEST_DATABASE_URL).")
+async def test_a_downgrade_with_data_does_not_block_the_next_upgrade_on_postgres() -> None:
+    assert POSTGRES_URL is not None
+    engine = create_async_engine(POSTGRES_URL)
+    try:
+        await _run(engine, _downgrade)
+        await _round_trip_with_data(engine)
     finally:
         await _run(engine, _downgrade)
         await engine.dispose()

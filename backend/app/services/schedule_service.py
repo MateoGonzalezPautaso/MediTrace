@@ -63,15 +63,19 @@ async def replace_schedule(
     if spacing_problem is not None:
         raise validation_error(("times",), spacing_problem)
     previous_times = await _list_times(db, treatment.id)
-    await db.execute(
-        delete(TreatmentSchedule).where(TreatmentSchedule.treatment_id == treatment.id)
-    )
-    db.add_all(
-        TreatmentSchedule(treatment_id=treatment.id, time_of_day=value) for value in data.times
-    )
-    await dose_service.regenerate_doses(
-        db, user, treatment, previous_times=previous_times, times=data.times
-    )
+    # Saving the same times again changes nothing: the doses (and a postponement)
+    # stay as they are.
+    if sorted(previous_times) != sorted(data.times):
+        await db.execute(
+            delete(TreatmentSchedule).where(TreatmentSchedule.treatment_id == treatment.id)
+        )
+        db.add_all(
+            TreatmentSchedule(treatment_id=treatment.id, time_of_day=value)
+            for value in data.times
+        )
+        await dose_service.regenerate_doses(
+            db, user, treatment, previous_times=previous_times, times=data.times
+        )
     record_audit(
         db,
         AuditAction.SCHEDULE_UPDATED,

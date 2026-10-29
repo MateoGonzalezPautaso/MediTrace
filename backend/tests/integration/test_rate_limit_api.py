@@ -53,6 +53,22 @@ async def test_login_is_limited_per_address_and_account(client: AsyncClient) -> 
     assert other.status_code == 401
 
 
+async def test_login_is_also_limited_per_address_across_accounts(client: AsyncClient) -> None:
+    """SEG-7: 25 different accounts from one address got 25 × 401 and no 429."""
+    settings = get_settings()
+    attempts = settings.login_ip_rate_limit
+    assert attempts > settings.login_rate_limit
+
+    for index in range(attempts):
+        wrong = {"email": f"spray.{index}@example.com", "password": "OtraClave#2026"}
+        assert (await client.post("/api/v1/auth/login", json=wrong)).status_code == 401
+
+    blocked = await client.post(
+        "/api/v1/auth/login", json={"email": "spray.nueva@example.com", "password": PASSWORD}
+    )
+    assert_too_many(blocked, settings.login_ip_rate_window_seconds)
+
+
 async def test_register_is_limited_per_address(client: AsyncClient) -> None:
     settings = get_settings()
     for index in range(settings.register_rate_limit):

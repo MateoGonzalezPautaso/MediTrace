@@ -5,6 +5,7 @@ import type { KeyboardEvent } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useMedications } from '../../hooks/useMedications';
+import { listTreatments } from '../../services/treatmentService';
 import type { Medication, MedicationPayload } from '../../types/medication';
 import { CatalogSearch } from './CatalogSearch';
 import { ManualMedicationDialog } from './ManualMedicationDialog';
@@ -23,6 +24,19 @@ export function MedicationsPage() {
   const personalTabRef = useRef<HTMLButtonElement>(null);
   const focusList = useRef(false);
   const focusCatalog = useRef(false);
+  // Medications of active treatments can't be deleted: say so before asking to confirm.
+  const [activeMedicationIds, setActiveMedicationIds] = useState<ReadonlySet<number>>(new Set());
+
+  useEffect(() => {
+    let current = true;
+    listTreatments()
+      .then((treatments) => {
+        if (current) setActiveMedicationIds(new Set(treatments.filter((item) => item.is_active).map((item) => item.medication.id)));
+      })
+      // Without the list, the API still refuses and the item shows its answer.
+      .catch(() => undefined);
+    return () => { current = false; };
+  }, []);
 
   useEffect(() => {
     if (focusList.current && view === 'personal' && manualName === null) {
@@ -113,7 +127,8 @@ export function MedicationsPage() {
               </Button>
             </div>
               : <ul className="medication-list" aria-label="Mi lista de medicamentos">
-                {medications.map((medication) => <MedicationItem key={medication.id} medication={medication} onUpdate={handleUpdate} onDelete={handleDelete} />)}
+                {medications.map((medication) => <MedicationItem key={medication.id} medication={medication} onUpdate={handleUpdate} onDelete={handleDelete}
+                  inActiveTreatment={activeMedicationIds.has(medication.id)} />)}
               </ul>}
       </section>
       {manualName !== null ? <ManualMedicationDialog initialName={manualName} onSubmit={handleCreate} onDismiss={() => setManualName(null)} /> : null}

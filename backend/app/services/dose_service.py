@@ -50,6 +50,7 @@ from app.models.treatment import Treatment
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
 from app.schemas.dose import (
+    EARLY_REGISTRATION_MINUTES,
     MAX_POSTPONE_MINUTES,
     AsNeededDoseCreate,
     DoseHistoryCounts,
@@ -67,7 +68,10 @@ DOSE_GENERATION_DAYS = 14
 DOSE_LOOKAHEAD_DAYS = 90
 
 DOSE_NOT_FOUND_DETAIL = "Toma no encontrada."
-FUTURE_DOSE_DETAIL = "Solo podés registrar tomas de hoy o de días anteriores."
+FUTURE_DOSE_DETAIL = (
+    "Todavía no podés registrar esta toma: se habilita una hora antes de su horario. "
+    "Mientras tanto, podés posponerla."
+)
 ALREADY_TAKEN_DETAIL = "Esta toma ya está registrada como realizada."
 ALREADY_SKIPPED_DETAIL = "Esta toma ya está registrada como omitida."
 ALREADY_REGISTERED_DETAIL = "Esta toma ya está registrada, no se puede posponer."
@@ -150,10 +154,13 @@ async def _materialize(
     since: datetime,
     until: datetime,
     rule: DoseRule | None = None,
+    covered: list[datetime] | None = None,
 ) -> None:
     """Add the doses of ``[since, until)`` that are not stored yet.
 
-    ``rule`` defaults to the treatment's current one.
+    ``rule`` defaults to the treatment's current one. An instant closer than half
+    the interval to one of ``covered`` is the same turn as that dose, so it is not
+    added.
     """
     rule = rule or DoseRule.of(treatment)
     if treatment.schedule_type == "as_needed":
@@ -177,10 +184,12 @@ async def _materialize(
         )
     )
     stored = {as_utc(value) for value in existing}
+    half_turn = timedelta(hours=rule.frequency_hours) / 2
     db.add_all(
         Dose(user_id=treatment.user_id, treatment_id=treatment.id, scheduled_at=instant)
         for instant in instants
         if instant not in stored
+        and not any(abs(instant - other) < half_turn for other in covered or ())
     )
 
 
@@ -228,8 +237,65 @@ async def regenerate_doses(
         since = now
         until = max(until, generated_until)
 
-    await _materialize(db, treatment, times, zone, since, until)
+    # A dose registered a bit ahead of its time (at most an hour, see
+    # ``_ensure_due_soon``) already covers its turn: the new times must not add
+    # another dose for it, nor its reminder.
+    registered_ahead = [
+        as_utc(instant)
+        for instant in await db.scalars(
+            select(Dose.scheduled_at).where(
+                Dose.treatment_id == treatment.id,
+                Dose.status.in_((DoseStatus.TAKEN, DoseStatus.SKIPPED)),
+                Dose.scheduled_at >= now,
+            )
+        )
+    ]
+    await _materialize(db, treatment, times, zone, since, until, covered=registered_ahead)
     treatment.doses_generated_until = until
+
+
+async def fill_unopened_days(db: AsyncSession, user: User, treatment: Treatment) -> None:
+    """Add the doses already due that nobody generated yet. Does not commit.
+
+    Doses are generated when the agenda is read, so after weeks without opening it
+    the days in between have no doses. Called before the treatment changes its
+    medication or quantity (HU09): those days had the old ones, and their doses
+    must exist to keep them (``fix_history``).
+    """
+    if treatment.doses_generated_until is None:
+        return
+    generated_until = as_utc(treatment.doses_generated_until)
+    now = utc_now()
+    if generated_until >= now:
+        return
+    times = await list_times(db, treatment.id)
+    await _materialize(
+        db, treatment, times, account_zone(user.timezone), generated_until, now
+    )
+    await db.flush()
+    treatment.doses_generated_until = now
+
+
+async def drop_unregistered_outside_period(
+    db: AsyncSession, user: User, treatment: Treatment
+) -> None:
+    """Delete the doses without a record outside the treatment's period. Does not commit.
+
+    When the period gets shorter (a past end date, a later start), those doses
+    did not belong to the treatment: leaving them «No registrada» would count them
+    as missed in the history. The ones the person registered stay.
+    """
+    zone = account_zone(user.timezone)
+    outside = [Dose.scheduled_at < start_of_day(treatment.start_date, zone)]
+    if treatment.end_date is not None:
+        outside.append(Dose.scheduled_at >= end_of_day(treatment.end_date, zone))
+    await db.execute(
+        delete(Dose).where(
+            Dose.treatment_id == treatment.id,
+            Dose.status.in_((DoseStatus.NOT_REGISTERED, DoseStatus.POSTPONED)),
+            or_(*outside),
+        )
+    )
 
 
 async def extend_doses(db: AsyncSession, user: User, through: date) -> bool:
@@ -430,16 +496,17 @@ async def get_owned_dose(
     return AgendaDose(dose, treatment, medication)
 
 
-def _ensure_not_a_later_day(user: User, dose: Dose) -> None:
-    """Only doses of today or earlier days (account's calendar) can be registered.
+def _ensure_due_soon(dose: Dose) -> None:
+    """A dose can be registered from ``EARLY_REGISTRATION_MINUTES`` before its time.
 
-    Registering what happened with a dose of tomorrow would be a guess, not a
-    record. A dose later today can be registered: taking it a bit early is common.
+    Taking it a bit early is common; registering what happened with a dose hours
+    ahead would be a guess, not a record. It also keeps a schedule change simple:
+    a dose registered early is at most an hour ahead (``regenerate_doses``).
     """
-    zone = account_zone(user.timezone)
     if dose.scheduled_at is None:
         raise HTTPException(409, "Una toma según necesidad ya es un registro realizado.")
-    if as_utc(dose.scheduled_at) >= end_of_day(local_today(zone), zone):
+    opens = as_utc(dose.scheduled_at) - timedelta(minutes=EARLY_REGISTRATION_MINUTES)
+    if utc_now() < opens:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=FUTURE_DOSE_DETAIL)
 
 
@@ -451,12 +518,12 @@ async def register_taken(db: AsyncSession, user: User, dose_id: int) -> AgendaDo
 
     Raises:
         HTTPException: 404 for a missing or foreign dose; 409 when it is already
-            registered as taken or belongs to a later day.
+            registered as taken or is more than an hour ahead.
     """
     item = await get_owned_dose(db, user, dose_id, for_update=True)
     if item.dose.status == DoseStatus.TAKEN:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALREADY_TAKEN_DETAIL)
-    _ensure_not_a_later_day(user, item.dose)
+    _ensure_due_soon(item.dose)
     item.dose.status = DoseStatus.TAKEN.value
     item.dose.postponed_until = None
     item.dose.registered_at = utc_now()
@@ -487,12 +554,12 @@ async def register_skipped(
 
     Raises:
         HTTPException: 404 for a missing or foreign dose; 409 when it is already
-            registered as skipped or belongs to a later day.
+            registered as skipped or is more than an hour ahead.
     """
     item = await get_owned_dose(db, user, dose_id, for_update=True)
     if item.dose.status == DoseStatus.SKIPPED:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALREADY_SKIPPED_DETAIL)
-    _ensure_not_a_later_day(user, item.dose)
+    _ensure_due_soon(item.dose)
     item.dose.status = DoseStatus.SKIPPED.value
     item.dose.postponed_until = None
     item.dose.registered_at = utc_now()

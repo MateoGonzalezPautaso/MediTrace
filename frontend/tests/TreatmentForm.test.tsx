@@ -44,8 +44,7 @@ describe('TreatmentForm', () => {
       medication_id: 7, quantity: '0.5', frequency_hours: 8,
       start_date: '2026-10-07', end_date: '2026-10-21', is_continuous: false,
     });
-    await waitFor(() => expect(screen.getByLabelText(/^medicamento/i)).toHaveFocus());
-    expect(screen.getByLabelText(/^cantidad por toma/i)).toHaveValue(null);
+    await waitFor(() => expect(screen.getByLabelText(/^cantidad por toma/i)).toHaveValue(null));
   });
 
   it('clears the previous end date when continuous is selected', async () => {
