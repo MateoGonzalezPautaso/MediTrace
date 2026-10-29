@@ -14,7 +14,10 @@ import {
   issueRootField,
 } from '../../services/errors';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
+import type { CaregiverPermissions } from '../../types/caregiver';
 import { EMAIL_PATTERN } from '../../utils/credentials';
+import { CaregiverPermissionsFields } from './CaregiverPermissionsFields';
+import { NO_PERMISSIONS } from './permissions';
 
 function validateInvitationEmail(value: string): string | null {
   const email = value.trim();
@@ -24,11 +27,12 @@ function validateInvitationEmail(value: string): string | null {
 }
 
 export interface CaregiverInviteFormProps {
-  onInvite: (email: string) => Promise<void>;
+  onInvite: (email: string, permissions: CaregiverPermissions) => Promise<void>;
 }
 
 export function CaregiverInviteForm({ onInvite }: CaregiverInviteFormProps) {
   const [email, setEmail] = useState('');
+  const [permissions, setPermissions] = useState<CaregiverPermissions>(NO_PERMISSIONS);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [requiresConsent, setRequiresConsent] = useState(false);
@@ -64,8 +68,9 @@ export function CaregiverInviteForm({ onInvite }: CaregiverInviteFormProps) {
     setFieldError(null);
     setIsSubmitting(true);
     try {
-      await onInvite(email.trim());
+      await onInvite(email.trim(), permissions);
       setEmail('');
+      setPermissions(NO_PERMISSIONS);
       setSuccessCount((current) => current + 1);
     } catch (error) {
       const issue = extractValidationIssues(error).find((item) => issueRootField(item) === 'email');
@@ -106,6 +111,15 @@ export function CaregiverInviteForm({ onInvite }: CaregiverInviteFormProps) {
         isSubmitting={isSubmitting}
         inputRef={emailRef}
         maxLength={255}
+      />
+
+      <CaregiverPermissionsFields
+        idPrefix="invitar-permiso"
+        legend="Qué va a poder ver"
+        hint="Si no marcás nada, no ve ninguna información tuya. Lo podés cambiar cuando quieras."
+        value={permissions}
+        onChange={setPermissions}
+        disabled={isSubmitting}
       />
 
       <div aria-live="assertive" className="caregiver-form-feedback">

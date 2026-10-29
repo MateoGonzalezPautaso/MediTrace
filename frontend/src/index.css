@@ -1078,9 +1078,22 @@ body {
   .caregiver-pending-notice > svg { color: var(--color-focus); }
   .caregiver-pending-link { display: inline-flex; align-items: center; min-height: 2.75rem; border-radius: .25rem; color: var(--color-focus); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
   .caregiver-pending-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  /* HU22: what a caregiver can see, chosen by the patient, and what the caregiver sees. */
+  .caregiver-permissions { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .caregiver-permission { display: flex; min-height: 2.75rem; cursor: pointer; align-items: flex-start; gap: .75rem; }
+  .caregiver-permissions-editor { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 1.25rem; padding: 1rem; border: 1px solid var(--color-agenda-border); border-radius: .5rem; background: var(--color-landing-soft); }
+  .caregiver-shared { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.5rem; margin-top: 2rem; }
+  .caregiver-shared-list { display: flex; flex-direction: column; gap: .875rem; }
+  .caregiver-shared-list > li { min-width: 0; padding-top: .875rem; border-top: 1px solid var(--color-agenda-border); }
+  .caregiver-shared-list > li:first-child { padding-top: 0; border-top: 0; }
+  .caregiver-shared-day + .caregiver-shared-day { margin-top: 1.25rem; }
+  .caregiver-shared-day > h3 { margin-bottom: .5rem; }
+  .caregiver-shared-day .caregiver-shared-list { gap: .375rem; }
+  .caregiver-shared-day .caregiver-shared-list > li { padding-top: .375rem; }
   @container agenda-content (min-width: 52rem) {
     .caregiver-columns { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 2rem; }
     .caregiver-form-link { display: none; }
+    .caregiver-shared { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 47.99rem) {
     .caregiver-create, .caregiver-state, .caregiver-item { padding: min(1.25rem, 5vw); }

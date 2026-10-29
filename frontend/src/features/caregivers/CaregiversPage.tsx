@@ -4,13 +4,15 @@ import { useRef, useState } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useCaregivers } from '../../hooks/useCaregivers';
-import type { Caregiver, CaregiverInvitation } from '../../types/caregiver';
+import type { Caregiver, CaregiverInvitation, CaregiverPermissions } from '../../types/caregiver';
 import { CaregiverInviteForm } from './CaregiverInviteForm';
 import { CaregiverItem } from './CaregiverItem';
+import { sharedSummary } from './permissions';
 
 interface Notice {
   title: string;
   detail?: string;
+  tone?: 'success' | 'info';
 }
 
 function invitationNotice(invitation: CaregiverInvitation): Notice {
@@ -22,9 +24,9 @@ function invitationNotice(invitation: CaregiverInvitation): Notice {
       };
 }
 
-/** «Mis cuidadores» (HU21): invite a trusted person and follow each invitation. */
+/** «Mis cuidadores» (HU21, HU22): invite a trusted person, follow each invitation and choose what each one sees. */
 export function CaregiversPage() {
-  const { caregivers, isLoading, loadError, reload, invite, cancel } = useCaregivers();
+  const { caregivers, isLoading, loadError, reload, invite, cancel, updatePermissions } = useCaregivers();
   const [notice, setNotice] = useState<Notice | null>(null);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
   const formSectionRef = useRef<HTMLElement>(null);
@@ -33,15 +35,32 @@ export function CaregiversPage() {
     formSectionRef.current?.querySelector<HTMLInputElement>('input[name="email"]')?.focus();
   }
 
-  async function handleInvite(email: string): Promise<void> {
+  async function handleInvite(email: string, permissions: CaregiverPermissions): Promise<void> {
     setNotice(null);
-    setNotice(invitationNotice(await invite(email)));
+    setNotice(invitationNotice(await invite(email, permissions)));
   }
 
   async function handleReinvite(caregiver: Caregiver): Promise<void> {
     setNotice(null);
-    setNotice(invitationNotice(await invite(caregiver.email)));
+    // The same categories as before: the person can change them afterwards.
+    setNotice(invitationNotice(await invite(caregiver.email, caregiver.permissions)));
     listHeadingRef.current?.focus();
+  }
+
+  async function handleUpdatePermissions(caregiver: Caregiver, permissions: CaregiverPermissions): Promise<void> {
+    setNotice(null);
+    const updated = await updatePermissions(caregiver.id, permissions);
+    const name = updated.full_name ?? updated.email;
+    const shared = sharedSummary(updated.permissions);
+    setNotice({
+      title: shared === null
+        ? `Listo: ${name} no ve ninguna información tuya.`
+        : `Listo: ${name} puede ver ${shared.toLowerCase()}.`,
+      detail: updated.status === 'accepted'
+        ? 'El cambio se aplica desde la próxima vez que consulte tu información.'
+        : 'Es lo que va a ver si acepta la invitación.',
+      tone: 'success',
+    });
   }
 
   async function handleCancel(caregiver: Caregiver): Promise<void> {
@@ -64,6 +83,7 @@ export function CaregiversPage() {
           <p className="mt-2 max-w-2xl text-muted">
             Invitá a una persona de confianza para que te acompañe en el seguimiento de tu tratamiento.
             Necesita una cuenta de MediTrace con el correo que ingreses, y solo queda vinculada cuando acepta.
+            Vos elegís qué información ve cada cuidador y lo podés cambiar cuando quieras.
           </p>
           <a href="#caregiver-invite" className="caregiver-form-link" onClick={(event) => { event.preventDefault(); focusInviteForm(); }}>
             Ir al formulario<ArrowDown className="size-4 shrink-0" aria-hidden="true" />
@@ -73,7 +93,7 @@ export function CaregiversPage() {
 
       <div aria-live="polite" className="caregiver-notice">
         {notice !== null ? (
-          <Alert tone={notice.detail === undefined ? 'success' : 'info'} title={notice.title}>
+          <Alert tone={notice.tone ?? (notice.detail === undefined ? 'success' : 'info')} title={notice.title}>
             {notice.detail !== undefined ? <p>{notice.detail}</p> : null}
           </Alert>
         ) : null}
@@ -113,7 +133,13 @@ export function CaregiversPage() {
           ) : (
             <ul className="caregiver-list" role="list">
               {caregivers.map((caregiver) => (
-                <CaregiverItem key={caregiver.id} caregiver={caregiver} onCancel={handleCancel} onReinvite={handleReinvite} />
+                <CaregiverItem
+                  key={caregiver.id}
+                  caregiver={caregiver}
+                  onCancel={handleCancel}
+                  onReinvite={handleReinvite}
+                  onUpdatePermissions={handleUpdatePermissions}
+                />
               ))}
             </ul>
           )}
