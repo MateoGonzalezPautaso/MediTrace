@@ -12,6 +12,7 @@ import { HomeRoute } from './features/home/HomeRoute';
 // Pages load when they are opened: /login doesn't download the agenda, the calendar or the privacy notice.
 const AgendaPage = lazy(() => import('./features/agenda/AgendaPage').then((module) => ({ default: module.AgendaPage })));
 const CaredPeoplePage = lazy(() => import('./features/caregivers/CaredPeoplePage').then((module) => ({ default: module.CaredPeoplePage })));
+const CaredPersonPage = lazy(() => import('./features/caregivers/CaredPersonPage').then((module) => ({ default: module.CaredPersonPage })));
 const CaregiversPage = lazy(() => import('./features/caregivers/CaregiversPage').then((module) => ({ default: module.CaregiversPage })));
 const DoseHistoryPage = lazy(() => import('./features/doses/DoseHistoryPage').then((module) => ({ default: module.DoseHistoryPage })));
 const RegisterPage = lazy(() => import('./features/auth/RegisterPage').then((module) => ({ default: module.RegisterPage })));
@@ -92,6 +93,7 @@ export function App() {
             <Route path="/privacidad" element={<Page><PrivacyPage /></Page>} />
             <Route path="/cuidadores" element={<Page><CaregiversPage /></Page>} />
             <Route path="/personas-que-cuido" element={<Page><CaredPeoplePage /></Page>} />
+            <Route path="/personas-que-cuido/:id" element={<Page><CaredPersonPage /></Page>} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

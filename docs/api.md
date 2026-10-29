@@ -205,21 +205,25 @@ Recordatorios de tomas (HU11). Cuando llega el horario de una toma `not_register
 
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
-| GET | `/caregivers` | Sí | No | `200` lista de `{id, status, email, full_name, invited_at, responded_at}` | — |
-| POST | `/caregivers/invitations` | Sí | Sí | `201` igual que un ítem del GET, más `email_sent` | `409` ese correo ya tiene una invitación pendiente o aceptada; `422` `["body", "email"]` correo inválido o el propio; `429` más de `CAREGIVER_INVITE_RATE_LIMIT` (10) por hora |
+| GET | `/caregivers` | Sí | No | `200` lista de `{id, status, email, full_name, invited_at, responded_at, permissions}` | — |
+| POST | `/caregivers/invitations` | Sí | Sí | `201` igual que un ítem del GET, más `email_sent`. Body `{email, permissions?}` | `409` ese correo ya tiene una invitación pendiente o aceptada; `422` `["body", "email"]` correo inválido o el propio; `429` más de `CAREGIVER_INVITE_RATE_LIMIT` (10) por hora |
 | DELETE | `/caregivers/invitations/{id}` | Sí | No | `204` | `404` no existe o es de otra cuenta; `409` ya fue aceptada |
-| GET | `/caregivers/cared-people` | Sí | No | `200` lista de `{id, status, full_name, email, invited_at, responded_at}` | — |
+| PUT | `/caregivers/{id}/permissions` | Sí | Solo para compartir más | `200` un ítem del GET con los permisos nuevos. Body `{active_treatments, upcoming_doses, skipped_doses, stock}` | `403` `consent_required` si agrega una categoría sin consentimiento vigente; `404` no existe o es de otra cuenta; `409` la persona rechazó la invitación; `422` un valor que no es `true`/`false` o un campo desconocido |
+| GET | `/caregivers/cared-people` | Sí | No | `200` lista de `{id, status, full_name, email, invited_at, responded_at, permissions}` | — |
+| GET | `/caregivers/cared-people/{id}` | Sí | No | `200` lo que esa persona comparte (ver abajo) | `404` no existe, no aceptaste o no sos el cuidador |
 | POST | `/caregivers/invitations/{id}/accept` | Sí | Sí | `200` un ítem de `cared-people` con `status: "accepted"` | `404` no existe, se canceló o es para otro correo; `409` ya respondida |
 | POST | `/caregivers/invitations/{id}/decline` | Sí | No | `204` | igual que `accept` |
 
-Invitar cuidador (HU21). La persona invita a alguien de confianza con su correo, y el cuidador necesita una cuenta de MediTrace con ese correo.
+Invitar cuidador (HU21) y elegir qué ve (HU22). La persona invita a alguien de confianza con su correo, y el cuidador necesita una cuenta de MediTrace con ese correo.
 
 - **Mis cuidadores** (`GET /caregivers`): las invitaciones que mandó la cuenta, de la más nueva a la más vieja. `status` es `pending` (falta que acepte), `accepted` o `declined` (no aceptó). `full_name` es el nombre de la cuenta que aceptó; hasta entonces es `null`.
 - **Invitar:** la respuesta es la misma tenga o no cuenta ese correo, para no revelar quién usa MediTrace. Si el servidor puede mandar correos, le llega uno con el nombre y el correo de quien invita y un enlace a `/personas-que-cuido`. El correo no lleva datos de salud. `email_sent: false` dice que el correo no salió (sin SMTP o por una falla); la invitación queda igual. Volver a invitar un correo que rechazó reabre la misma invitación (mismo `id`).
 - **Personas que cuido** (`GET /caregivers/cared-people`): las invitaciones pendientes dirigidas al correo de la cuenta y las que aceptó. `full_name` y `email` son los de quien invitó.
-- **Aceptar:** solo la cuenta con el correo invitado. Vincula las dos cuentas; qué puede ver el cuidador es HU22.
+- **Aceptar:** solo la cuenta con el correo invitado. Vincula las dos cuentas. Antes de aceptar, `permissions` dice qué le compartiría.
 - **Cancelar** (`DELETE`): borra una invitación pendiente o una rechazada. Una aceptada no se cancela: quitar el acceso es HU23. Cancelar y rechazar no exigen consentimiento vigente, porque dejar de compartir tiene que ser siempre posible.
-- **Auditoría:** `caregiver_invited` y `caregiver_invitation_cancelled` en la cuenta que invita; `caregiver_invitation_accepted` y `caregiver_invitation_declined` en la cuenta invitada; al aceptar, también `caregiver_added` en la cuenta que invitó. Sin correos ni nombres.
+- **Permisos (HU22):** `permissions` son cuatro booleanos, uno por categoría: `active_treatments` (tratamientos activos con medicamento, cantidad, frecuencia, horarios y fechas), `upcoming_doses` (tomas pendientes de los próximos 7 días), `skipped_doses` (omitidas en los últimos 30 días, con el motivo elegido pero nunca el texto libre de «Otro») y `stock` (se guarda, pero no muestra nada hasta que exista HU18). Todo empieza en `false`, también los vínculos aceptados antes de HU22. Se eligen al invitar (lo que no se manda queda en `false`; volver a invitar a quien rechazó toma lo elegido esa vez) y se cambian con `PUT`, que reemplaza los cuatro. Vale para una invitación pendiente y para un cuidador que aceptó; no para una rechazada. Compartir menos nunca exige consentimiento; agregar una categoría, sí.
+- **Lo que ve el cuidador** (`GET /caregivers/cared-people/{id}`, con el `id` de «Personas que cuido»): `{id, full_name, email, permissions, timezone, today, sharing_paused, active_treatments, upcoming_doses, skipped_doses}`. Una sección es `null` si no se comparte, y el servidor ni la consulta. Los permisos se leen en cada pedido, así que un cambio se aplica desde la consulta siguiente. Si la persona no tiene aceptadas las condiciones vigentes, `sharing_paused` es `true` y todas las secciones llegan `null`. Las tomas son `{scheduled_at, local_date, local_time, medication_name, presentation, quantity, status, status_label, remind_at, skip_reason_label}`, sin ids de la otra cuenta; hasta 50 por sección. Para mostrar las próximas tomas genera las que falten de la persona, igual que su agenda.
+- **Auditoría:** `caregiver_invited`, `caregiver_invitation_cancelled` y `caregiver_permissions_updated` (solo si algo cambió) en la cuenta que invita; `caregiver_invitation_accepted` y `caregiver_invitation_declined` en la cuenta invitada; al aceptar, también `caregiver_added` en la cuenta que invitó. Cada consulta del cuidador que muestra al menos una sección deja `caregiver_data_viewed` en la cuenta de la persona cuidada. Sin correos ni nombres.
 
 ## Formatos de error
 

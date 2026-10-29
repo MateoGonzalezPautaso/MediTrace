@@ -1,5 +1,6 @@
-import { HeartHandshake, Mail, UserCheck } from 'lucide-react';
+import { ArrowRight, HeartHandshake, Mail, UserCheck } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -9,6 +10,7 @@ import { extractErrorMessage, isConsentRequiredError } from '../../services/erro
 import type { CaredPerson } from '../../types/caregiver';
 import { formatDay } from '../../utils/date';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
+import { sharedSummary } from './permissions';
 
 interface InvitationItemProps {
   person: CaredPerson;
@@ -46,7 +48,13 @@ function InvitationItem({ person, onAccept, onDecline }: InvitationItemProps) {
           <p className="mt-1 text-muted break-words">{person.email}</p>
           <p className="mt-1 text-sm text-muted">Invitación del {formatDay(person.invited_at)}.</p>
           <p className="mt-3 text-sm">
-            Si aceptás, pasás a ser cuidador de {person.full_name}. Esa persona decide qué información podés ver.
+            Si aceptás, pasás a ser cuidador de {person.full_name}. Esa persona decide qué información podés ver
+            y lo puede cambiar cuando quiera.
+          </p>
+          <p className="mt-2 text-sm font-medium">
+            {sharedSummary(person.permissions) === null
+              ? 'Por ahora no te compartiría ninguna información.'
+              : `Por ahora te compartiría: ${sharedSummary(person.permissions)}.`}
           </p>
         </div>
       </div>
@@ -82,7 +90,7 @@ function InvitationItem({ person, onAccept, onDecline }: InvitationItemProps) {
   );
 }
 
-/** «Personas que cuido» (HU21): answer the invitations and see who you already care for. */
+/** «Personas que cuido» (HU21, HU22): answer the invitations and see who you already care for. */
 export function CaredPeoplePage() {
   const { people, isLoading, loadError, reload, accept, decline } = useCaredPeople();
   const [notice, setNotice] = useState<string | null>(null);
@@ -185,8 +193,14 @@ export function CaredPeoplePage() {
                           Sos su cuidador desde el {formatDay(person.responded_at ?? person.invited_at)}.
                         </p>
                         <p className="mt-2 text-sm">
-                          Todavía no podés ver su información: elegir qué compartir con vos llega en una próxima versión de MediTrace.
+                          {sharedSummary(person.permissions) === null
+                            ? 'Por ahora no te comparte ninguna información.'
+                            : `Te comparte: ${sharedSummary(person.permissions)}.`}
                         </p>
+                        <Link to={`/personas-que-cuido/${person.id}`} className="caregiver-pending-link mt-2">
+                          Ver lo que comparte {person.full_name}
+                          <ArrowRight className="ml-2 size-4 shrink-0" aria-hidden="true" />
+                        </Link>
                       </div>
                     </div>
                   </li>

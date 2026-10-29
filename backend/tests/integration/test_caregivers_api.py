@@ -215,6 +215,13 @@ async def test_the_invited_account_sees_who_invites(client: AsyncClient) -> None
             "email": PATIENT_EMAIL,
             "invited_at": received[0]["invited_at"],
             "responded_at": None,
+            # Nothing is shared until the patient chooses it (HU22).
+            "permissions": {
+                "active_treatments": False,
+                "upcoming_doses": False,
+                "skipped_doses": False,
+                "stock": False,
+            },
         }
     ]
     assert (await client.get(CARED_URL, headers=stranger)).json() == []

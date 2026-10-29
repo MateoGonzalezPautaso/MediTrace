@@ -2,18 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import * as caregiverService from '../services/caregiverService';
 import { extractErrorMessage } from '../services/errors';
-import type { Caregiver, CaregiverInvitation } from '../types/caregiver';
+import type { Caregiver, CaregiverInvitation, CaregiverPermissions } from '../types/caregiver';
 
 export interface UseCaregiversResult {
   caregivers: Caregiver[];
   isLoading: boolean;
   loadError: string | null;
   reload: () => void;
-  invite: (email: string) => Promise<CaregiverInvitation>;
+  invite: (email: string, permissions: CaregiverPermissions) => Promise<CaregiverInvitation>;
   cancel: (id: number) => Promise<void>;
+  /** HU22: what a caregiver can see. */
+  updatePermissions: (id: number, permissions: CaregiverPermissions) => Promise<Caregiver>;
 }
 
-/** «Mis cuidadores» (HU21): the people the account invited, newest first. */
+/** «Mis cuidadores» (HU21, HU22): the people the account invited, newest first, and what each one sees. */
 export function useCaregivers(): UseCaregiversResult {
   const [caregivers, setCaregivers] = useState<Caregiver[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -60,8 +62,8 @@ export function useCaregivers(): UseCaregiversResult {
     setReloadKey((current) => current + 1);
   }, []);
 
-  const invite = useCallback(async (email: string) => {
-    const invitation = await caregiverService.inviteCaregiver(email);
+  const invite = useCallback(async (email: string, permissions: CaregiverPermissions) => {
+    const invitation = await caregiverService.inviteCaregiver(email, permissions);
     pendingChanges.current?.set(invitation.id, invitation);
     // Inviting again someone who declined reuses the same invitation: it moves to the top.
     setCaregivers((current) => [invitation, ...current.filter((item) => item.id !== invitation.id)]);
@@ -74,5 +76,12 @@ export function useCaregivers(): UseCaregiversResult {
     setCaregivers((current) => current.filter((item) => item.id !== id));
   }, []);
 
-  return { caregivers, isLoading, loadError, reload, invite, cancel };
+  const updatePermissions = useCallback(async (id: number, permissions: CaregiverPermissions) => {
+    const updated = await caregiverService.updatePermissions(id, permissions);
+    pendingChanges.current?.set(id, updated);
+    setCaregivers((current) => current.map((item) => (item.id === id ? updated : item)));
+    return updated;
+  }, []);
+
+  return { caregivers, isLoading, loadError, reload, invite, cancel, updatePermissions };
 }

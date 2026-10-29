@@ -1,18 +1,34 @@
-import { Clock, RotateCcw, Trash2, UserCheck, UserX, X } from 'lucide-react';
+import { Clock, Eye, RotateCcw, Trash2, UserCheck, UserX, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
-import type { Caregiver } from '../../types/caregiver';
+import type { Caregiver, CaregiverPermissions } from '../../types/caregiver';
 import { formatDay } from '../../utils/date';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
+import { CaregiverPermissionsFields } from './CaregiverPermissionsFields';
+import { samePermissions, sharedSummary } from './permissions';
 
 export interface CaregiverItemProps {
   caregiver: Caregiver;
   onCancel: (caregiver: Caregiver) => Promise<void>;
   onReinvite: (caregiver: Caregiver) => Promise<void>;
+  onUpdatePermissions: (caregiver: Caregiver, permissions: CaregiverPermissions) => Promise<void>;
+}
+
+function permissionsText(caregiver: Caregiver): string | null {
+  const shared = sharedSummary(caregiver.permissions);
+  if (caregiver.status === 'accepted') {
+    return shared === null ? 'Por ahora no ve ninguna información tuya.' : `Puede ver: ${shared}.`;
+  }
+  if (caregiver.status === 'pending') {
+    return shared === null
+      ? 'Si acepta, no va a ver nada hasta que elijas qué compartir.'
+      : `Si acepta, va a poder ver: ${shared}.`;
+  }
+  return null;
 }
 
 const STATUS = {
@@ -21,15 +37,19 @@ const STATUS = {
   declined: { icon: UserX, label: 'No aceptó la invitación' },
 } as const;
 
-export function CaregiverItem({ caregiver, onCancel, onReinvite }: CaregiverItemProps) {
+export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermissions }: CaregiverItemProps) {
   const [isConfirming, setIsConfirming] = useState(false);
+  const [draft, setDraft] = useState<CaregiverPermissions | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [requiresConsent, setRequiresConsent] = useState(false);
   const [failureCount, setFailureCount] = useState(0);
   const itemRef = useRef<HTMLLIElement>(null);
   const wasConfirming = useRef(false);
+  const wasEditing = useRef(false);
   const actionErrorRef = useFocusOnFailure(failureCount);
+  const isEditing = draft !== null;
+  const permissionsLine = permissionsText(caregiver);
 
   const { icon: StatusIcon, label: statusLabel } = STATUS[caregiver.status];
   const title = caregiver.full_name ?? caregiver.email;
@@ -43,6 +63,54 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite }: CaregiverItem
     }
     wasConfirming.current = isConfirming;
   }, [isConfirming, failureCount]);
+
+  useEffect(() => {
+    if (isEditing) {
+      itemRef.current?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
+    } else if (wasEditing.current) {
+      // Saved or closed: back to the button that opened it.
+      itemRef.current?.querySelector<HTMLButtonElement>('[data-action="permissions"]')?.focus();
+    }
+    wasEditing.current = isEditing;
+  }, [isEditing]);
+
+  async function savePermissions(next: CaregiverPermissions) {
+    if (samePermissions(next, caregiver.permissions)) {
+      setDraft(null);
+      return;
+    }
+    setIsWorking(true);
+    setActionError(null);
+    setRequiresConsent(false);
+    try {
+      await onUpdatePermissions(caregiver, next);
+      setDraft(null);
+    } catch (error) {
+      // The choice stays open, so nothing the person marked is lost.
+      setActionError(extractErrorMessage(error));
+      setRequiresConsent(isConsentRequiredError(error));
+      setFailureCount((current) => current + 1);
+    } finally {
+      setIsWorking(false);
+    }
+  }
+
+  const permissionsButton = (
+    <Button
+      appearance="brand"
+      data-action="permissions"
+      variant="secondary"
+      aria-label={`Elegir qué puede ver ${title}`}
+      onClick={() => {
+        setActionError(null);
+        setFailureCount(0);
+        setDraft(caregiver.permissions);
+      }}
+    >
+      <Eye className="size-4 shrink-0" aria-hidden="true" />
+      Elegir qué puede ver
+    </Button>
+  );
 
   async function run(action: () => Promise<void>) {
     setIsWorking(true);
@@ -75,11 +143,7 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite }: CaregiverItem
                 ? `Aceptó el ${formatDay(caregiver.responded_at ?? caregiver.invited_at)}.`
                 : `Respondió el ${formatDay(caregiver.responded_at ?? caregiver.invited_at)}. Podés volver a invitar a esa persona.`}
           </p>
-          {caregiver.status === 'accepted' ? (
-            <p className="mt-2 text-sm">
-              Por ahora no ve tu información: elegir qué puede ver llega en una próxima versión de MediTrace.
-            </p>
-          ) : null}
+          {permissionsLine !== null ? <p className="mt-2 text-sm">{permissionsLine}</p> : null}
         </div>
       </div>
 
@@ -91,7 +155,40 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite }: CaregiverItem
         ) : null}
       </div>
 
-      {isConfirming ? (
+      {isEditing ? (
+        <form
+          noValidate
+          aria-label={`Qué puede ver ${title}`}
+          className="caregiver-permissions-editor"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void savePermissions(draft);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !isWorking) {
+              event.preventDefault();
+              setDraft(null);
+            }
+          }}
+        >
+          <CaregiverPermissionsFields
+            idPrefix={`cuidador-${caregiver.id}-permiso`}
+            legend={caregiver.status === 'accepted' ? 'Qué puede ver' : 'Qué va a poder ver si acepta'}
+            hint="Lo que no marques deja de compartirse. El cambio se aplica desde su próxima consulta."
+            value={draft}
+            onChange={setDraft}
+            disabled={isWorking}
+          />
+          <div className="flex flex-wrap gap-3">
+            <Button appearance="brand" type="submit" disabled={isWorking}>
+              {isWorking ? 'Guardando…' : 'Guardar'}
+            </Button>
+            <Button appearance="brand" variant="secondary" disabled={isWorking} onClick={() => setDraft(null)}>
+              Cancelar
+            </Button>
+          </div>
+        </form>
+      ) : isConfirming ? (
         <div
           role="group"
           aria-label={`Confirmar la cancelación de la invitación a ${caregiver.email}`}
@@ -116,6 +213,7 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite }: CaregiverItem
         </div>
       ) : caregiver.status === 'pending' ? (
         <div className="caregiver-item-actions">
+          {permissionsButton}
           <Button
             appearance="brand"
             data-action="cancel"
@@ -131,6 +229,8 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite }: CaregiverItem
             Cancelar invitación
           </Button>
         </div>
+      ) : caregiver.status === 'accepted' ? (
+        <div className="caregiver-item-actions">{permissionsButton}</div>
       ) : caregiver.status === 'declined' ? (
         <div className="caregiver-item-actions">
           <Button

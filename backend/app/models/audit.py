@@ -37,6 +37,8 @@ class AuditAction(StrEnum):
     CAREGIVER_INVITATION_ACCEPTED = "caregiver_invitation_accepted"
     CAREGIVER_INVITATION_DECLINED = "caregiver_invitation_declined"
     CAREGIVER_ADDED = "caregiver_added"
+    CAREGIVER_PERMISSIONS_UPDATED = "caregiver_permissions_updated"
+    CAREGIVER_DATA_VIEWED = "caregiver_data_viewed"
 
 
 class AuditOutcome(StrEnum):
