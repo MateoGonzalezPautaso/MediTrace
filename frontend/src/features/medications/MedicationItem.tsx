@@ -1,4 +1,4 @@
-import { Pencil, Pill, Trash2 } from 'lucide-react';
+import { Package, Pencil, Pill, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
 import type { Medication, MedicationPayload } from '../../types/medication';
+import { describeStock, isSameStock, stockInputValue } from '../../utils/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
 
@@ -15,7 +16,7 @@ type ReturnFocus = 'edit' | 'delete';
 
 export interface MedicationItemProps {
   medication: Medication;
-  onUpdate: (id: number, payload: MedicationPayload) => Promise<void>;
+  onUpdate: (id: number, payload: Partial<MedicationPayload>) => Promise<void>;
   onDelete: (medication: Medication) => Promise<void>;
 }
 
@@ -52,11 +53,22 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
   }
 
   async function handleUpdate(payload: MedicationPayload): Promise<void> {
-    const hasChanges =
-      payload.name !== medication.name || payload.presentation !== medication.presentation;
+    // Send only what changed: stock can be corrected while a treatment is active,
+    // but changing the name or presentation there is still rejected (409).
+    const changes: Partial<MedicationPayload> = {};
+    if (payload.name !== medication.name) changes.name = payload.name;
+    if (payload.presentation !== medication.presentation) {
+      changes.presentation = payload.presentation;
+    }
+    if ('stock_quantity' in payload) {
+      const nextStock = payload.stock_quantity ?? null;
+      if (!isSameStock(medication.stock_quantity, nextStock)) {
+        changes.stock_quantity = nextStock;
+      }
+    }
 
-    if (hasChanges) {
-      await onUpdate(medication.id, payload);
+    if (Object.keys(changes).length > 0) {
+      await onUpdate(medication.id, changes);
     }
     backToView('edit');
   }
@@ -89,7 +101,11 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
           label={`Editar ${medication.name}`}
           submitLabel="Guardar cambios"
           submittingLabel="Guardando…"
-          initialValues={{ name: medication.name, presentation: medication.presentation }}
+          initialValues={{
+            name: medication.name,
+            presentation: medication.presentation,
+            stock_quantity: stockInputValue(medication.stock_quantity),
+          }}
           focusOnMount
           onSubmit={handleUpdate}
           onCancel={() => backToView('edit')}
@@ -108,6 +124,13 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
         <div className="min-w-0">
           <h3 className="text-lg font-semibold break-words">{medication.name}</h3>
           <p className="mt-1 text-muted break-words">{medication.presentation}</p>
+          <p className="medication-item-stock">
+            <Package className="size-4 shrink-0" aria-hidden="true" />
+            <span>
+              <span className="font-semibold">Cantidad disponible:</span>{' '}
+              {describeStock(medication.stock_quantity)}
+            </span>
+          </p>
         </div>
       </div>
 

@@ -16,7 +16,7 @@ export interface UseMedicationsResult {
   loadError: string | null;
   reload: () => void;
   createMedication: (payload: MedicationPayload) => Promise<Medication>;
-  updateMedication: (id: number, payload: MedicationPayload) => Promise<Medication>;
+  updateMedication: (id: number, payload: Partial<MedicationPayload>) => Promise<Medication>;
   removeMedication: (id: number) => Promise<void>;
 }
 
@@ -78,7 +78,7 @@ export function useMedications(): UseMedicationsResult {
     return created;
   }, []);
 
-  const updateMedication = useCallback(async (id: number, payload: MedicationPayload) => {
+  const updateMedication = useCallback(async (id: number, payload: Partial<MedicationPayload>) => {
     const updated = await medicationService.updateMedication(id, payload);
     pendingChanges.current?.set(id, updated);
     setMedications((current) =>

@@ -17,6 +17,8 @@ export interface TextFieldProps {
   autoComplete: string;
   error?: string;
   hint?: string;
+  /** Optional fields keep the label clear but are not marked or required. */
+  optional?: boolean;
   isSubmitting?: boolean;
   inputRef?: Ref<HTMLInputElement>;
   appearance?: 'default' | 'brand';
@@ -44,6 +46,7 @@ export function TextField({
   autoComplete,
   error,
   hint,
+  optional = false,
   isSubmitting = false,
   inputRef,
   appearance = 'default',
@@ -73,9 +76,15 @@ export function TextField({
     <div className="flex flex-col gap-2">
       <Label.Root htmlFor={inputId} className={cn('text-base font-semibold text-slate-900', isBrand && 'text-ink')}>
         {label}
-        <span aria-hidden="true" className={cn('ml-1 text-red-700', isBrand && 'text-danger')}>
-          *
-        </span>
+        {optional ? (
+          <span className={cn('font-normal text-slate-700', isBrand && 'text-muted')}>
+            {' '}(opcional)
+          </span>
+        ) : (
+          <span aria-hidden="true" className={cn('ml-1 text-red-700', isBrand && 'text-danger')}>
+            *
+          </span>
+        )}
       </Label.Root>
 
       {hint && !isBrand ? (
@@ -99,8 +108,8 @@ export function TextField({
           value={value}
           autoComplete={autoComplete}
           disabled={isSubmitting}
-          required
-          aria-required="true"
+          required={!optional}
+          aria-required={optional ? undefined : 'true'}
           aria-invalid={hasError}
           aria-describedby={describedBy === '' ? undefined : describedBy}
           onChange={(event) => onChange(event.target.value)}

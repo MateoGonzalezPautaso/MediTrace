@@ -40,6 +40,7 @@ const FIELD_LABELS: Record<string, string> = {
   policy_version: 'Condiciones de privacidad',
   name: 'Nombre del medicamento',
   presentation: 'Presentación',
+  stock_quantity: 'Cantidad disponible',
   medication_id: 'Medicamento',
   quantity: 'Cantidad por toma',
   frequency_hours: 'Frecuencia',

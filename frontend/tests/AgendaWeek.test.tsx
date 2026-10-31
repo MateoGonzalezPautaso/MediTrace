@@ -22,7 +22,7 @@ function dose(id: number, localTime: string, name: string, overrides: Partial<Do
   return {
     id, treatment_id: 1, scheduled_at: `2026-10-13T${localTime}:00Z`, local_time: localTime,
     status: 'not_registered', status_label: 'No registrada', registered_at: null, skip_reason: null, skip_reason_label: null, skip_note: null, remind_at: null, quantity: '0.500',
-    medication: { id: 1, name, presentation: 'Presentación de prueba', created_at: '2026-10-01T00:00:00Z' },
+    medication: { id: 1, name, presentation: 'Presentación de prueba', stock_quantity: null, stock_updated_at: null, created_at: '2026-10-01T00:00:00Z' },
     ...overrides,
   };
 }
@@ -181,7 +181,7 @@ describe('Weekly dose overview', () => {
 
   it('explains the account timezone and includes doses of deleted medications in the preview', () => {
     render(week(SELECTED_DATE, { ...day(SELECTED_DATE, [dose(1, '11:00', 'Medicamento de prueba', {
-      medication: { id: 1, name: 'Medicamento de prueba', presentation: 'Presentación de prueba', created_at: '2026-10-01T00:00:00Z', deleted_at: '2026-10-12T00:00:00Z' },
+      medication: { id: 1, name: 'Medicamento de prueba', presentation: 'Presentación de prueba', stock_quantity: null, stock_updated_at: null, created_at: '2026-10-01T00:00:00Z', deleted_at: '2026-10-12T00:00:00Z' },
     })]), timezone: 'Pacific/Synthetic' }));
     const selected = within(region(SELECTED_DATE));
     expect(selected.getByText('Horarios de tu cuenta: Pacific/Synthetic.')).toBeInTheDocument();

@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { useMedicationForm } from '../../hooks/useMedicationForm';
+import type { MedicationFormValues } from '../../hooks/useMedicationForm';
 import type { MedicationPayload } from '../../types/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
@@ -13,7 +14,7 @@ export interface MedicationFormProps {
   label: string;
   submitLabel: string;
   submittingLabel: string;
-  initialValues?: MedicationPayload;
+  initialValues?: MedicationFormValues;
   resetOnSuccess?: boolean;
   focusOnMount?: boolean;
   onSubmit: (payload: MedicationPayload) => Promise<void>;
@@ -47,6 +48,7 @@ export function MedicationForm({
 
   const nameRef = useRef<HTMLInputElement>(null);
   const presentationRef = useRef<HTMLInputElement>(null);
+  const stockRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (focusOnMount) {
@@ -59,6 +61,8 @@ export function MedicationForm({
       nameRef.current?.focus();
     } else if (firstInvalidField === 'presentation') {
       presentationRef.current?.focus();
+    } else if (firstInvalidField === 'stock_quantity') {
+      stockRef.current?.focus();
     }
   }, [firstInvalidField, submitAttempt]);
 
@@ -108,6 +112,25 @@ export function MedicationForm({
         error={errors.presentation}
         isSubmitting={isSubmitting}
         inputRef={presentationRef}
+      />
+
+      <TextField
+        label="Cantidad disponible"
+        appearance="brand"
+        name="stock_quantity"
+        type="number"
+        inputMode="decimal"
+        autoComplete="off"
+        min="0"
+        max="999999999.999"
+        step="0.001"
+        optional
+        hint="Unidades que tenés ahora. Dejalo vacío si no querés indicarlo; 0 significa que no te queda ninguna. No es la cantidad indicada para cada toma."
+        value={values.stock_quantity}
+        onChange={(next) => handleChange('stock_quantity', next)}
+        error={errors.stock_quantity}
+        isSubmitting={isSubmitting}
+        inputRef={stockRef}
       />
 
       <div aria-live="assertive" className="medication-form-feedback">

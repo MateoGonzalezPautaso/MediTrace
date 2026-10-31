@@ -28,7 +28,7 @@ const SESSION = {
     is_active: true, created_at: '2026-10-07T00:00:00Z' },
   token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
 };
-const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' }];
+const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', stock_quantity: null, stock_updated_at: null, created_at: '2026-10-07T00:00:00Z' }];
 
 function treatment(overrides: Partial<Record<string, unknown>> = {}) {
   return {
@@ -220,7 +220,7 @@ describe('TreatmentEditPage', () => {
 
   it('shows the saved values after saving, also once the person edits again', async () => {
     const user = userEvent.setup();
-    const other = { id: 8, name: 'Otro medicamento de prueba', presentation: 'Jarabe', created_at: '2026-10-07T00:00:00Z' };
+    const other = { id: 8, name: 'Otro medicamento de prueba', presentation: 'Jarabe', stock_quantity: null, stock_updated_at: null, created_at: '2026-10-07T00:00:00Z' };
     listMedications.mockResolvedValue([...MEDICATIONS, other]);
     getSchedule.mockResolvedValue({ ...SCHEDULE, times: [] });
     updateTreatment.mockResolvedValue(treatment({ medication: other, quantity: '2.000', frequency_hours: 12 }));

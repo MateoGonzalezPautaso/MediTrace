@@ -26,7 +26,7 @@ const SESSION = {
 
 function treatment(id: number, name: string, active: boolean) {
   return {
-    id, medication: { id: id + 10, name, presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' },
+    id, medication: { id: id + 10, name, presentation: 'Comprimidos', stock_quantity: null, stock_updated_at: null, created_at: '2026-10-07T00:00:00Z' },
     quantity: '0.500', frequency_hours: 8, start_date: '2026-10-07',
     end_date: active ? null : '2026-10-08', is_continuous: active, is_active: active,
     status: active ? 'active' : 'finished', status_label: active ? 'Activo' : 'Finalizado',

@@ -39,7 +39,7 @@ export function MedicationsPage() {
     setNotice(`Se agregó «${created.name}» a tus medicamentos.`);
   }
 
-  async function handleUpdate(id: number, payload: MedicationPayload): Promise<void> {
+  async function handleUpdate(id: number, payload: Partial<MedicationPayload>): Promise<void> {
     setNotice(null);
     const updated = await updateMedication(id, payload);
     setNotice(`Se guardaron los cambios de «${updated.name}».`);
@@ -59,7 +59,7 @@ export function MedicationsPage() {
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Mis medicamentos</h1>
           <p className="mt-2 max-w-2xl text-muted">
-            Registrá el nombre y la presentación para usarlos en tus tratamientos.
+            Registrá el nombre y la presentación para usarlos en tus tratamientos. También podés indicar cuántas unidades tenés disponibles.
           </p>
           <a href="#medication-create" className="medication-form-link" onClick={(event) => { event.preventDefault(); focusCreateForm(); }}>
             Ir al formulario<ArrowDown className="size-4 shrink-0" aria-hidden="true" />
@@ -78,8 +78,13 @@ export function MedicationsPage() {
               Medicamentos registrados
             </h2>
             {!isLoading && loadError === null ? (
-              <span className="medication-count" aria-label={`${medications.length} medicamentos registrados`}>
-                {medications.length}
+              <span className="medication-count">
+                <span aria-hidden="true">{medications.length}</span>
+                <span className="sr-only">
+                  {medications.length === 1
+                    ? '1 medicamento registrado'
+                    : `${medications.length} medicamentos registrados`}
+                </span>
               </span>
             ) : null}
           </div>
