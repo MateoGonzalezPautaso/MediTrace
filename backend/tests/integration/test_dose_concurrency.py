@@ -234,11 +234,17 @@ async def test_agenda_read_waits_for_a_treatment_change(
     assert {as_utc(value).astimezone(zone).time() for value in stored} == {NEW_TIME}
 
 
-async def test_two_actions_on_one_dose_run_one_after_the_other(db_session: AsyncSession) -> None:
+async def test_two_actions_on_one_dose_run_one_after_the_other(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A postpone sent while the dose is being registered as taken does not undo it."""
     user, treatment = await _daily_treatment(db_session)
     zone = account_zone(user.timezone)
     today = local_today(zone)
+    dose_time = as_utc(datetime.combine(today, OLD_TIME, zone))
+    # The dose can be registered from an hour before its time: put the clock at
+    # its time, so the test does not depend on the hour CI runs.
+    monkeypatch.setattr(dose_service, "utc_now", lambda: dose_time)
     dose_id = await db_session.scalar(
         select(Dose.id).where(
             Dose.treatment_id == treatment.id,
