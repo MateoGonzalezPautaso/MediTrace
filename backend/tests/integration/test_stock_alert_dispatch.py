@@ -25,6 +25,11 @@ from tests.integration.test_reminders_api import (  # noqa: F401  fixtures
 from tests.integration.test_stock_alert_api import alerts, patch, treat
 
 
+@pytest.fixture
+def outbox(request: pytest.FixtureRequest) -> Outbox:
+    """What the channels sent in this test (the ``sent`` fixture of the reminders tests)."""
+    return request.getfixturevalue("sent")
+
 async def low_stock(client: AsyncClient, headers: dict[str, str], **fields: object) -> dict:
     """A medication in an active treatment whose stock is already at its threshold."""
     created = await create(client, headers, stock_quantity="10", low_stock_threshold=5, **fields)
@@ -43,7 +48,7 @@ async def stored_alerts(db: AsyncSession) -> list[StockAlert]:
 
 @pytest.mark.usefixtures("channels")
 async def test_a_new_alert_is_sent_once(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
 ) -> None:
     headers = await register(client)
     await subscribe(client, headers)
@@ -53,7 +58,7 @@ async def test_a_new_alert_is_sent_once(
     second = await stock_service.dispatch_pending_alerts(db_session)
 
     assert (first, second) == (1, 0)
-    assert len(sent.pushes) == 1
+    assert len(outbox.pushes) == 1
     [alert] = await stored_alerts(db_session)
     assert alert.sent_at is not None
     assert alert.push_delivered == 1
@@ -61,7 +66,7 @@ async def test_a_new_alert_is_sent_once(
 
 @pytest.mark.usefixtures("channels")
 async def test_the_push_does_not_name_the_medication_but_the_email_does(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
 ) -> None:
     headers = await register(client)
     await subscribe(client, headers)
@@ -70,9 +75,9 @@ async def test_the_push_does_not_name_the_medication_but_the_email_does(
 
     await stock_service.dispatch_pending_alerts(db_session)
 
-    [(_endpoint, push)] = sent.pushes
+    [(_endpoint, push)] = outbox.pushes
     assert "Ibuprofeno" not in f"{push.title} {push.body}"
-    [(_address, email)] = sent.emails
+    [(_address, email)] = outbox.emails
     assert "Ibuprofeno Demo" in " ".join(email.email_paragraphs)
     assert "no compra nada" in " ".join(email.email_paragraphs)
     [alert] = await stored_alerts(db_session)
@@ -81,9 +86,9 @@ async def test_the_push_does_not_name_the_medication_but_the_email_does(
 
 @pytest.mark.usefixtures("channels")
 async def test_a_failed_delivery_is_recorded_and_not_retried(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
 ) -> None:
-    sent.push_outcome = PushOutcome.FAILED
+    outbox.push_outcome = PushOutcome.FAILED
     headers = await register(client)
     await subscribe(client, headers)
     await low_stock(client, headers)
@@ -91,7 +96,7 @@ async def test_a_failed_delivery_is_recorded_and_not_retried(
     await stock_service.dispatch_pending_alerts(db_session)
     await stock_service.dispatch_pending_alerts(db_session)
 
-    assert len(sent.pushes) == 1
+    assert len(outbox.pushes) == 1
     [alert] = await stored_alerts(db_session)
     assert alert.sent_at is not None
     assert alert.push_delivered == 0
@@ -99,7 +104,7 @@ async def test_a_failed_delivery_is_recorded_and_not_retried(
 
 @pytest.mark.usefixtures("channels")
 async def test_an_alert_closed_before_sending_is_not_sent(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
 ) -> None:
     headers = await register(client)
     await subscribe(client, headers)
@@ -109,12 +114,12 @@ async def test_an_alert_closed_before_sending_is_not_sent(
     sent_count = await stock_service.dispatch_pending_alerts(db_session)
 
     assert sent_count == 0
-    assert sent.pushes == []
+    assert outbox.pushes == []
 
 
 @pytest.mark.usefixtures("channels")
 async def test_a_new_drop_after_replenishing_is_sent_again(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
 ) -> None:
     headers = await register(client)
     await subscribe(client, headers)
@@ -125,12 +130,12 @@ async def test_a_new_drop_after_replenishing_is_sent_again(
 
     await stock_service.dispatch_pending_alerts(db_session)
 
-    assert len(sent.pushes) == 2
+    assert len(outbox.pushes) == 2
 
 
 @pytest.mark.usefixtures("channels")
 async def test_without_consent_the_alert_is_set_aside_and_sends_nothing(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
 ) -> None:
     headers = await register(client)
     await subscribe(client, headers)
@@ -140,20 +145,20 @@ async def test_without_consent_the_alert_is_set_aside_and_sends_nothing(
     await stock_service.dispatch_pending_alerts(db_session)
     await stock_service.dispatch_pending_alerts(db_session)
 
-    assert sent.pushes == []
+    assert outbox.pushes == []
     [alert] = await stored_alerts(db_session)
     assert alert.sent_at is not None  # claimed, so it does not come back on every run
 
 
 async def test_without_a_channel_nothing_is_sent_but_the_alert_is_still_listed(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox
+    client: AsyncClient, db_session: AsyncSession, outbox: Outbox
 ) -> None:
     headers = await register(client)
     await low_stock(client, headers)
 
     await stock_service.dispatch_pending_alerts(db_session)
 
-    assert sent.pushes == [] and sent.emails == []
+    assert outbox.pushes == [] and outbox.emails == []
     assert len(await alerts(client, headers)) == 1  # the in-app alert does not depend on it
 
 

@@ -87,9 +87,11 @@ def upgrade() -> None:
 def downgrade() -> None:
     connection = op.get_bind()
     if connection.scalar(
-        sa.text("SELECT count(*) FROM medications WHERE low_stock_threshold IS NOT NULL")
+        sa.text("SELECT count(*) " \
+        "FROM medications WHERE low_stock_threshold IS NOT NULL")
     ):
-        raise RuntimeError("Remove the low-stock thresholds before downgrading; no data is discarded.")
+        raise RuntimeError
+    ("Remove the low-stock thresholds before downgrading; no data is discarded.")
     op.drop_index("uq_stock_alerts_open_per_medication", table_name="stock_alerts")
     op.drop_index("ix_stock_alerts_user_id", table_name="stock_alerts")
     op.drop_table("stock_alerts")

@@ -14,10 +14,9 @@ from app.models.treatment import Treatment, active_treatment_clause
 from app.models.user import User
 from app.schemas.catalog import CatalogSnapshotRead
 from app.schemas.medication import MedicationCreate, MedicationUpdate
+from app.services import stock_service
 from app.services.audit_service import record_audit
 from app.services.catalog_service import get_catalog_medication
-from app.services import stock_service
-
 
 MEDICATION_NOT_FOUND_DETAIL = "Medicamento no encontrado."
 DUPLICATE_MEDICATION_DETAIL = (

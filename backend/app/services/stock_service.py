@@ -175,7 +175,9 @@ async def sync_all(db: AsyncSession) -> None:
         for alert in await db.scalars(select(StockAlert).where(StockAlert.resolved_at.is_(None)))
     }
     for medication_id, status in statuses.items():
-        await _apply(db, owners[medication_id], medication_id, status, open_alerts.pop(medication_id, None))
+        await _apply (
+            db, owners[medication_id], medication_id, status, open_alerts.pop(medication_id, None)
+        )
     # What is left no longer qualifies at all: threshold removed, medication deleted...
     for alert in open_alerts.values():
         alert.resolved_at = utc_now()
@@ -286,7 +288,8 @@ async def dispatch_pending_alerts(db: AsyncSession, now=None) -> int:  # type: i
 
     limit = asyncio.Semaphore(reminder_service.MAX_CONCURRENT_SENDS)
     deliveries = await asyncio.gather(
-        *(reminder_service._deliver(recipient, message, limit) for _a, recipient, message in to_send)
+        *(reminder_service._deliver
+          (recipient, message, limit) for _a, recipient, message in to_send)
     )
     for (alert, _recipient, _message), delivery in zip(to_send, deliveries, strict=True):
         await db.execute(

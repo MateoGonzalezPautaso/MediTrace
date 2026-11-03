@@ -76,7 +76,7 @@ class Medication(Base):
     stock_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
-    
+
     # Alert when the stock covers this many doses or fewer (HU20); null = no alert.
     low_stock_threshold: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
