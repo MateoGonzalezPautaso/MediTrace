@@ -135,7 +135,7 @@ function SharedInformation({ person, headingRef, onReload }: {
           {person.skipped_doses !== null ? <SkippedSection doses={person.skipped_doses} /> : null}
           {person.permissions.stock ? (
             <SharedSection id="compartido-stock" icon={Package} title="Stock de medicamentos">
-              <p className="text-muted">MediTrace todavía no registra el stock de los medicamentos. Cuando esté disponible, lo vas a ver acá.</p>
+              <p className="text-muted">La persona puede registrar el stock de sus medicamentos. Esta vista todavía no lo muestra; la elección queda guardada.</p>
             </SharedSection>
           ) : null}
         </div>

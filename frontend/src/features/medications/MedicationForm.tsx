@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { useMedicationForm } from '../../hooks/useMedicationForm';
+import type { MedicationFormValues } from '../../hooks/useMedicationForm';
 import type { MedicationPayload } from '../../types/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
@@ -13,9 +14,14 @@ export interface MedicationFormProps {
   label: string;
   submitLabel: string;
   submittingLabel: string;
-  initialValues?: MedicationPayload;
+  initialValues?: MedicationFormValues;
   resetOnSuccess?: boolean;
   focusOnMount?: boolean;
+  /**
+   * Name and presentation come from the shared catalog: show them without
+   * allowing changes, so only the personal stock can be edited (HU18).
+   */
+  profileReadOnly?: boolean;
   onSubmit: (payload: MedicationPayload) => Promise<void>;
   onCancel?: () => void;
 }
@@ -27,6 +33,7 @@ export function MedicationForm({
   initialValues,
   resetOnSuccess = false,
   focusOnMount = false,
+  profileReadOnly = false,
   onSubmit,
   onCancel,
 }: MedicationFormProps) {
@@ -47,18 +54,21 @@ export function MedicationForm({
 
   const nameRef = useRef<HTMLInputElement>(null);
   const presentationRef = useRef<HTMLInputElement>(null);
+  const stockRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (focusOnMount) {
-      nameRef.current?.focus();
+      (profileReadOnly ? stockRef : nameRef).current?.focus();
     }
-  }, [focusOnMount]);
+  }, [focusOnMount, profileReadOnly]);
 
   useEffect(() => {
     if (firstInvalidField === 'name') {
       nameRef.current?.focus();
     } else if (firstInvalidField === 'presentation') {
       presentationRef.current?.focus();
+    } else if (firstInvalidField === 'stock_quantity') {
+      stockRef.current?.focus();
     }
   }, [firstInvalidField, submitAttempt]);
 
@@ -90,10 +100,12 @@ export function MedicationForm({
         appearance="brand"
         name="name"
         autoComplete="off"
+        hint={profileReadOnly ? 'Este dato viene del catálogo compartido y es de solo lectura.' : undefined}
         value={values.name}
         onChange={(next) => handleChange('name', next)}
         error={errors.name}
         isSubmitting={isSubmitting}
+        readOnly={profileReadOnly}
         inputRef={nameRef}
       />
 
@@ -102,12 +114,34 @@ export function MedicationForm({
         appearance="brand"
         name="presentation"
         autoComplete="off"
-        hint="Por ejemplo: Comprimidos 500 mg, Jarabe 120 ml, Ampollas 1 ml. Copiá la presentación del envase; no es la cantidad indicada para cada toma."
+        hint={profileReadOnly
+          ? 'Esta presentación viene del catálogo compartido y es de solo lectura.'
+          : 'Por ejemplo: Comprimidos 500 mg, Jarabe 120 ml, Ampollas 1 ml. Copiá la presentación del envase; no es la cantidad indicada para cada toma.'}
         value={values.presentation}
         onChange={(next) => handleChange('presentation', next)}
         error={errors.presentation}
         isSubmitting={isSubmitting}
+        readOnly={profileReadOnly}
         inputRef={presentationRef}
+      />
+
+      <TextField
+        label="Cantidad disponible"
+        appearance="brand"
+        name="stock_quantity"
+        type="number"
+        inputMode="decimal"
+        autoComplete="off"
+        min="0"
+        max="999999999.999"
+        step="0.001"
+        optional
+        hint="Unidades que tenés ahora. Dejalo vacío si no querés indicarlo; 0 significa que no te queda ninguna. No es la cantidad indicada para cada toma."
+        value={values.stock_quantity}
+        onChange={(next) => handleChange('stock_quantity', next)}
+        error={errors.stock_quantity}
+        isSubmitting={isSubmitting}
+        inputRef={stockRef}
       />
 
       <div aria-live="assertive" className="medication-form-feedback">

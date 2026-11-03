@@ -13,23 +13,62 @@ import type { MedicationPayload } from '../types/medication';
 
 export const NAME_MAX_LENGTH = 150;
 export const PRESENTATION_MAX_LENGTH = 100;
+export const STOCK_MAX_DIGITS = 12;
+export const STOCK_MAX_INTEGER_DIGITS = 9;
+export const STOCK_MAX_DECIMALS = 3;
 
-export type MedicationFormField = keyof MedicationPayload;
+export interface MedicationFormValues {
+  name: string;
+  presentation: string;
+  /** Empty string means "not informed"; zero is a valid informed stock. */
+  stock_quantity: string;
+}
+
+export type MedicationFormField = keyof MedicationFormValues;
 export type MedicationFormErrors = Partial<Record<MedicationFormField, string>>;
 
 export const MEDICATION_VALIDATION_SUMMARY_MESSAGE =
   'Revisá los campos marcados para poder continuar.';
 
-const EMPTY_VALUES: MedicationPayload = { name: '', presentation: '' };
+const EMPTY_VALUES: MedicationFormValues = {
+  name: '',
+  presentation: '',
+  stock_quantity: '',
+};
 
-const MEDICATION_FIELDS: readonly MedicationFormField[] = ['name', 'presentation'];
+const MEDICATION_FIELDS: readonly MedicationFormField[] = [
+  'name',
+  'presentation',
+  'stock_quantity',
+];
 
 function medicationFieldFor(issue: ApiValidationIssue): MedicationFormField | undefined {
   const field = issueRootField(issue);
   return MEDICATION_FIELDS.find((candidate) => candidate === field);
 }
 
-export function validateMedicationForm(values: MedicationPayload): MedicationFormErrors {
+function validateStock(stock: string): string | undefined {
+  const trimmed = stock.trim();
+  if (trimmed === '') return undefined;
+  if (!/^\d+(\.\d*)?$/.test(trimmed)) {
+    return 'Ingresá una cantidad válida, mayor o igual a 0.';
+  }
+
+  const [integerPart, decimalPart = ''] = trimmed.split('.');
+  if (decimalPart.length > STOCK_MAX_DECIMALS) {
+    return `La cantidad puede tener hasta ${STOCK_MAX_DECIMALS} decimales.`;
+  }
+  const integerDigits = integerPart.replace(/^0+(?=\d)/, '').length;
+  if (
+    integerDigits > STOCK_MAX_INTEGER_DIGITS ||
+    integerDigits + decimalPart.length > STOCK_MAX_DIGITS
+  ) {
+    return 'La cantidad supera la precisión permitida.';
+  }
+  return undefined;
+}
+
+export function validateMedicationForm(values: MedicationFormValues): MedicationFormErrors {
   const errors: MedicationFormErrors = {};
 
   const name = values.name.trim();
@@ -46,17 +85,22 @@ export function validateMedicationForm(values: MedicationPayload): MedicationFor
     errors.presentation = `La presentación no puede superar los ${PRESENTATION_MAX_LENGTH} caracteres.`;
   }
 
+  const stockError = validateStock(values.stock_quantity);
+  if (stockError) {
+    errors.stock_quantity = stockError;
+  }
+
   return errors;
 }
 
 interface UseMedicationFormOptions {
-  initialValues?: MedicationPayload;
+  initialValues?: MedicationFormValues;
   resetOnSuccess?: boolean;
   onSubmit: (payload: MedicationPayload) => Promise<void>;
 }
 
 export interface UseMedicationFormResult {
-  values: MedicationPayload;
+  values: MedicationFormValues;
   errors: MedicationFormErrors;
   formError: string | null;
   /** The API rejected the write because the consent is revoked or outdated. */
@@ -76,7 +120,7 @@ export function useMedicationForm({
   resetOnSuccess = false,
   onSubmit,
 }: UseMedicationFormOptions): UseMedicationFormResult {
-  const [values, setValues] = useState<MedicationPayload>(initialValues);
+  const [values, setValues] = useState<MedicationFormValues>(initialValues);
   const [errors, setErrors] = useState<MedicationFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [requiresConsent, setRequiresConsent] = useState(false);
@@ -121,11 +165,20 @@ export function useMedicationForm({
       setFirstInvalidField(null);
       setIsSubmitting(true);
 
+      const stock = values.stock_quantity.trim();
+      const payload: MedicationPayload = {
+        name: values.name.trim(),
+        presentation: values.presentation.trim(),
+      };
+      if (stock !== '') {
+        payload.stock_quantity = stock;
+      } else if (initialValues.stock_quantity.trim() !== '') {
+        // Clearing a previously informed stock sends null: "not informed" (HU18).
+        payload.stock_quantity = null;
+      }
+
       try {
-        await onSubmit({
-          name: values.name.trim(),
-          presentation: values.presentation.trim(),
-        });
+        await onSubmit(payload);
         if (resetOnSuccess) {
           setValues(initialValues);
         }

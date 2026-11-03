@@ -23,7 +23,7 @@ const SESSION = {
     is_active: true, created_at: '2026-10-07T00:00:00Z' },
   token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
 };
-const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' }];
+const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', stock_quantity: null, stock_updated_at: null, created_at: '2026-10-07T00:00:00Z' }];
 
 function consentRequiredError(): Error {
   return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {

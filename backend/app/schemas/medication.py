@@ -1,7 +1,8 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from app.schemas.catalog import CatalogSnapshotRead
 from app.schemas.validation import field_error
@@ -10,16 +11,30 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Presentation = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
 ]
+# Units available (HU18). Same precision as the quantity of a treatment, so HU19
+# can discount a dose without rounding. Zero is valid; negative values are not.
+StockQuantity = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=3)]
+STOCK_QUANTITY_DESCRIPTION = (
+    "Unidades disponibles. `null` significa que la persona todavía no indicó el stock; "
+    "`0` significa que no le queda ninguna."
+)
 
 
 class MedicationCreate(BaseModel):
     name: Name
     presentation: Presentation
+    stock_quantity: StockQuantity | None = Field(
+        default=None, description=STOCK_QUANTITY_DESCRIPTION, examples=["20"]
+    )
 
 
 class MedicationUpdate(BaseModel):
     name: Name | None = None
     presentation: Presentation | None = None
+    # Explicit null clears the stock back to "not informed" (HU18).
+    stock_quantity: StockQuantity | None = Field(
+        default=None, description=STOCK_QUANTITY_DESCRIPTION, examples=["12.5"]
+    )
 
     @model_validator(mode="after")
     def validate_has_changes(self) -> Self:
@@ -40,6 +55,16 @@ class MedicationRead(BaseModel):
     id: int
     name: str
     presentation: str
+    stock_quantity: Decimal | None = Field(
+        default=None, description=STOCK_QUANTITY_DESCRIPTION, examples=["20"]
+    )
+    stock_updated_at: datetime | None = Field(
+        default=None,
+        description=(
+            "Cuándo se indicó o modificó el stock por última vez, en UTC. "
+            "Es `null` cuando el stock no está informado."
+        ),
+    )
     created_at: datetime
     catalog_medication_id: int | None = None
     catalog_snapshot: CatalogSnapshotRead | None = None

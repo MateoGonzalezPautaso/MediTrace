@@ -24,6 +24,7 @@ const ITEM: CatalogMedication = {
 };
 const PAGE: CatalogPage = { items: [ITEM], total: 1, next_offset: null, source: SOURCE };
 const PERSONAL = { id: 81, name: ITEM.name, presentation: 'COMPRIMIDO · FICTICIA 100 MG · ENVASE',
+  stock_quantity: null, stock_updated_at: null,
   created_at: '2026-10-22T18:00:00Z', catalog_medication_id: ITEM.id };
 
 beforeEach(() => {

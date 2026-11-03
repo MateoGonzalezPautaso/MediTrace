@@ -19,6 +19,7 @@ class AuditAction(StrEnum):
     CONSENT_REVOKED = "consent_revoked"
     MEDICATION_CREATED = "medication_created"
     MEDICATION_UPDATED = "medication_updated"
+    MEDICATION_STOCK_UPDATED = "medication_stock_updated"
     MEDICATION_DELETED = "medication_deleted"
     TREATMENT_CREATED = "treatment_created"
     TREATMENT_UPDATED = "treatment_updated"

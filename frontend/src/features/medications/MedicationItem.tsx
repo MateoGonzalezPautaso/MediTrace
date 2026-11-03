@@ -1,4 +1,4 @@
-import { Pencil, Pill, Trash2 } from 'lucide-react';
+import { Package, Pencil, Pill, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
 import type { Medication, MedicationPayload } from '../../types/medication';
+import { describeStock, isSameStock, stockInputValue } from '../../utils/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
 import { MedicationDetails } from './MedicationDetails';
@@ -17,7 +18,7 @@ type ReturnFocus = 'edit' | 'delete';
 
 export interface MedicationItemProps {
   medication: Medication;
-  onUpdate: (id: number, payload: MedicationPayload) => Promise<void>;
+  onUpdate: (id: number, payload: Partial<MedicationPayload>) => Promise<void>;
   onDelete: (medication: Medication) => Promise<void>;
   /** An active treatment uses it: the API refuses to delete it, so the item says so first. */
   inActiveTreatment?: boolean;
@@ -56,11 +57,22 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
   }
 
   async function handleUpdate(payload: MedicationPayload): Promise<void> {
-    const hasChanges =
-      payload.name !== medication.name || payload.presentation !== medication.presentation;
+    // Send only what changed: stock can be corrected while a treatment is active,
+    // but changing the name or presentation there is still rejected (409).
+    const changes: Partial<MedicationPayload> = {};
+    if (payload.name !== medication.name) changes.name = payload.name;
+    if (payload.presentation !== medication.presentation) {
+      changes.presentation = payload.presentation;
+    }
+    if ('stock_quantity' in payload) {
+      const nextStock = payload.stock_quantity ?? null;
+      if (!isSameStock(medication.stock_quantity, nextStock)) {
+        changes.stock_quantity = nextStock;
+      }
+    }
 
-    if (hasChanges) {
-      await onUpdate(medication.id, payload);
+    if (Object.keys(changes).length > 0) {
+      await onUpdate(medication.id, changes);
     }
     backToView('edit');
   }
@@ -93,7 +105,14 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           label={`Editar ${medication.name}`}
           submitLabel="Guardar cambios"
           submittingLabel="Guardando…"
-          initialValues={{ name: medication.name, presentation: medication.presentation }}
+          initialValues={{
+            name: medication.name,
+            presentation: medication.presentation,
+            stock_quantity: stockInputValue(medication.stock_quantity),
+          }}
+          // A medication copied from the shared catalog keeps its name and
+          // presentation read-only (409 in the API); the stock is still personal.
+          profileReadOnly={medication.catalog_medication_id != null}
           focusOnMount
           onSubmit={handleUpdate}
           onCancel={() => backToView('edit')}
@@ -119,6 +138,13 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
         {medication.catalog_snapshot
           ? <MedicationDetails product={medication.catalog_snapshot} showBarcode={false} compact />
           : <p className="medication-item-presentation">{medication.presentation}</p>}
+        <p className="medication-item-stock">
+          <Package className="size-4 shrink-0" aria-hidden="true" />
+          <span>
+            <span className="font-semibold">Cantidad disponible:</span>{' '}
+            {describeStock(medication.stock_quantity)}
+          </span>
+        </p>
       </div>
 
       <div aria-live="assertive" className="medication-item-feedback">
@@ -203,7 +229,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
         </div>
       ) : (
         <div className="medication-item-actions">
-          {!medication.catalog_medication_id ? <Button
+          <Button
             appearance="brand"
             data-action="edit"
             type="button"
@@ -217,7 +243,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           >
             <Pencil className="size-4 shrink-0" aria-hidden="true" />
             Editar
-          </Button> : null}
+          </Button>
           <Button
             appearance="brand"
             data-action="delete"

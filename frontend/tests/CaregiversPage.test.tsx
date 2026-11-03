@@ -377,7 +377,7 @@ describe('Lo que comparte una persona que cuido (HU22)', () => {
     expect((await axe(container)).violations).toEqual([]);
   });
 
-  it('shows the skipped doses with the reason and says stock is not available yet', async () => {
+  it('shows the skipped doses with the reason and says the stock is not shown yet', async () => {
     service.getCaredPerson.mockResolvedValue(overview({
       permissions: { ...EVERYTHING },
       active_treatments: [], upcoming_doses: [],
@@ -390,7 +390,7 @@ describe('Lo que comparte una persona que cuido (HU22)', () => {
     expect(within(skipped).getByText('Motivo: Me la olvidé')).toBeInTheDocument();
     expect(screen.getByText('No tiene tratamientos activos.')).toBeInTheDocument();
     expect(screen.getByText('No tiene tomas pendientes en los próximos 7 días.')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Stock de medicamentos' })).getByText(/todavía no registra el stock/)).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Stock de medicamentos' })).getByText(/todavía no lo muestra/)).toBeInTheDocument();
     expect(screen.queryByText(/No te comparte/)).not.toBeInTheDocument();
   });
 

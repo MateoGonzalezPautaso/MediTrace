@@ -121,7 +121,7 @@ export function AgendaPage() {
         <Construction size={22} aria-hidden="true" className="shrink-0" />
         <div>
           <h2 id="agenda-progress-title" className="font-semibold">Trabajo en progreso</h2>
-          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos, recibir sus recordatorios y registrar si las tomaste, las omitiste o las pospusiste. El stock todavía no está disponible.</p>
+          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos, recibir sus recordatorios y registrar si las tomaste, las omitiste o las pospusiste. La cantidad disponible se indica en Medicamentos; los avisos de stock todavía no están disponibles.</p>
         </div>
       </section>}
 
@@ -148,7 +148,7 @@ export function AgendaPage() {
               <Package size={22} className="shrink-0" aria-hidden="true" />
               <div>
                 <h2 id="agenda-stock-title" className="font-semibold">Stock · en progreso</h2>
-                <p id="agenda-stock-help" className="mt-1 text-sm text-muted">Los avisos de stock y la gestión de reposición todavía no están disponibles.</p>
+                <p id="agenda-stock-help" className="mt-1 text-sm text-muted">La cantidad disponible se indica en Medicamentos. Los avisos de stock y la gestión de reposición todavía no están disponibles.</p>
               </div>
             </section>
             <Button appearance="brand" variant="secondary" disabled className="w-full" aria-describedby="agenda-stock-help">Gestionar reposición</Button>

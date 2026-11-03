@@ -48,8 +48,8 @@ class CaregiverPermissions(BaseModel):
         default=False,
         title="Stock",
         description=(
-            "El stock de los medicamentos. Se guarda la elección, pero MediTrace todavía "
-            "no registra stock (HU18): hasta entonces el cuidador no ve nada de esto."
+            "El stock de los medicamentos. Se guarda la elección, pero esta vista todavía "
+            "no devuelve el stock que la persona registra (HU18)."
         ),
     )
 

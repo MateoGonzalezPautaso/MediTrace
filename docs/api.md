@@ -51,10 +51,24 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | POST | `/medications/from-catalog` | Sí | Sí | `201` `MedicationRead` al agregar; `200` si ya estaba agregado | `403` · `404` presentación ausente del catálogo actual · `422` |
 | GET | `/medications` | Sí | No | `200` lista (sin eliminados), por nombre | `422` paginación inválida |
 | GET | `/medications/{id}` | Sí | No | `200` `MedicationRead` | `404` |
-| PATCH | `/medications/{id}` | Sí | Sí | `200` `MedicationRead` | `403` · `404` · `409` datos importados de solo lectura, usado en un tratamiento activo o quedaría duplicado · `422` sin cambios o valores nulos |
+| PATCH | `/medications/{id}` | Sí | Sí | `200` `MedicationRead` | `403` · `404` · `409` nombre o presentación con un tratamiento activo, o quedaría duplicado · `422` sin cambios, valores nulos o stock inválido |
 | DELETE | `/medications/{id}` | Sí | Sí | `204` | `403` · `404` · `409` usado en un tratamiento activo |
 
-Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos finalizados (o lo nombra el historial de una toma), se marca `deleted_at` y sigue apareciendo dentro de esos tratamientos.
+`MedicationRead` incluye el stock (HU18): `stock_quantity` es la cantidad de unidades disponible, con hasta 3 decimales y mínimo 0, o `null` si la persona todavía no la indicó; `stock_updated_at` es cuándo se indicó o modificó por última vez, en UTC, o `null` si no hay stock informado. `0` significa que no le queda ninguna unidad y no es lo mismo que `null`. El valor es el actual: la API no guarda un historial de ajustes.
+
+El stock se puede mandar en el alta (`stock_quantity`, opcional) y en el PATCH. En el PATCH, `stock_quantity: null` vuelve a dejarlo «sin informar». Cambiar solo el stock se permite aunque el medicamento esté en un tratamiento activo; cambiar nombre o presentación sigue respondiendo `409` en ese caso, y si el cuerpo trae las dos cosas se rechaza entero. La cantidad no se descuenta al registrar una toma: eso corresponde a HU19.
+
+```json
+{
+  "name": "Medicamento Demo",
+  "presentation": "Comprimidos 500 mg",
+  "stock_quantity": "20.5"
+}
+```
+
+Un stock negativo, con más de 3 decimales o fuera de la precisión `numeric(12,3)` responde `422` en `["body", "stock_quantity"]`, con el mismo formato que el resto de las validaciones.
+
+Al borrar: si ningún tratamiento lo usa, se elimina; si lo usan tratamientos finalizados (o lo nombra el historial de una toma), se marca `deleted_at` y sigue apareciendo dentro de esos tratamientos. En el borrado lógico la fila conserva el stock, pero deja de mostrarse en el catálogo.
 
 `POST /medications/from-catalog` recibe `{catalog_medication_id}` (entero positivo).
 La cuenta sale del token y los datos se copian en el servidor, sin aceptar nombres
@@ -221,7 +235,7 @@ Invitar cuidador (HU21) y elegir qué ve (HU22). La persona invita a alguien de 
 - **Personas que cuido** (`GET /caregivers/cared-people`): las invitaciones pendientes dirigidas al correo de la cuenta y las que aceptó. `full_name` y `email` son los de quien invitó.
 - **Aceptar:** solo la cuenta con el correo invitado. Vincula las dos cuentas. Antes de aceptar, `permissions` dice qué le compartiría.
 - **Cancelar** (`DELETE`): borra una invitación pendiente o una rechazada. Una aceptada no se cancela: quitar el acceso es HU23. Cancelar y rechazar no exigen consentimiento vigente, porque dejar de compartir tiene que ser siempre posible.
-- **Permisos (HU22):** `permissions` son cuatro booleanos, uno por categoría: `active_treatments` (tratamientos activos con medicamento, cantidad, frecuencia, horarios y fechas), `upcoming_doses` (tomas pendientes de los próximos 7 días), `skipped_doses` (omitidas en los últimos 30 días, con el motivo elegido pero nunca el texto libre de «Otro») y `stock` (se guarda, pero no muestra nada hasta que exista HU18). Todo empieza en `false`, también los vínculos aceptados antes de HU22. Se eligen al invitar (lo que no se manda queda en `false`; volver a invitar a quien rechazó toma lo elegido esa vez) y se cambian con `PUT`, que reemplaza los cuatro. Vale para una invitación pendiente y para un cuidador que aceptó; no para una rechazada. Compartir menos nunca exige consentimiento; agregar una categoría, sí.
+- **Permisos (HU22):** `permissions` son cuatro booleanos, uno por categoría: `active_treatments` (tratamientos activos con medicamento, cantidad, frecuencia, horarios y fechas), `upcoming_doses` (tomas pendientes de los próximos 7 días), `skipped_doses` (omitidas en los últimos 30 días, con el motivo elegido pero nunca el texto libre de «Otro») y `stock` (se guarda la elección; esta vista todavía no devuelve el stock que HU18 registra). Todo empieza en `false`, también los vínculos aceptados antes de HU22. Se eligen al invitar (lo que no se manda queda en `false`; volver a invitar a quien rechazó toma lo elegido esa vez) y se cambian con `PUT`, que reemplaza los cuatro. Vale para una invitación pendiente y para un cuidador que aceptó; no para una rechazada. Compartir menos nunca exige consentimiento; agregar una categoría, sí.
 - **Lo que ve el cuidador** (`GET /caregivers/cared-people/{id}`, con el `id` de «Personas que cuido»): `{id, full_name, email, permissions, timezone, today, sharing_paused, active_treatments, upcoming_doses, skipped_doses}`. Una sección es `null` si no se comparte, y el servidor ni la consulta. Los permisos se leen en cada pedido, así que un cambio se aplica desde la consulta siguiente. Si la persona no tiene aceptadas las condiciones vigentes, `sharing_paused` es `true` y todas las secciones llegan `null`. Las tomas son `{scheduled_at, local_date, local_time, medication_name, presentation, quantity, status, status_label, remind_at, skip_reason_label}`, sin ids de la otra cuenta; hasta 50 por sección. Para mostrar las próximas tomas genera las que falten de la persona, igual que su agenda.
 - **Auditoría:** `caregiver_invited`, `caregiver_invitation_cancelled` y `caregiver_permissions_updated` (solo si algo cambió) en la cuenta que invita; `caregiver_invitation_accepted` y `caregiver_invitation_declined` en la cuenta invitada; al aceptar, también `caregiver_added` en la cuenta que invitó. Cada consulta del cuidador que muestra al menos una sección deja `caregiver_data_viewed` en la cuenta de la persona cuidada. Sin correos ni nombres.
 

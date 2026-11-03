@@ -28,6 +28,8 @@ export function historyPage(
         id: 1,
         name: 'Medicamento sintético Alfa',
         presentation: 'Comprimidos ficticios de prueba',
+        stock_quantity: null,
+        stock_updated_at: null,
         created_at: '2026-10-01T00:00:00Z',
       },
       quantity: '1',

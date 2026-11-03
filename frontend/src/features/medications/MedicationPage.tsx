@@ -66,7 +66,7 @@ export function MedicationsPage() {
     setManualName(null);
   }
 
-  async function handleUpdate(id: number, payload: MedicationPayload): Promise<void> {
+  async function handleUpdate(id: number, payload: Partial<MedicationPayload>): Promise<void> {
     setNotice(null);
     const updated = await updateMedication(id, payload);
     setNotice(`Se guardaron los cambios de «${updated.name}».`);
@@ -84,7 +84,7 @@ export function MedicationsPage() {
       <div className="medication-page-heading">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Medicamentos</h1>
-          <p className="mt-3 max-w-2xl text-muted">Consultá el catálogo argentino y guardá los medicamentos que querés usar en tus tratamientos.</p>
+          <p className="mt-3 max-w-2xl text-muted">Consultá el catálogo argentino y guardá los medicamentos que querés usar en tus tratamientos. También podés indicar cuántas unidades tenés disponibles.</p>
         </div>
         <Button appearance="brand" variant="secondary" disabled={catalogBusy} onClick={() => setManualName('')}>
           <PenLine className="size-4 shrink-0" aria-hidden="true" />Cargar manualmente
