@@ -20,7 +20,7 @@ export const PERMISSIONS: readonly { key: CaregiverPermission; label: string; de
   {
     key: 'stock',
     label: 'Stock de medicamentos',
-    description: 'El stock que la persona registra. Esta vista todavía no lo muestra; la elección queda guardada.',
+    description: 'Cuántas unidades te quedan de cada medicamento, según el stock que registrás.',
   },
 ];
 

@@ -20,7 +20,7 @@ Dos pantallas protegidas, con el mismo encuadre y composición que Medicamentos.
 
 ## «Lo que te comparte» (`/personas-que-cuido/:id`, HU22)
 
-- `CaredPersonPage.tsx` con `hooks/useCaredPerson.ts`. Muestra solo las secciones que llegan (tratamientos activos, próximas tomas por día, tomas omitidas con su motivo, stock como «todavía no se muestra») y en una línea lo que no comparte. «Actualizar» vuelve a pedirlo, así se ve un cambio de permisos.
+- `CaredPersonPage.tsx` con `hooks/useCaredPerson.ts`. Muestra solo las secciones que llegan (tratamientos activos, próximas tomas por día, tomas omitidas con su motivo, stock de cada medicamento con su cantidad o «Sin informar») y en una línea lo que no comparte. «Actualizar» vuelve a pedirlo, así se ve un cambio de permisos.
 - `sharing_paused`: aviso de que la persona tiene que aceptar las condiciones vigentes. 404 o id inválido: «No encontramos a esa persona entre las que cuidás.»
 - Es el destino del enlace del correo. Sin sesión, lleva a `/login` y vuelve después de entrar.
 
