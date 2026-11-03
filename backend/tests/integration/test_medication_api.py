@@ -85,7 +85,11 @@ async def test_create_returns_the_medication(client: AsyncClient) -> None:
         "stock_updated_at",
         "created_at",
         "deleted_at",
+        "catalog_medication_id",
+        "catalog_snapshot",
     }
+    assert body["catalog_medication_id"] is None
+    assert body["catalog_snapshot"] is None
 
 
 async def test_create_validates_in_spanish(client: AsyncClient) -> None:

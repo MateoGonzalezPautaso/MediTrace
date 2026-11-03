@@ -10,13 +10,13 @@ import { useTreatment } from '../../hooks/useTreatments';
 import { updateTreatment } from '../../services/treatmentService';
 import type { Medication } from '../../types/medication';
 import type { TreatmentDetail, TreatmentUpdatePayload } from '../../types/treatment';
+import { parseRouteId } from '../../utils/routeId';
 import { formatFrequency, formatQuantity } from '../../utils/treatment';
 import { TreatmentEditForm } from './TreatmentEditForm';
 
 export function TreatmentEditPage() {
-  const { id: rawId } = useParams<{ id: string }>();
-  const id = Number(rawId);
-  if (!/^[1-9]\d*$/.test(rawId ?? '') || !Number.isSafeInteger(id)) {
+  const id = parseRouteId(useParams<{ id: string }>().id);
+  if (id === null) {
     return <Navigate to="/tratamientos" replace />;
   }
   return <TreatmentEditContent key={id} treatmentId={id} />;

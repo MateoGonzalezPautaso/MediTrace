@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import axios from 'axios';
 import type { AxiosAdapter, InternalAxiosRequestConfig } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
@@ -73,6 +73,7 @@ describe('AuthProvider with the HTTP interceptors', () => {
       .mockResolvedValueOnce(session('token-2'));
 
     render(<MemoryRouter initialEntries={['/medicamentos']}><App /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole('button', { name: 'Cargar manualmente' }));
     const name = await screen.findByLabelText(/^nombre del medicamento/i);
     fireEvent.change(name, { target: { value: 'Medicamento en borrador' } });
 
@@ -97,7 +98,8 @@ describe('AuthProvider with the HTTP interceptors', () => {
     render(<MemoryRouter initialEntries={['/medicamentos']}><App /></MemoryRouter>);
 
     expect(await screen.findByText('Todavía no registraste medicamentos')).toBeInTheDocument();
-    expect(requests).toEqual(['GET /medications Bearer token-1', 'GET /medications Bearer token-2']);
+    // The page also reads /treatments (to know which medications are in use); only /medications fails.
+    expect(requests.filter((request) => request.startsWith('GET /medications'))).toEqual(['GET /medications Bearer token-1', 'GET /medications Bearer token-2']);
     expect(refreshSessionMock).toHaveBeenCalledTimes(2);
   });
 
@@ -118,7 +120,7 @@ describe('AuthProvider with the HTTP interceptors', () => {
     fireEvent.change(screen.getByLabelText(/^contraseña/i), { target: { value: 'Synthetic#2026' } });
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Mis medicamentos' })).toBeInTheDocument();
-    expect(requests.at(-1)).toBe('GET /medications Bearer token-login');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Medicamentos' })).toBeInTheDocument();
+    await waitFor(() => expect(requests.filter((request) => request.startsWith('GET /medications')).at(-1)).toBe('GET /medications Bearer token-login'));
   });
 });

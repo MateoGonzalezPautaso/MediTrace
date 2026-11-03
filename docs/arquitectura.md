@@ -48,7 +48,7 @@ flowchart TB
 
 - **Endpoints** validan con schemas, resuelven dependencias y delegan en servicios. No hay repositorios: los servicios usan la sesión async directamente.
 - **Propiedad de los datos:** cada consulta filtra por `user_id` de la cuenta autenticada. Un recurso ajeno responde 404, igual que uno inexistente.
-- **Placeholders:** los módulos de cuidadores, stock, resúmenes y exportación están vacíos con un comentario `# Planned: HUxx`. Ver [`estado-historias.md`](estado-historias.md).
+- **Placeholders:** los módulos de stock, resúmenes y exportación están vacíos con un comentario `# Planned: HUxx`. Ver [`estado-historias.md`](estado-historias.md).
 - **Auditoría:** los servicios llaman a `record_audit` (`app/services/audit_service.py`) en cada inicio de sesión y en cada cambio de datos de la cuenta. El evento entra en la misma transacción que el cambio. Ver la tabla `audit_events` en [`modelo-de-datos.md`](modelo-de-datos.md).
 - **Tareas:** `app/tasks/expiration_cleaner.py` purga los refresh tokens vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` y los eventos de auditoría de más de `AUDIT_RETENTION_DAYS`. Se ejecuta de forma oportunista en cada login.
 - **Recordatorios (HU11):** `app/tasks/scheduler.py` arranca un APScheduler dentro del proceso de la API (ciclo de vida de `app/main.py`; `REMINDERS_ENABLED=false` lo apaga). Cada `REMINDER_CHECK_SECONDS` (30) `reminder_service.dispatch_due_reminders` busca las tomas que llegaron a su horario o a la hora a la que se pospusieron (HU13), reclama cada una en `dose_reminders` y la envía por `app/services/notifications.py`: Web Push con `pywebpush` (claves VAPID) y correo por SMTP. Cada hora genera las tomas que vienen de las cuentas con recordatorios, para que sigan llegando aunque la persona no abra la app. En el frontend, `public/sw.js` muestra la notificación y al tocarla abre `/agenda?fecha=…&toma=…`.
@@ -63,7 +63,9 @@ frontend/src/
 ├── services/               api.ts (cliente Axios + interceptores), accessTokenStore, refreshLock,
 │                           errors.ts y un servicio por recurso
 ├── hooks/                  lógica de formularios y datos (useMedications, useTreatmentForm, …)
-├── features/               pantallas por dominio: auth, home, agenda, doses, medications, treatments, privacy
+├── features/               pantallas por dominio: auth, home, agenda, doses, medications, treatments, privacy, caregivers
+│                           (stock y summary, con solo `.gitkeep`, están reservadas; el registro de tomas vive en agenda)
+├── components/accessibility/ reservada (.gitkeep)
 ├── components/layout/      MainLayout, ProtectedRoute
 ├── components/ui/          Button, TextField, TimeField, Alert, ConsentCheckbox
 ├── types/                  contratos de la API
@@ -119,7 +121,7 @@ En el frontend:
 
 ## Consentimiento
 
-- El registro exige `consent: {granted: true, policy_version}` con la versión vigente (`app/core/privacy.py`, hoy `1.0`). Cuenta, consentimiento y refresh token se guardan en la misma transacción.
+- El registro exige `consent: {granted: true, policy_version}` con la versión vigente (`app/core/privacy.py`, hoy `1.1`). Cuenta, consentimiento y refresh token se guardan en la misma transacción.
 - `consent_records` es un registro de **solo agregado**: aceptar o revocar agrega una fila; nunca se modifica ni se borra. El estado actual es la última fila. Las escrituras de una cuenta se serializan con `SELECT … FOR UPDATE` sobre el usuario.
 - **Aplicación:** todo endpoint que crea, modifica o borra medicamentos, tratamientos u horarios, o que registra una toma, depende de `ConsentedUser`. Sin consentimiento vigente de la versión actual responde `403` con `code: "consent_required"`. La lectura sigue disponible después de revocar, porque el aviso de revocación lo promete.
 - El frontend detecta ese código con `isConsentRequiredError` y muestra un enlace a `/privacidad`; aceptar sigue siendo una acción explícita.
@@ -128,7 +130,7 @@ En el frontend:
 ## Límite de intentos
 
 - Ventana deslizante en memoria (`app/core/rate_limit.py`), por proceso: con varios workers o réplicas el límite se multiplica y habría que pasar a un almacén compartido.
-- Valores por defecto: login 5 por minuto por IP + correo; registro 5 cada 10 minutos por IP; refresh 30 por minuto por IP. Configurables por variables de entorno y desactivables con `RATE_LIMIT_ENABLED=false`.
+- Valores por defecto: login 5 por minuto por IP + correo, y 30 por minuto por IP sea cual sea la cuenta; registro 5 cada 10 minutos por IP; refresh 30 por minuto por IP; invitaciones a cuidadores 10 por hora por cuenta; prueba de recordatorios 3 cada 10 minutos por cuenta (`REMINDER_TEST_RATE_LIMIT`, `REMINDER_TEST_RATE_WINDOW_SECONDS`); enlaces de confirmación del correo de recordatorios 3 por hora por cuenta. Configurables por variables de entorno y desactivables con `RATE_LIMIT_ENABLED=false`.
 - Al superar el límite: `429` con encabezado `Retry-After` (segundos). Un intento rechazado no se cuenta.
 - La clave usa `request.client.host`: detrás de un proxy hay que reenviar la IP real (`--proxy-headers`).
 

@@ -24,7 +24,7 @@ class RefreshToken(Base):
         Uuid(as_uuid=True),
         ForeignKey("users.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
+        # No index of its own: ix_refresh_tokens_user_family starts with user_id.
     )
     token_hash: Mapped[str] = mapped_column(
         String(64), unique=True, index=True, nullable=False

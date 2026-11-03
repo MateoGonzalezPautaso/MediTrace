@@ -4,7 +4,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AgendaShell } from '../../features/agenda/AgendaShell';
 
-type WorkspaceSection = 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history';
+type WorkspaceSection = 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history' | 'caregivers' | 'cared-people';
 
 /**
  * Title and section of each route, also with a trailing slash or capitals in the URL.
@@ -14,10 +14,14 @@ const ROUTES: { pattern: RegExp; title: string; section: WorkspaceSection | null
   { pattern: /^\/$/, title: 'Inicio', section: null },
   { pattern: /^\/login\/?$/i, title: 'Iniciar sesión', section: null },
   { pattern: /^\/registro\/?$/i, title: 'Crear tu cuenta', section: null },
+  { pattern: /^\/confirmar-correo\/?$/i, title: 'Confirmar el correo', section: null },
   { pattern: /^\/agenda\/?$/i, title: 'Agenda', section: 'agenda' },
   { pattern: /^\/historial\/?$/i, title: 'Historial y seguimiento', section: 'history' },
-  { pattern: /^\/medicamentos\/?$/i, title: 'Mis medicamentos', section: 'medications' },
+  { pattern: /^\/medicamentos\/?$/i, title: 'Medicamentos', section: 'medications' },
   { pattern: /^\/privacidad\/?$/i, title: 'Configuración y privacidad', section: 'privacy' },
+  { pattern: /^\/cuidadores\/?$/i, title: 'Mis cuidadores', section: 'caregivers' },
+  { pattern: /^\/personas-que-cuido\/?$/i, title: 'Personas que cuido', section: 'cared-people' },
+  { pattern: /^\/personas-que-cuido\/[^/]+\/?$/i, title: 'Lo que te comparte', section: 'cared-people' },
   { pattern: /^\/tratamientos\/?$/i, title: 'Mis tratamientos', section: 'treatments' },
   { pattern: /^\/tratamientos\/nuevo\/?$/i, title: 'Crear tratamiento', section: 'treatments' },
   { pattern: /^\/tratamientos\/[^/]+\/editar\/?$/i, title: 'Editar tratamiento', section: 'treatments' },

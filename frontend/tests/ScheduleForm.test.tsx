@@ -205,6 +205,15 @@ describe('Times calculated from the first one', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Completamos los demás horarios cada 8 horas a partir de las 08:00. Podés cambiarlos.');
   });
 
+  it('takes an hour alone as that hour sharp when leaving the field, and fills the rest (A11Y-11)', async () => {
+    const user = userEvent.setup();
+    render(<ScheduleForm savedTimes={[]} requiredTimes={3} frequencyHours={8} onSubmit={vi.fn()} />);
+    await user.type(field(1), '8');
+    await user.tab();
+
+    expect([field(1), field(2), field(3)].map((input) => (input as HTMLInputElement).value)).toEqual(['08:00', '16:00', '00:00']);
+  });
+
   it('recalculates the times it filled but keeps the ones typed by hand', () => {
     render(<ScheduleForm savedTimes={[]} requiredTimes={4} frequencyHours={6} onSubmit={vi.fn()} />);
     setTime('Horario 1', '06:00');

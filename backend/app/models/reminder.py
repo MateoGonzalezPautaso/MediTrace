@@ -49,6 +49,17 @@ class ReminderPreference(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )
+    # The mailbox whose owner opened the confirmation link. Reminders, which name
+    # the medication, are emailed only while ``email`` is this one: a typo must
+    # never send someone's medication to a stranger.
+    verified_email: Mapped[str | None] = mapped_column(String(MAX_EMAIL_LENGTH), nullable=True)
+    # SHA-256 of the pending confirmation link for ``email``, and until when it works.
+    email_token_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True
+    )
+    email_token_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class PushSubscription(Base):

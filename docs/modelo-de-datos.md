@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 22/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py` y `0009_as_needed_treatments_and_manual_doses.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 28/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py` y `0014_caregiver_permissions.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -21,6 +21,8 @@ erDiagram
     users ||--o{ consent_records : "decide"
     users ||--o{ refresh_tokens : "tiene"
     users ||--o{ medications : "carga"
+    catalog_imports ||--o{ catalog_medications : "observa"
+    catalog_medications |o--o{ medications : "se copia en"
     users ||--o{ treatments : "sigue"
     medications ||--o{ treatments : "se indica en"
     treatments ||--o{ treatment_schedules : "tiene"
@@ -32,6 +34,8 @@ erDiagram
     users ||--o| reminder_preferences : "elige"
     users ||--o{ push_subscriptions : "activa en"
     doses ||--o{ dose_reminders : "se recuerda"
+    users ||--o{ caregiver_links : "invita"
+    users |o--o{ caregiver_links : "cuida"
 
     users {
         uuid id PK
@@ -66,7 +70,9 @@ erDiagram
         int id PK
         uuid user_id FK
         string name "150"
-        string presentation "100"
+        string presentation "4000; manual hasta 100"
+        int catalog_medication_id FK "opcional"
+        json catalog_snapshot "opcional, datos al seleccionar"
         numeric stock_quantity "12,3, opcional"
         timestamptz stock_updated_at "opcional, UTC"
         timestamptz created_at
@@ -117,6 +123,9 @@ erDiagram
         uuid user_id PK, FK
         bool email_enabled
         string email "255, opcional"
+        string verified_email "255, opcional"
+        string email_token_hash "64, UK, opcional"
+        timestamptz email_token_expires_at "opcional"
         timestamptz updated_at
     }
     push_subscriptions {
@@ -134,6 +143,19 @@ erDiagram
         timestamptz sent_at
         int push_delivered
         bool email_delivered
+    }
+    caregiver_links {
+        int id PK
+        uuid patient_id FK
+        string invited_email "255"
+        uuid caregiver_id FK "opcional, al aceptar"
+        string status "pending | accepted | declined"
+        timestamptz invited_at
+        timestamptz responded_at "opcional"
+        bool share_active_treatments
+        bool share_upcoming_doses
+        bool share_skipped_doses
+        bool share_stock
     }
 ```
 
@@ -156,9 +178,31 @@ Un refresh token emitido, guardado solo como hash SHA-256 (`token_hash`, único)
 Catálogo personal de medicamentos.
 
 - `UNIQUE (id, user_id)` (`uq_medications_id_user`): destino de la FK compuesta de `treatments`.
-- Índice único parcial `uq_medications_user_name_presentation_live` sobre `(user_id, lower(name), lower(presentation))` **solo para filas con `deleted_at IS NULL`**: no puede haber dos medicamentos vivos iguales en una cuenta, sin distinguir mayúsculas, pero se puede volver a cargar uno eliminado.
+- Índice único parcial `uq_medications_user_name_presentation_live` sobre `(user_id, lower(name), lower(presentation))` **solo para filas con `deleted_at IS NULL AND catalog_medication_id IS NULL`**: no puede haber dos medicamentos vivos iguales en una cuenta, sin distinguir mayúsculas, pero se puede volver a cargar uno eliminado.
 - **Borrado lógico:** si un medicamento borrado está en tratamientos finalizados, se marca `deleted_at` y deja de aparecer en el catálogo, pero el historial de tratamientos lo sigue mostrando. Si ningún tratamiento lo usa, se borra la fila. Si lo usa un tratamiento activo, el borrado se rechaza (409).
 - **Stock (HU18):** `stock_quantity` (`numeric(12,3)`) es la cantidad de unidades que la persona indicó que tiene y `stock_updated_at` es cuándo la indicó o modificó, en UTC. `ck_medications_stock_non_negative` exige `stock_quantity >= 0` cuando está informado; `ck_medications_stock_updated_at` exige que la cantidad y el instante estén ambos presentes o ambos en `NULL`. `NULL` no es `0`: significa «sin informar», mientras que `0` significa que no queda ninguna unidad. El stock se descuenta recién en HU19.
+
+### `catalog_imports` y `catalog_medications`
+
+Catálogo global sin `user_id`, migración `0010`. `catalog_imports` registra una
+huella única del archivo/procedencia/modo, SHA-256 del archivo, URL fuente, fecha
+de extracción opcional, fecha de importación y cantidad de presentaciones.
+`catalog_medications` guarda un id interno, huella única de los siete campos
+identificatorios, código de origen, laboratorio, nombre, forma farmacéutica,
+envase, composición, indicador de composición truncada y código de barras
+opcional de texto. Agrega texto normalizado de búsqueda, `is_listed` y FK al lote
+que lo observó por última vez. `is_listed` solo indica presencia en el catálogo,
+sin juicio sobre disponibilidad comercial. El importador conserva los registros
+anteriores y aplica cambios en una transacción.
+
+`medications.catalog_medication_id` referencia la versión compartida con
+`ON DELETE RESTRICT`. `catalog_snapshot` copia sus datos y procedencia al elegir.
+Ambos quedan nulos en medicamentos manuales. `presentation` se amplía a 4000
+para incluir forma, composición y envase completos en selecciones importadas.
+El índice único parcial `uq_medications_user_catalog_live` permite una selección
+viva por `(user_id, catalog_medication_id)`, además del índice previo limitado a
+manuales. La FK compuesta de tratamientos y tomas se conserva. El catálogo no
+actualiza copias personales ni vínculos de registros existentes.
 
 ### `treatments`
 
@@ -188,7 +232,7 @@ Tomas generadas a partir de la frecuencia, los horarios y el período de un trat
 - `postponed_until`: cuándo volver a recordar una toma pospuesta (HU13, migración `0005_dose_postponed_until.py`). `ck_dose_postponed_until` exige que esté cargado solo mientras la toma es `postponed`; registrarla como realizada u omitida lo borra.
 - `skip_reason` y `skip_note`: el motivo opcional de una omisión que elige la persona (HU14, migración `0006_dose_skip_reason.py`). `ck_dose_skip_reason` admite los cinco motivos y solo en una toma `skipped`; `ck_dose_skip_note` admite el texto libre (hasta 200 caracteres) solo con el motivo `other`. El sistema no infiere ni interpreta el motivo.
 - `medication_id` y `quantity`: el medicamento y la cantidad que tenía la toma, fijados cuando el tratamiento los cambia (HU09, migración `0008_dose_fixed_medication.py`). Se fijan en las tomas ya vencidas y en las registradas como realizadas u omitidas, así el historial no cambia con la edición. Mientras están vacíos, la toma muestra los del tratamiento. `ck_dose_fixed_medication` exige los dos o ninguno, `ck_dose_quantity_positive` exige una cantidad mayor a 0, y `fk_doses_medication_same_user` exige un medicamento de la misma cuenta. Un medicamento que nombra el historial de una toma solo se borra lógicamente.
-- `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día.
+- `UNIQUE (treatment_id, scheduled_at)` evita duplicados al generar dos veces la misma ventana. Índice `(user_id, scheduled_at)` para la agenda de un día. Migración `0013_dose_indexes.py`: `ix_doses_pending_remind_at`, parcial sobre `coalesce(postponed_until, scheduled_at)` para las tomas `not_registered` y `postponed`, que es lo que busca el despachador de recordatorios cada 30 segundos; y `ix_doses_medication_user` sobre `(medication_id, user_id)` donde hay medicamento fijado, para la FK compuesta y el borrado de medicamentos. La misma migración quita `ix_refresh_tokens_user_id` y `ix_treatment_schedules_treatment_id`, que repetían el comienzo de otro índice.
 - FK a `users` y a `treatments` con `ON DELETE CASCADE`. Si el medicamento se elimina del catálogo, sus tomas siguen en el historial (borrado lógico).
 
 ### `reminder_preferences`
@@ -196,6 +240,7 @@ Tomas generadas a partir de la frecuencia, los horarios y el período de un trat
 Cómo quiere cada cuenta sus recordatorios por correo (HU11). Una fila por cuenta (`user_id` es la PK), creada al guardar los ajustes; sin fila, el correo está apagado.
 
 - `email_enabled` (por defecto `false`) y `email` (255, opcional): el correo de los recordatorios, que puede ser distinto del de la cuenta. Está apagado por defecto porque el correo lleva el nombre del medicamento fuera de la app.
+- `verified_email` (255, opcional): la dirección que la persona confirmó con el enlace (migración `0012_reminder_email_verification.py`). Los recordatorios solo salen si coincide con `email`; cambiar el correo pide confirmarlo de nuevo. `email_token_hash` (SHA-256 del enlace pendiente, único) y `email_token_expires_at` (24 horas) guardan el enlace de confirmación; se vacían al confirmar.
 - FK a `users` con `ON DELETE CASCADE`.
 
 ### `push_subscriptions`
@@ -214,6 +259,17 @@ Recordatorio enviado de una toma (HU11). Una toma se recuerda a su horario y, si
 - `sent_at`, `push_delivered` (navegadores que aceptaron el aviso) y `email_delivered`.
 - FK a `doses` con `ON DELETE CASCADE`. No cambia la toma: sigue `not_registered` (o `postponed`) hasta que la persona registra qué pasó.
 
+### `caregiver_links`
+
+Invitación a ser cuidador y, cuando se acepta, el vínculo (HU21). Migración `0011_caregiver_links.py`.
+
+- `patient_id` es la cuenta que invita; `invited_email`, el correo que escribió, en minúsculas. `UNIQUE (patient_id, invited_email)`: volver a invitar a quien rechazó reusa la fila.
+- `caregiver_id` se completa al aceptar, con la cuenta que tiene ese correo. Checks: tiene valor exactamente cuando `status = 'accepted'`, `responded_at` exactamente cuando ya no está `pending`, y nunca es la misma cuenta que invita.
+- Una invitación cancelada se borra: todavía no se había compartido nada.
+- Índices por `invited_email` (invitaciones que recibe una cuenta) y por `caregiver_id`. Las dos FK a `users` son `ON DELETE CASCADE`.
+- Guarda el correo de una persona que quizás todavía no tiene cuenta, mientras la invitación exista.
+- `share_active_treatments`, `share_upcoming_doses`, `share_skipped_doses` y `share_stock` (HU22, migración `0014_caregiver_permissions.py`): qué categorías ve el cuidador. `NOT NULL DEFAULT false`, también para los vínculos que ya existían: no se comparte nada hasta que la persona lo elige. Se leen en cada consulta del cuidador.
+
 ### `audit_events` (solo agregado)
 
 Registro de los inicios de sesión y de las acciones relevantes sobre cada cuenta: lo que promete la categoría «Datos de acceso y auditoría» del aviso de privacidad. La persona lo consulta con `GET /auth/me/activity`.
@@ -226,7 +282,8 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
   - alta, edición y baja de medicamentos, y cambio de su stock;
   - alta y edición de tratamientos y cambio de horarios;
   - registro de tomas (realizada, pospuesta u omitida);
-  - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador.
+  - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador;
+  - invitaciones a cuidadores: enviada, cancelada, aceptada o rechazada; cambio de lo que ve un cuidador, y cada consulta de un cuidador a la información compartida.
 
   Los valores de `action` están en `AuditAction` (`app/models/audit.py`).
 - **Qué no se guarda nunca:** contenido (nombres de medicamentos, correos, el motivo libre de una revocación), contraseñas, tokens ni direcciones IP. Solo códigos (`action`, `outcome`, `reason`) y el id del recurso afectado (`resource_type`, `resource_id`).
@@ -237,11 +294,10 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
 
 ## Planificado
 
-Estos modelos existen como archivos vacíos (con un comentario `# Planned`) y **no tienen tablas**:
+Este modelo existe como archivo vacío (con un comentario `# Planned`) y **no tiene tabla**. La revocación y las alertas de los cuidadores (HU23–HU24) se agregan sobre `caregiver_links`, como los permisos (HU22):
 
 | Archivo | Para qué | Historias |
 |---|---|---|
-| `app/models/caregiver.py` | Vínculos con cuidadores y sus permisos | HU21–HU24 |
 | `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
 
 El stock no tiene una tabla propia: son dos columnas de `medications` (HU18). HU19 y HU20 todavía no están implementadas; `app/services/stock_service.py` sigue siendo un placeholder.
@@ -267,7 +323,7 @@ no descarta registros para volver al esquema anterior.
 
 ## HU18 Stock de medicamentos
 
-Migración `0010_medication_stock.py`: agrega `medications.stock_quantity` y
+Migración `0015_medication_stock.py`: agrega `medications.stock_quantity` y
 `medications.stock_updated_at`, ambas nullables, con sus dos checks.
 
 La cantidad usa la misma precisión que la cantidad de un tratamiento

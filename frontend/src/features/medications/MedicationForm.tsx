@@ -17,6 +17,11 @@ export interface MedicationFormProps {
   initialValues?: MedicationFormValues;
   resetOnSuccess?: boolean;
   focusOnMount?: boolean;
+  /**
+   * Name and presentation come from the shared catalog: show them without
+   * allowing changes, so only the personal stock can be edited (HU18).
+   */
+  profileReadOnly?: boolean;
   onSubmit: (payload: MedicationPayload) => Promise<void>;
   onCancel?: () => void;
 }
@@ -28,6 +33,7 @@ export function MedicationForm({
   initialValues,
   resetOnSuccess = false,
   focusOnMount = false,
+  profileReadOnly = false,
   onSubmit,
   onCancel,
 }: MedicationFormProps) {
@@ -52,9 +58,9 @@ export function MedicationForm({
 
   useEffect(() => {
     if (focusOnMount) {
-      nameRef.current?.focus();
+      (profileReadOnly ? stockRef : nameRef).current?.focus();
     }
-  }, [focusOnMount]);
+  }, [focusOnMount, profileReadOnly]);
 
   useEffect(() => {
     if (firstInvalidField === 'name') {
@@ -94,10 +100,12 @@ export function MedicationForm({
         appearance="brand"
         name="name"
         autoComplete="off"
+        hint={profileReadOnly ? 'Este dato viene del catálogo compartido y es de solo lectura.' : undefined}
         value={values.name}
         onChange={(next) => handleChange('name', next)}
         error={errors.name}
         isSubmitting={isSubmitting}
+        readOnly={profileReadOnly}
         inputRef={nameRef}
       />
 
@@ -106,11 +114,14 @@ export function MedicationForm({
         appearance="brand"
         name="presentation"
         autoComplete="off"
-        hint="Por ejemplo: Comprimidos 500 mg, Jarabe 120 ml, Ampollas 1 ml. Copiá la presentación del envase; no es la cantidad indicada para cada toma."
+        hint={profileReadOnly
+          ? 'Esta presentación viene del catálogo compartido y es de solo lectura.'
+          : 'Por ejemplo: Comprimidos 500 mg, Jarabe 120 ml, Ampollas 1 ml. Copiá la presentación del envase; no es la cantidad indicada para cada toma.'}
         value={values.presentation}
         onChange={(next) => handleChange('presentation', next)}
         error={errors.presentation}
         isSubmitting={isSubmitting}
+        readOnly={profileReadOnly}
         inputRef={presentationRef}
       />
 

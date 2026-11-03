@@ -456,6 +456,8 @@ describe('LoginPage', () => {
     renderLoginPage();
 
     expect(screen.getByText(/verificando tu sesión/i)).toBeInTheDocument();
+    // The check ends with the form.
+    expect(await screen.findByLabelText(/^correo electrónico/i)).toBeInTheDocument();
   });
 
   it('loads the public notice only on demand and preserves the form when it closes', async () => {

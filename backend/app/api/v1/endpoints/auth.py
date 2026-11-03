@@ -33,6 +33,10 @@ def _login_rule() -> RateLimitRule:
     return RateLimitRule(settings.login_rate_limit, settings.login_rate_window_seconds)
 
 
+def _login_ip_rule() -> RateLimitRule:
+    return RateLimitRule(settings.login_ip_rate_limit, settings.login_ip_rate_window_seconds)
+
+
 def _register_rule() -> RateLimitRule:
     return RateLimitRule(settings.register_rate_limit, settings.register_rate_window_seconds)
 
@@ -116,7 +120,11 @@ async def login(
     """
     # Keyed by address and account: one person mistyping cannot lock out others
     # behind the same NAT, and one address cannot brute force a single account.
-    enforce_rate_limit("login", f"{client_ip(request)}:{payload.email.lower()}", _login_rule())
+    # The looser limit per address stops one address from trying a password
+    # against many accounts.
+    address = client_ip(request)
+    enforce_rate_limit("login-address", address, _login_ip_rule())
+    enforce_rate_limit("login", f"{address}:{payload.email.lower()}", _login_rule())
     session = await authenticate_user(db, payload)
     _set_refresh_cookie(response, session.refresh_token)
     return session.response

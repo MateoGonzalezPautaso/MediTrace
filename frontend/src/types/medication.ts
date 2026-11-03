@@ -1,3 +1,5 @@
+import type { CatalogSnapshot } from './catalog';
+
 export interface Medication {
   id: number;
   name: string;
@@ -7,6 +9,8 @@ export interface Medication {
   /** UTC instant of the last manual stock change; null when stock is uninformed. */
   stock_updated_at: string | null;
   created_at: string;
+  catalog_medication_id?: number | null;
+  catalog_snapshot?: CatalogSnapshot | null;
 }
 
 export interface MedicationPayload {

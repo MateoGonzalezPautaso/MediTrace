@@ -1,1 +1,191 @@
-# Planned: HU21–HU24 (caregivers) — not implemented yet.
+from datetime import date, datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING, Literal, Self
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StrictBool
+
+from app.models.caregiver import MAX_EMAIL_LENGTH, CaregiverLinkStatus, CaregiverPermission
+from app.models.dose import DoseStatus
+
+if TYPE_CHECKING:
+    from app.models.caregiver import CaregiverLink
+
+
+class CaregiverPermissions(BaseModel):
+    """What a caregiver can see of the patient (HU22). Everything starts unshared."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "example": {
+                "active_treatments": True,
+                "upcoming_doses": True,
+                "skipped_doses": False,
+                "stock": False,
+            }
+        },
+    )
+
+    active_treatments: StrictBool = Field(
+        default=False,
+        title="Tratamientos activos",
+        description="Medicamento, cantidad, frecuencia, horarios y fechas de cada uno.",
+    )
+    upcoming_doses: StrictBool = Field(
+        default=False,
+        title="Próximas tomas",
+        description="Las tomas pendientes de los próximos 7 días.",
+    )
+    skipped_doses: StrictBool = Field(
+        default=False,
+        title="Tomas omitidas",
+        description=(
+            "Las tomas registradas como omitidas en los últimos 30 días, con el motivo "
+            "elegido. El texto libre del motivo «Otro» no se comparte."
+        ),
+    )
+    stock: StrictBool = Field(
+        default=False,
+        title="Stock",
+        description=(
+            "El stock de los medicamentos. Se guarda la elección, pero esta vista todavía "
+            "no devuelve el stock que la persona registra (HU18)."
+        ),
+    )
+
+    @classmethod
+    def of(cls, link: "CaregiverLink") -> Self:
+        return cls(
+            **{permission.value: link.shares(permission) for permission in CaregiverPermission}
+        )
+
+
+class CaregiverInvitationCreate(BaseModel):
+    """Who to invite as caregiver (HU21)."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={"example": {"email": "cuidador.demo@example.com"}},
+    )
+
+    email: EmailStr = Field(
+        title="Correo de la persona invitada",
+        description=(
+            "Si ya tiene cuenta en MediTrace, ve la invitación al entrar. Si no, "
+            "recibe un correo para crear la cuenta con este mismo correo y aceptarla."
+        ),
+        max_length=MAX_EMAIL_LENGTH,
+    )
+    permissions: CaregiverPermissions = Field(
+        default_factory=CaregiverPermissions,
+        description=(
+            "Qué va a poder ver cuando acepte. Lo que no se envía queda sin compartir; "
+            "se puede cambiar después."
+        ),
+    )
+
+
+class CaregiverRead(BaseModel):
+    """One person invited by the account: «Mis cuidadores»."""
+
+    id: int
+    status: CaregiverLinkStatus = Field(
+        description="`pending` (falta que acepte), `accepted` o `declined` (no aceptó)."
+    )
+    email: str = Field(description="Correo al que se envió la invitación.")
+    full_name: str | None = Field(
+        default=None, description="Nombre de la cuenta que aceptó. Vacío hasta que acepta."
+    )
+    invited_at: datetime
+    responded_at: datetime | None = None
+    permissions: CaregiverPermissions = Field(description="Qué puede ver (HU22).")
+
+
+class CaregiverInvitationRead(CaregiverRead):
+    """The invitation just sent."""
+
+    email_sent: bool = Field(
+        description=(
+            "Si salió el correo con la invitación. Es `false` cuando el servidor no "
+            "tiene configurado el envío de correos o falló: la persona igual ve la "
+            "invitación si entra a MediTrace con ese correo."
+        )
+    )
+
+
+class CaredPersonRead(BaseModel):
+    """A person who invited the account to be their caregiver: «Personas que cuido»."""
+
+    id: int
+    status: CaregiverLinkStatus = Field(
+        description="`pending` (la invitación espera tu respuesta) o `accepted`."
+    )
+    full_name: str = Field(description="Nombre de quien te invitó.")
+    email: str = Field(description="Correo de la cuenta de quien te invitó.")
+    invited_at: datetime
+    responded_at: datetime | None = None
+    permissions: CaregiverPermissions = Field(
+        description="Qué te comparte, o qué te va a compartir si aceptás (HU22)."
+    )
+
+
+class SharedTreatment(BaseModel):
+    """An active treatment as a caregiver sees it: no ids of the patient's rows."""
+
+    medication_name: str
+    presentation: str
+    quantity: Decimal
+    schedule_type: Literal["fixed", "as_needed"]
+    frequency_hours: int | None
+    times: list[str] = Field(description="Horarios en HH:MM, en la zona horaria de la persona.")
+    start_date: date
+    end_date: date | None
+    is_continuous: bool
+
+
+class SharedDose(BaseModel):
+    """A dose as a caregiver sees it."""
+
+    scheduled_at: datetime
+    local_date: date = Field(description="Día de la toma en la zona horaria de la persona.")
+    local_time: str = Field(description="Horario en HH:MM, en la zona horaria de la persona.")
+    medication_name: str
+    presentation: str
+    quantity: Decimal
+    status: DoseStatus
+    status_label: str
+    remind_at: datetime | None = Field(
+        default=None, description="Si está pospuesta, cuándo se le vuelve a recordar."
+    )
+    skip_reason_label: str | None = Field(
+        default=None,
+        description="Motivo de una omisión, si la persona lo eligió. Nunca el texto libre.",
+    )
+
+
+class CaredPersonOverview(BaseModel):
+    """What a caregiver can see of a person they care for (HU22).
+
+    A section is ``null`` when the person does not share it: the server does not
+    even read it. Everything is ``null`` while ``sharing_paused`` is true.
+    """
+
+    id: int
+    full_name: str
+    email: str
+    permissions: CaregiverPermissions
+    timezone: str = Field(description="Zona horaria de la persona, para leer días y horarios.")
+    today: date = Field(description="Hoy en la zona horaria de la persona.")
+    sharing_paused: bool = Field(
+        description=(
+            "La persona no tiene aceptadas las condiciones de privacidad vigentes, así "
+            "que por ahora no se comparte nada aunque tenga categorías elegidas."
+        )
+    )
+    active_treatments: list[SharedTreatment] | None = None
+    upcoming_doses: list[SharedDose] | None = Field(
+        default=None, description="Pendientes de los próximos 7 días, la más cercana primero."
+    )
+    skipped_doses: list[SharedDose] | None = Field(
+        default=None, description="Omitidas en los últimos 30 días, la más reciente primero."
+    )

@@ -2,6 +2,7 @@ import { api } from './api';
 import type {
   NextReminder,
   PushSubscriptionPayload,
+  ReminderEmailConfirmation,
   ReminderSettings,
   ReminderSettingsPayload,
   ReminderTestResult,
@@ -14,6 +15,18 @@ export async function getReminderSettings(): Promise<ReminderSettings> {
 
 export async function updateReminderSettings(payload: ReminderSettingsPayload): Promise<ReminderSettings> {
   const response = await api.put<ReminderSettings>('/reminders/settings', payload);
+  return response.data;
+}
+
+/** Vuelve a enviar el enlace que confirma el correo de los recordatorios. */
+export async function resendEmailConfirmation(): Promise<ReminderSettings> {
+  const response = await api.post<ReminderSettings>('/reminders/email/confirmation');
+  return response.data;
+}
+
+/** Confirma el correo con el código del enlace. No necesita sesión. */
+export async function confirmReminderEmail(token: string): Promise<ReminderEmailConfirmation> {
+  const response = await api.post<ReminderEmailConfirmation>('/reminders/email/confirm', { token });
   return response.data;
 }
 

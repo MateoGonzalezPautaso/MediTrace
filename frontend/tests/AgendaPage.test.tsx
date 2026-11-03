@@ -5,6 +5,8 @@ import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { AuthContext } from '../src/context/AuthContext';
+import { AgendaNextReminder } from '../src/features/agenda/AgendaNextReminder';
 import { AgendaPage } from '../src/features/agenda/AgendaPage';
 import { AgendaShell } from '../src/features/agenda/AgendaShell';
 import { formatFullDate, getWeekDates, localDateValue } from '../src/features/agenda/agendaCalendar';
@@ -15,6 +17,8 @@ const { getDayDoses, registerDoseTaken, registerDoseSkipped } = vi.hoisted(() =>
 vi.mock('../src/services/doseService', () => ({ getDayDoses, registerDoseTaken, registerDoseSkipped }));
 const { getNextReminder } = vi.hoisted(() => ({ getNextReminder: vi.fn() }));
 vi.mock('../src/services/reminderService', () => ({ getNextReminder }));
+const { listCaredPeople } = vi.hoisted(() => ({ listCaredPeople: vi.fn() }));
+vi.mock('../src/services/caregiverService', () => ({ listCaredPeople }));
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -31,8 +35,9 @@ function dose(id: number, localTime: string, name: string, overrides: Partial<Do
   };
 }
 
-function renderAgenda() {
-  return render(<MemoryRouter><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>);
+/** A date far from today is not in the year list of the calendar: open it from the link, as a reminder does. */
+function renderAgenda(path = '/agenda') {
+  return render(<MemoryRouter initialEntries={[path]}><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>);
 }
 
 async function chooseDate(value: string) {
@@ -60,6 +65,7 @@ function httpError(status: number, detail: unknown): Error {
 const NO_NEXT_REMINDER = { dose: null, date: null, push_subscriptions: 0, email_enabled: false };
 
 beforeEach(() => {
+  listCaredPeople.mockReset().mockResolvedValue([]);
   getNextReminder.mockReset().mockResolvedValue(NO_NEXT_REMINDER);
   registerDoseTaken.mockReset();
   registerDoseSkipped.mockReset();
@@ -95,10 +101,9 @@ describe('Daily agenda in progress', () => {
     ['2026-10-31', '2026-11-01'],
   ])('moves between calendar dates and returns to today (%s)', async (start, next) => {
     const user = userEvent.setup();
-    renderAgenda();
+    renderAgenda(`/agenda?fecha=${start}`);
     const initialDate = localDateValue(new Date());
-    await chooseDate(start);
-    expect(screen.getByRole('heading', { level: 1, name: 'Tu agenda diaria' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda diaria' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Día siguiente' }));
     expectSelectedDate(next);
     await user.click(screen.getByRole('button', { name: 'Día anterior' }));
@@ -110,14 +115,14 @@ describe('Daily agenda in progress', () => {
 
   it('retains the selected date after cancelling and respects calendar boundaries', async () => {
     const user = userEvent.setup();
-    renderAgenda();
-    await chooseDate('1900-01-01');
-    expect(screen.getByRole('button', { name: 'Día anterior' })).toBeDisabled();
+    const { unmount } = renderAgenda('/agenda?fecha=1900-01-01');
+    expect(await screen.findByRole('button', { name: 'Día anterior' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: /^Cambiar día:/ }));
     await user.click(screen.getByRole('button', { name: 'Cancelar' }));
     expectSelectedDate('1900-01-01');
-    await chooseDate('2100-12-31');
-    expect(screen.getByRole('button', { name: 'Día siguiente' })).toBeDisabled();
+    unmount();
+    renderAgenda('/agenda?fecha=2100-12-31');
+    expect(await screen.findByRole('button', { name: 'Día siguiente' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Día anterior' }));
     expectSelectedDate('2100-12-30');
   });
@@ -126,7 +131,44 @@ describe('Daily agenda in progress', () => {
     const { container } = renderAgenda();
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
+    // Let the day, the next reminder and the invitations finish loading inside act(), before axe.
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
     expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+describe('Caregiver invitations on the agenda (HU21)', () => {
+  const invitation = (id: number, name: string) => ({
+    id, status: 'pending' as const, full_name: name, email: `persona${id}@example.invalid`,
+    invited_at: '2026-10-20T15:00:00Z', responded_at: null,
+  });
+
+  it('tells the person who invited them and links to the invitation', async () => {
+    getDayDoses.mockResolvedValue(dayOf(localDateValue(new Date())));
+    listCaredPeople.mockResolvedValue([invitation(1, 'Paciente Demo')]);
+    const { container } = renderAgenda();
+
+    const notice = await screen.findByRole('region', { name: 'Tenés una invitación para ser cuidador' });
+    expect(within(notice).getByText('Paciente Demo te invitó a ser su cuidador.')).toBeInTheDocument();
+    expect(within(notice).getByRole('link', { name: 'Ver la invitación' })).toHaveAttribute('href', '/personas-que-cuido');
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('counts several invitations', async () => {
+    getDayDoses.mockResolvedValue(dayOf(localDateValue(new Date())));
+    listCaredPeople.mockResolvedValue([invitation(1, 'Paciente Uno'), invitation(2, 'Paciente Dos'), invitation(3, 'Paciente Tres')]);
+    renderAgenda();
+
+    const notice = await screen.findByRole('region', { name: 'Tenés 3 invitaciones para ser cuidador' });
+    expect(within(notice).getByText('Paciente Uno y otras 2 personas te invitaron a ser su cuidador.')).toBeInTheDocument();
+  });
+
+  it('shows nothing when there is no pending invitation', async () => {
+    getDayDoses.mockResolvedValue(dayOf(localDateValue(new Date())));
+    listCaredPeople.mockResolvedValue([{ ...invitation(1, 'Paciente Demo'), status: 'accepted' as const }]);
+    renderAgenda();
+    await waitFor(() => expect(listCaredPeople).toHaveBeenCalled());
+    expect(screen.queryByText(/invitación para ser cuidador/)).not.toBeInTheDocument();
   });
 });
 
@@ -368,9 +410,8 @@ describe('Day and week views', () => {
     ['2028-02-29', '2028-03-07', /lunes.*28.*febrero.*2028/i, /domingo.*5.*marzo.*2028/i],
   ])('shows a Monday to Sunday week across calendar boundaries (%s)', async (start, next, monday, sunday) => {
     const user = userEvent.setup();
-    renderAgenda();
-    await chooseDate(start);
-    await user.click(screen.getByRole('button', { name: 'Semana' }));
+    renderAgenda(`/agenda?fecha=${start}`);
+    await user.click(await screen.findByRole('button', { name: 'Semana' }));
     expect(screen.getByRole('heading', { name: monday })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: sunday })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Semana siguiente' }));
@@ -398,11 +439,12 @@ describe('Day and week views', () => {
 
   it('blocks weeks and days outside the supported interval', async () => {
     const user = userEvent.setup();
-    renderAgenda();
-    await user.click(screen.getByRole('button', { name: 'Semana' }));
-    await chooseDate('1900-01-01');
+    const { unmount } = renderAgenda('/agenda?fecha=1900-01-01');
+    await user.click(await screen.findByRole('button', { name: 'Semana' }));
     expect(screen.getByRole('button', { name: 'Semana anterior' })).toBeDisabled();
-    await chooseDate('2100-12-31');
+    unmount();
+    renderAgenda('/agenda?fecha=2100-12-31');
+    await user.click(await screen.findByRole('button', { name: 'Semana' }));
     expect(screen.getByRole('button', { name: 'Semana siguiente' })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Ver día: sábado.*1.*enero.*2101/i })).toBeDisabled();
     expect(screen.getByRole('button', { name: /Ver día: domingo.*2.*enero.*2101/i })).toBeDisabled();
@@ -569,18 +611,24 @@ describe('Registering a dose as taken (HU12)', () => {
     expect(within(screen.getByRole('listitem')).getByText('No registrada')).toBeInTheDocument();
   });
 
-  it('does not offer to register doses of a later day, but lets the person postpone them', async () => {
-    getDayDoses.mockImplementation((date: string) => Promise.resolve({ ...dayOf(date, [dose(1, '08:00', 'Medicamento Demo A')]), today: '2026-01-01' }));
+  it('offers to register a dose from an hour before its time, and to postpone it before that', async () => {
+    const inTwoHours = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const inHalfAnHour = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, [
+      dose(1, '08:00', 'Medicamento Demo A', { scheduled_at: inTwoHours }),
+      dose(2, '09:00', 'Medicamento Demo B', { scheduled_at: inHalfAnHour }),
+    ])));
     renderAgenda();
 
     expect(
-      await screen.findByText(
-        'Vas a poder registrar estas tomas a partir de su día. Mientras tanto, podés posponerlas.',
-      ),
+      await screen.findByText('Podés registrar una toma como realizada u omitida desde una hora antes de su horario. Mientras tanto, podés posponerla.'),
     ).toBeInTheDocument();
-    const item = within(screen.getByRole('listitem'));
-    expect(item.queryByRole('button', { name: /^Registrar realizada/ })).not.toBeInTheDocument();
-    expect(item.getByRole('button', { name: 'Posponer la toma de las 08:00 de Medicamento Demo A' })).toBeInTheDocument();
+    const [later, soon] = screen.getAllByRole('listitem').map((element) => within(element));
+    expect(later.queryByRole('button', { name: /^Registrar realizada/ })).not.toBeInTheDocument();
+    expect(later.queryByRole('button', { name: /^Registrar omitida/ })).not.toBeInTheDocument();
+    expect(later.getByText(/Podés registrarla desde (las|el)/)).toBeInTheDocument();
+    expect(later.getByRole('button', { name: 'Posponer la toma de las 08:00 de Medicamento Demo A' })).toBeInTheDocument();
+    expect(soon.getByRole('button', { name: 'Registrar realizada la toma de las 09:00 de Medicamento Demo B' })).toBeInTheDocument();
   });
 });
 
@@ -810,3 +858,43 @@ describe('Reminders in the agenda (HU11)', () => {
 function user() {
   return userEvent.setup();
 }
+
+describe('«Hoy» is the day of the account, not of the device (N3)', () => {
+  // 12:00 UTC of 12/10: the device (west of UTC+12) is still on 12/10; Kiritimati (UTC+14) is on 13/10.
+  const NOW = new Date('2026-10-12T12:00:00Z');
+  const ACCOUNT_ZONE = 'Pacific/Kiritimati';
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('opens the account\'s today and calls it «hoy»', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    getNextReminder.mockResolvedValue({ dose: null, date: null, push_subscriptions: 0, email_enabled: false });
+    getDayDoses.mockImplementation((date: string) => Promise.resolve({ date, today: '2026-10-13', timezone: ACCOUNT_ZONE, available_until: '2100-12-31', doses: [] }));
+    const user = { id: 'cuenta', email: 'persona@example.invalid', full_name: 'Persona', is_active: true, created_at: '2026-10-01T00:00:00Z', timezone: ACCOUNT_ZONE };
+    render(
+      <AuthContext.Provider value={{ status: 'authenticated', user, login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn() }}>
+        <MemoryRouter><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>
+      </AuthContext.Provider>,
+    );
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
+    expect(getDayDoses.mock.calls[0][0]).toBe('2026-10-13');
+  });
+
+  it('says «Hoy» for a reminder due today in the account', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const next = {
+      dose: { id: 1, scheduled_at: '2026-10-12T18:00:00Z', local_time: '08:00', remind_at: '2026-10-12T18:00:00Z', remind_time: '08:00',
+        postponed: false, medication_name: 'Medicamento A', presentation: 'Comp', quantity: '1.000' },
+      date: '2026-10-13', push_subscriptions: 1, email_enabled: false,
+    };
+    render(<MemoryRouter><AgendaNextReminder today="2026-10-13" next={next} isLoading={false} error={null} onRetry={vi.fn()} /></MemoryRouter>);
+
+    expect(screen.getByText(/Hoy · 08:00/)).toBeInTheDocument();
+    expect(screen.queryByText(/Mañana/)).not.toBeInTheDocument();
+  });
+});

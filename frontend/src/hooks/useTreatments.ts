@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { extractErrorMessage } from '../services/errors';
+import { extractErrorMessage, getErrorStatus } from '../services/errors';
 import { getTreatment, listTreatments } from '../services/treatmentService';
 import type { TreatmentDetail } from '../types/treatment';
 
@@ -54,7 +54,10 @@ export function useTreatment(id: number | null) {
         if (!cancelled) setTreatment(item);
       })
       .catch((error: unknown) => {
-        if (!cancelled) setLoadError(extractErrorMessage(error));
+        if (cancelled) return;
+        // Deleted or of another account: «not found», not a retry that cannot work.
+        if (getErrorStatus(error) === 404) setTreatment(null);
+        else setLoadError(extractErrorMessage(error));
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);

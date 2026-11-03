@@ -1,42 +1,69 @@
-import { ArrowDown, Pill } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { BookOpen, PenLine, Pill, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useMedications } from '../../hooks/useMedications';
+import { listTreatments } from '../../services/treatmentService';
 import type { Medication, MedicationPayload } from '../../types/medication';
-import { MedicationForm } from './MedicationForm';
+import { CatalogSearch } from './CatalogSearch';
+import { ManualMedicationDialog } from './ManualMedicationDialog';
 import { MedicationItem } from './MedicationItem';
 
+type MedicationView = 'catalog' | 'personal';
+
 export function MedicationsPage() {
-  const {
-    medications,
-    isLoading,
-    loadError,
-    reload,
-    createMedication,
-    updateMedication,
-    removeMedication,
-  } = useMedications();
-
+  const { medications, isLoading, loadError, reload, createMedication, addFromCatalog, updateMedication, removeMedication } = useMedications();
+  const [view, setView] = useState<MedicationView>('catalog');
   const [notice, setNotice] = useState<string | null>(null);
+  const [manualName, setManualName] = useState<string | null>(null);
+  const [catalogBusy, setCatalogBusy] = useState(false);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
-  const createSectionRef = useRef<HTMLElement>(null);
+  const catalogTabRef = useRef<HTMLButtonElement>(null);
+  const personalTabRef = useRef<HTMLButtonElement>(null);
+  const focusList = useRef(false);
+  const focusCatalog = useRef(false);
+  // Medications of active treatments can't be deleted: say so before asking to confirm.
+  const [activeMedicationIds, setActiveMedicationIds] = useState<ReadonlySet<number>>(new Set());
 
-  function focusCreateForm() {
-    createSectionRef.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
-  }
+  useEffect(() => {
+    let current = true;
+    listTreatments()
+      .then((treatments) => {
+        if (current) setActiveMedicationIds(new Set(treatments.filter((item) => item.is_active).map((item) => item.medication.id)));
+      })
+      // Without the list, the API still refuses and the item shows its answer.
+      .catch(() => undefined);
+    return () => { current = false; };
+  }, []);
 
-  function retryLoading() {
-    // The retry button disappears while loading; keep focus within the list.
-    listHeadingRef.current?.focus();
-    reload();
+  useEffect(() => {
+    if (focusList.current && view === 'personal' && manualName === null) {
+      focusList.current = false;
+      listHeadingRef.current?.focus();
+    }
+    if (focusCatalog.current && view === 'catalog') {
+      focusCatalog.current = false;
+      document.getElementById('medication-catalog-panel')?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+    }
+  }, [view, manualName]);
+
+  function handleTabKey(event: KeyboardEvent<HTMLButtonElement>, current: MedicationView) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 'catalog' : event.key === 'End' ? 'personal' : current === 'catalog' ? 'personal' : 'catalog';
+    setView(next);
+    (next === 'catalog' ? catalogTabRef : personalTabRef).current?.focus();
   }
 
   async function handleCreate(payload: MedicationPayload): Promise<void> {
     setNotice(null);
     const created = await createMedication(payload);
     setNotice(`Se agregó «${created.name}» a tus medicamentos.`);
+    focusList.current = true;
+    setView('personal');
+    setManualName(null);
   }
 
   async function handleUpdate(id: number, payload: Partial<MedicationPayload>): Promise<void> {
@@ -49,84 +76,63 @@ export function MedicationsPage() {
     setNotice(null);
     await removeMedication(medication.id);
     setNotice(`Se eliminó «${medication.name}».`);
-    // The removed item no longer exists, so focus moves to the list heading.
     listHeadingRef.current?.focus();
   }
 
   return (
     <main id="contenido-principal" tabIndex={-1} className="agenda-content medication-page focus:outline-none">
-      <div className="agenda-page-heading">
+      <div className="medication-page-heading">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Mis medicamentos</h1>
-          <p className="mt-2 max-w-2xl text-muted">
-            Registrá el nombre y la presentación para usarlos en tus tratamientos. También podés indicar cuántas unidades tenés disponibles.
-          </p>
-          <a href="#medication-create" className="medication-form-link" onClick={(event) => { event.preventDefault(); focusCreateForm(); }}>
-            Ir al formulario<ArrowDown className="size-4 shrink-0" aria-hidden="true" />
-          </a>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Medicamentos</h1>
+          <p className="mt-3 max-w-2xl text-muted">Consultá el catálogo argentino y guardá los medicamentos que querés usar en tus tratamientos. También podés indicar cuántas unidades tenés disponibles.</p>
         </div>
+        <Button appearance="brand" variant="secondary" disabled={catalogBusy} onClick={() => setManualName('')}>
+          <PenLine className="size-4 shrink-0" aria-hidden="true" />Cargar manualmente
+        </Button>
       </div>
-
-      <div aria-live="polite" className="medication-notice">
-        {notice !== null ? <Alert tone="success" title={notice} /> : null}
+      <div aria-live="polite" className="medication-notice">{notice !== null ? <Alert tone="success" title={notice} /> : null}</div>
+      <div role="tablist" aria-label="Vistas de medicamentos" className="medication-tabs">
+        <button ref={catalogTabRef} type="button" role="tab" id="medication-catalog-tab" aria-controls="medication-catalog-panel"
+          aria-selected={view === 'catalog'} tabIndex={view === 'catalog' ? 0 : -1} disabled={catalogBusy}
+          onClick={() => setView('catalog')} onKeyDown={(event) => handleTabKey(event, 'catalog')}>
+          <BookOpen size={20} aria-hidden="true" />Catálogo argentino
+        </button>
+        <button ref={personalTabRef} type="button" role="tab" id="medication-personal-tab" aria-controls="medication-personal-panel"
+          aria-selected={view === 'personal'} tabIndex={view === 'personal' ? 0 : -1} disabled={catalogBusy}
+          onClick={() => setView('personal')} onKeyDown={(event) => handleTabKey(event, 'personal')}>
+          <Pill size={20} aria-hidden="true" />Mi lista
+          {!isLoading && loadError === null ? <span className="medication-tab-count" aria-label={`${medications.length} medicamentos`}>{medications.length}</span> : null}
+        </button>
       </div>
-
-      <div className="medication-columns">
-        <section aria-labelledby="lista-titulo" className="min-w-0">
-          <div className="medication-section-heading">
-            <h2 id="lista-titulo" ref={listHeadingRef} tabIndex={-1} className="text-xl font-semibold">
-              Medicamentos registrados
-            </h2>
-            {!isLoading && loadError === null ? (
-              <span className="medication-count">
-                <span aria-hidden="true">{medications.length}</span>
-                <span className="sr-only">
-                  {medications.length === 1
-                    ? '1 medicamento registrado'
-                    : `${medications.length} medicamentos registrados`}
-                </span>
-              </span>
-            ) : null}
+      <section role="tabpanel" id="medication-catalog-panel" aria-labelledby="medication-catalog-tab" hidden={view !== 'catalog'} className="medication-tab-panel">
+        <CatalogSearch presentation="workspace" actionLabel="Agregar a mi lista" onBusyChange={setCatalogBusy}
+          onManualCreate={setManualName}
+          selectedIds={medications.flatMap((item) => item.catalog_medication_id ? [item.catalog_medication_id] : [])}
+          onSelect={async (item) => { setNotice(null); await addFromCatalog(item.id); }} />
+      </section>
+      <section role="tabpanel" id="medication-personal-panel" aria-labelledby="medication-personal-tab" hidden={view !== 'personal'} className="medication-tab-panel">
+        <h2 ref={listHeadingRef} tabIndex={-1} className="text-xl font-semibold">Medicamentos registrados</h2>
+        <p className="medication-list-description">Los que elegiste del catálogo y los que cargaste manualmente.</p>
+        {isLoading ? <div className="medication-state" role="status"><p>Cargando tus medicamentos…</p></div>
+          : loadError !== null ? <div className="medication-state flex flex-col items-start gap-4">
+            <Alert tone="error" title="No pudimos cargar tus medicamentos"><p>{loadError}</p></Alert>
+            <Button appearance="brand" variant="secondary" onClick={() => { listHeadingRef.current?.focus(); reload(); }}>Reintentar</Button>
           </div>
-
-          {isLoading ? (
-            <div className="medication-state" role="status">
-              <p className="font-medium">Cargando tus medicamentos…</p>
-              <p className="mt-2 text-sm text-muted">Podés usar el formulario mientras cargan.</p>
-            </div>
-          ) : loadError !== null ? (
-            <div className="medication-state flex flex-col items-start gap-4" role="alert">
-              <Alert tone="error" title="No pudimos cargar tus medicamentos"><p>{loadError}</p></Alert>
-              <Button appearance="brand" variant="secondary" onClick={retryLoading}>Reintentar</Button>
-            </div>
-          ) : medications.length === 0 ? (
-            <div className="medication-state">
+            : medications.length === 0 ? <div className="medication-state">
               <span className="medication-empty-icon"><Pill size={24} aria-hidden="true" /></span>
               <h3 className="mt-4 text-lg font-semibold">Todavía no registraste medicamentos</h3>
-              <p className="mt-2 text-muted">Agregá el primero con el nombre y la presentación que figuran en el envase.</p>
+              <p className="mt-2 text-muted">Buscá tu presentación en el catálogo o copiá los datos del envase con la carga manual.</p>
+              <Button appearance="brand" className="mt-5" onClick={() => { focusCatalog.current = true; setView('catalog'); }}>
+                <Search size={18} aria-hidden="true" />Buscar en el catálogo
+              </Button>
             </div>
-          ) : (
-            <ul className="medication-list" role="list">
-              {medications.map((medication) => (
-                <MedicationItem key={medication.id} medication={medication} onUpdate={handleUpdate} onDelete={handleDelete} />
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section id="medication-create" ref={createSectionRef} aria-labelledby="agregar-titulo" className="medication-create">
-          <div className="medication-section-heading">
-            <h2 id="agregar-titulo" className="text-xl font-semibold">Agregar medicamento</h2>
-          </div>
-          <p className="mb-6 text-sm text-muted">
-            Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.
-          </p>
-          <MedicationForm label="Agregar medicamento" submitLabel="Agregar medicamento" submittingLabel="Guardando…" resetOnSuccess onSubmit={handleCreate} />
-        </section>
-      </div>
-      <footer className="agenda-footer">
-        <p>MediTrace no realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de salud.</p>
-      </footer>
+              : <ul className="medication-list" aria-label="Mi lista de medicamentos">
+                {medications.map((medication) => <MedicationItem key={medication.id} medication={medication} onUpdate={handleUpdate} onDelete={handleDelete}
+                  inActiveTreatment={activeMedicationIds.has(medication.id)} />)}
+              </ul>}
+      </section>
+      {manualName !== null ? <ManualMedicationDialog initialName={manualName} onSubmit={handleCreate} onDismiss={() => setManualName(null)} /> : null}
+      <footer className="agenda-footer"><p>MediTrace no realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de salud.</p></footer>
     </main>
   );
 }

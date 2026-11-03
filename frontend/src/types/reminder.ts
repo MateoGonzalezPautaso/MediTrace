@@ -11,6 +11,8 @@ export interface ReminderSettings {
   email_enabled: boolean;
   /** Correo de los recordatorios; si nunca se guardó, el de la cuenta. */
   email: string;
+  /** Se abrió el enlace de confirmación de `email`: sin eso no salen recordatorios por correo. */
+  email_verified: boolean;
   /** Navegadores con las notificaciones activadas para esta cuenta. */
   push_subscriptions: number;
   channels: ReminderChannels;
@@ -55,4 +57,9 @@ export interface NextReminder {
   date: string | null;
   push_subscriptions: number;
   email_enabled: boolean;
+}
+
+export interface ReminderEmailConfirmation {
+  /** El correo que quedó confirmado para los recordatorios. */
+  email: string;
 }

@@ -14,6 +14,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     func,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -146,3 +147,25 @@ class Dose(Base):
     quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True, default=None)
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     client_request_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+
+
+# The dispatcher looks every 30 s for pending doses whose reminder is due, across all
+# accounts: without this index it reads the whole table, which grows forever.
+PENDING_REMINDER_WHERE = text("status IN ('not_registered', 'postponed')")
+Index(
+    "ix_doses_pending_remind_at",
+    func.coalesce(Dose.postponed_until, Dose.scheduled_at),
+    postgresql_where=PENDING_REMINDER_WHERE,
+    sqlite_where=PENDING_REMINDER_WHERE,
+)
+
+# Doses that fixed a medication: deleting a medication checks them (the RESTRICT
+# foreign key and medication_service), which read the whole table without it.
+FIXED_MEDICATION_WHERE = text("medication_id IS NOT NULL")
+Index(
+    "ix_doses_medication_user",
+    Dose.medication_id,
+    Dose.user_id,
+    postgresql_where=FIXED_MEDICATION_WHERE,
+    sqlite_where=FIXED_MEDICATION_WHERE,
+)

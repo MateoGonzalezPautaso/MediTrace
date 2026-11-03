@@ -10,6 +10,14 @@ def _settings(**values: object) -> Settings:
     return Settings(_env_file=None, **values)
 
 
+@pytest.fixture(autouse=True)
+def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These tests build Settings from explicit values: variables of the machine or of
+    the container (a SECRET_KEY of your own, ENVIRONMENT…) must not leak in."""
+    for name in Settings.model_fields:
+        monkeypatch.delenv(name.upper(), raising=False)
+
+
 def test_development_is_the_default_and_accepts_the_dev_shortcuts() -> None:
     settings = _settings()
 

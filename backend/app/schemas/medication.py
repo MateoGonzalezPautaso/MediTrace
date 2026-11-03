@@ -4,6 +4,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
+from app.schemas.catalog import CatalogSnapshotRead
 from app.schemas.validation import field_error
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
@@ -65,6 +66,8 @@ class MedicationRead(BaseModel):
         ),
     )
     created_at: datetime
+    catalog_medication_id: int | None = None
+    catalog_snapshot: CatalogSnapshotRead | None = None
     # Only ever set when the medication shows up inside a treatment of the history:
     # deleted medications are left out of the catalog endpoints.
     deleted_at: datetime | None = None

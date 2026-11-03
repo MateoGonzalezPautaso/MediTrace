@@ -1,5 +1,6 @@
 import { Package, Pencil, Pill, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -9,6 +10,7 @@ import type { Medication, MedicationPayload } from '../../types/medication';
 import { describeStock, isSameStock, stockInputValue } from '../../utils/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
+import { MedicationDetails } from './MedicationDetails';
 
 type ItemMode = 'view' | 'edit' | 'confirm-delete';
 /** Button that gets the focus back when the item returns to view mode. */
@@ -18,9 +20,11 @@ export interface MedicationItemProps {
   medication: Medication;
   onUpdate: (id: number, payload: Partial<MedicationPayload>) => Promise<void>;
   onDelete: (medication: Medication) => Promise<void>;
+  /** An active treatment uses it: the API refuses to delete it, so the item says so first. */
+  inActiveTreatment?: boolean;
 }
 
-export function MedicationItem({ medication, onUpdate, onDelete }: MedicationItemProps) {
+export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatment = false }: MedicationItemProps) {
   const [mode, setMode] = useState<ItemMode>('view');
   const [actionError, setActionError] = useState<string | null>(null);
   const [requiresConsent, setRequiresConsent] = useState(false);
@@ -106,6 +110,9 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
             presentation: medication.presentation,
             stock_quantity: stockInputValue(medication.stock_quantity),
           }}
+          // A medication copied from the shared catalog keeps its name and
+          // presentation read-only (409 in the API); the stock is still personal.
+          profileReadOnly={medication.catalog_medication_id != null}
           focusOnMount
           onSubmit={handleUpdate}
           onCancel={() => backToView('edit')}
@@ -117,21 +124,27 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
   return (
     <li
       ref={itemRef}
-      className="medication-item"
+      className={`medication-item${mode === 'confirm-delete' ? ' medication-item-confirming' : ''}`}
     >
-      <div className="flex items-start gap-3">
+      <div className="medication-item-summary">
         <span className="medication-item-icon"><Pill className="size-5 shrink-0" aria-hidden="true" /></span>
-        <div className="min-w-0">
+        <div className="medication-item-heading">
           <h3 className="text-lg font-semibold break-words">{medication.name}</h3>
-          <p className="mt-1 text-muted break-words">{medication.presentation}</p>
-          <p className="medication-item-stock">
-            <Package className="size-4 shrink-0" aria-hidden="true" />
-            <span>
-              <span className="font-semibold">Cantidad disponible:</span>{' '}
-              {describeStock(medication.stock_quantity)}
-            </span>
-          </p>
+          <span className="medication-item-source">
+            <span className="medication-origin">{medication.catalog_medication_id ? 'Catálogo VNM' : 'Carga manual'}</span>
+            {medication.catalog_medication_id ? <span>Solo lectura</span> : null}
+          </span>
         </div>
+        {medication.catalog_snapshot
+          ? <MedicationDetails product={medication.catalog_snapshot} showBarcode={false} compact />
+          : <p className="medication-item-presentation">{medication.presentation}</p>}
+        <p className="medication-item-stock">
+          <Package className="size-4 shrink-0" aria-hidden="true" />
+          <span>
+            <span className="font-semibold">Cantidad disponible:</span>{' '}
+            {describeStock(medication.stock_quantity)}
+          </span>
+        </p>
       </div>
 
       <div aria-live="assertive" className="medication-item-feedback">
@@ -142,7 +155,38 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
         ) : null}
       </div>
 
-      {mode === 'confirm-delete' ? (
+      {mode === 'confirm-delete' && inActiveTreatment ? (
+        <div
+          role="group"
+          aria-label={`No se puede eliminar ${medication.name}`}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              backToView('delete');
+            }
+          }}
+          className="medication-delete-confirmation"
+        >
+          <p className="font-semibold">
+            «{medication.name}» se usa en un tratamiento activo, así que todavía no se puede eliminar.
+          </p>
+          <p className="text-sm">
+            Vas a poder eliminarlo cuando ese tratamiento termine. Podés cambiar su fecha de fin en{' '}
+            <Link to="/tratamientos" className="font-semibold underline">Tratamientos</Link>.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              appearance="brand"
+              data-action="cancel-delete"
+              type="button"
+              variant="secondary"
+              onClick={() => backToView('delete')}
+            >
+              Entendido
+            </Button>
+          </div>
+        </div>
+      ) : mode === 'confirm-delete' ? (
         <div
           role="group"
           aria-label={`Confirmar eliminación de ${medication.name}`}
@@ -191,6 +235,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
             type="button"
             variant="secondary"
             aria-label={`Editar ${medication.name}`}
+            className="px-3 py-2 text-sm"
             onClick={() => {
               setActionError(null);
               setMode('edit');
@@ -205,6 +250,7 @@ export function MedicationItem({ medication, onUpdate, onDelete }: MedicationIte
             type="button"
             variant="secondary"
             aria-label={`Eliminar ${medication.name}`}
+            className="px-3 py-2 text-sm"
             onClick={() => {
               setActionError(null);
               setMode('confirm-delete');

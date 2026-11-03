@@ -1,13 +1,15 @@
 import { ChevronLeft, ChevronRight, Construction, Package } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { Button } from '../../components/ui/Button';
+import { AuthContext } from '../../context/AuthContext';
 import { useDayDoses } from '../../hooks/useDayDoses';
 import { useNextReminder } from '../../hooks/useNextReminder';
 import type { Dose } from '../../types/dose';
 import { doseInstant } from '../../utils/dose';
 import { browserTimeZone } from '../../utils/timeZone';
+import { PendingInvitationsNotice } from '../caregivers/PendingInvitationsNotice';
 import { historyDate } from '../doses/historyDates';
 import { AsNeededSection } from './AsNeededSection';
 import { AgendaDaySummary } from './AgendaDaySummary';
@@ -16,7 +18,7 @@ import { AgendaNextReminder } from './AgendaNextReminder';
 import { AgendaPeriodPicker } from './AgendaPeriodPicker';
 import { AgendaWeek } from './AgendaWeek';
 import { AgendaWeekSupport } from './AgendaWeekSupport';
-import { clampAgendaDate, formatFullDate, formatWeekRange, getWeekDates, localDateValue, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
+import { clampAgendaDate, formatFullDate, formatWeekRange, getWeekDates, MAX_AGENDA_DATE, MIN_AGENDA_DATE, parseLocalDate, shiftDate } from './agendaCalendar';
 import { useAgendaView } from './useAgendaView';
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -30,12 +32,16 @@ function reminderTarget(params: URLSearchParams): { date: string; doseId: number
 }
 
 export function AgendaPage() {
-  const today = localDateValue(new Date());
+  // «Hoy» is the day of the account's calendar, not the device's: someone who travels,
+  // or a browser in another zone, must still see the account's today.
+  const accountZone = useContext(AuthContext)?.user?.timezone ?? browserTimeZone() ?? 'UTC';
   const [searchParams, setSearchParams] = useSearchParams();
   const [opening] = useState(() => reminderTarget(searchParams));
-  const [selectedDate, setSelectedDate] = useState(opening?.date ?? today);
+  const [selectedDate, setSelectedDate] = useState(() => opening?.date ?? historyDate(new Date(), accountZone));
   const { view, changeView } = useAgendaView(opening === null ? undefined : 'day');
   const { day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses, replaceDose } = useDayDoses(selectedDate);
+  // The backend's answer wins: it is the account's today at the moment of the request.
+  const today = day?.today ?? historyDate(new Date(), accountZone);
   const [doseUpdates, setDoseUpdates] = useState(0);
   const nextReminder = useNextReminder(doseUpdates);
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -91,6 +97,8 @@ export function AgendaPage() {
         </div>
       </div>
 
+      <PendingInvitationsNotice />
+
       <div className="agenda-toolbar" data-view={view}>
         <div className="agenda-view-switch" role="group" aria-label="Vista de la agenda">
           <Button appearance="brand" className="transition-none" variant={isWeekView ? 'secondary' : 'primary'} aria-pressed={!isWeekView} onClick={() => changeView('day')}>Día</Button>
@@ -124,7 +132,7 @@ export function AgendaPage() {
 
       {!isWeekView && <div className="agenda-columns">
         <div className="min-w-0">
-          <AgendaNextReminder next={nextReminder.next} isLoading={nextReminder.isLoading} error={nextReminder.error} onRetry={nextReminder.reload} />
+          <AgendaNextReminder today={today} next={nextReminder.next} isLoading={nextReminder.isLoading} error={nextReminder.error} onRetry={nextReminder.reload} />
 
           <AgendaDosesSection day={day} isLoading={dosesLoading} loadError={dosesError} onRetry={reloadDoses} onDoseRegistered={handleDoseUpdated}
             onDosePostponed={handleDoseUpdated} headingRef={dayHeadingRef} targetDoseId={opening?.doseId ?? null} />
@@ -153,7 +161,7 @@ export function AgendaPage() {
           </section>
         </aside>
       </div>}
-      {isWeekView && <AgendaWeekSupport selectedDate={selectedDate} day={day} loadError={dosesError} nextReminder={nextReminder} onAsNeededRegistered={handleAsNeededRegistered} />}
+      {isWeekView && <AgendaWeekSupport today={today} selectedDate={selectedDate} day={day} loadError={dosesError} nextReminder={nextReminder} onAsNeededRegistered={handleAsNeededRegistered} />}
       <footer className="agenda-footer">
         Los registros son autorreportes: no verifican la ingesta. MediTrace no realiza diagnósticos ni ajusta dosis; no sustituye la consulta profesional ni los canales de urgencia.
       </footer>

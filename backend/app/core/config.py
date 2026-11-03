@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     rate_limit_enabled: bool = True
     login_rate_limit: int = Field(default=5, ge=1)
     login_rate_window_seconds: int = Field(default=60, ge=1)
+    # All the logins of one address, whatever the account: trying one password
+    # against many accounts. High enough for a shared network.
+    login_ip_rate_limit: int = Field(default=30, ge=1)
+    login_ip_rate_window_seconds: int = Field(default=60, ge=1)
     register_rate_limit: int = Field(default=5, ge=1)
     register_rate_window_seconds: int = Field(default=600, ge=1)
     refresh_rate_limit: int = Field(default=30, ge=1)
@@ -79,6 +83,15 @@ class Settings(BaseSettings):
     reminder_grace_minutes: int = Field(default=30, ge=1)
     reminder_test_rate_limit: int = Field(default=3, ge=1)
     reminder_test_rate_window_seconds: int = Field(default=600, ge=1)
+    # The link that confirms the mailbox of the email reminders goes to an address
+    # the person types, so each account can ask for at most this many per window.
+    reminder_email_confirmation_rate_limit: int = Field(default=3, ge=1)
+    reminder_email_confirmation_rate_window_seconds: int = Field(default=3600, ge=1)
+
+    # Caregiver invitations (HU21) send an email to an address the person types,
+    # so each account can send at most this many per window.
+    caregiver_invite_rate_limit: int = Field(default=10, ge=1)
+    caregiver_invite_rate_window_seconds: int = Field(default=3600, ge=1)
 
     # Web Push (VAPID). Without both keys the browser notifications are reported
     # as unavailable. Generate them with ``python scripts/generate_vapid_keys.py``.

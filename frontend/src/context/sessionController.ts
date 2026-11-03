@@ -11,7 +11,7 @@ import { loginUser, logoutUser, refreshSession } from '../services/authService';
 import { removePushSubscription } from '../services/reminderService';
 import { withRefreshLock } from '../services/refreshLock';
 import type { AuthResponse, LoginPayload, User } from '../types/user';
-import { rememberPushEndpoint, unsubscribeThisBrowser } from '../utils/pushNotifications';
+import { releaseBrowserForAccount, rememberPushEndpoint, rememberPushOwner, unsubscribeThisBrowser } from '../utils/pushNotifications';
 import type { AuthStatus } from './AuthContext';
 
 // Margen antes de la expiracion para renovar el token sin que el usuario vea un 401.
@@ -36,6 +36,7 @@ async function forgetThisBrowser(): Promise<void> {
     const endpoint = await unsubscribeThisBrowser();
     if (endpoint !== null) await removePushSubscription(endpoint);
     rememberPushEndpoint(null);
+    rememberPushOwner(null);
   } catch {
     // Logging out never fails because of the notifications.
   }
@@ -229,6 +230,8 @@ export class SessionController {
     storeAccessToken(response.token);
     this.setSnapshot({ status: 'authenticated', user: response.user });
     this.scheduleRenewal();
+    // Si este navegador recibía los avisos de otra cuenta, deja de recibirlos.
+    void releaseBrowserForAccount(response.user.id);
   }
 
   private endSession(): void {

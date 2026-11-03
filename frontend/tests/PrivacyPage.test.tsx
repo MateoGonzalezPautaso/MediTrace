@@ -143,6 +143,7 @@ describe('PrivacyPage', () => {
     revokeConsent.mockResolvedValue(REVOCATION);
     renderPage();
     await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
+    expect(screen.getByLabelText('Motivo (opcional)')).toHaveAccessibleDescription('Hasta 255 caracteres. Se guarda junto con la fecha de la revocación.');
     await user.type(screen.getByLabelText('Motivo (opcional)'), 'Motivo sintético');
     fetchConsentState.mockRejectedValue(new Error('synthetic state failure'));
     fetchConsentHistory.mockRejectedValue(new Error('synthetic history failure'));
@@ -317,7 +318,7 @@ describe('PrivacyPage', () => {
     renderPage();
 
     const revokedText = await screen.findByText(/Lo revocaste el/);
-    expect(revokedText.textContent).toMatch(/[ap]\.\sm\. Motivo: Motivo sintético\. MediTrace/);
+    expect(revokedText.textContent).toMatch(/\d{2}:\d{2}\. Motivo: Motivo sintético\. MediTrace/);
     expect(revokedText.textContent).not.toContain('..');
   });
 
@@ -325,7 +326,7 @@ describe('PrivacyPage', () => {
     renderPage();
 
     const grantedText = await screen.findByText(/Aceptaste la versión/);
-    expect(grantedText.textContent).toMatch(/[ap]\.\sm\.$/);
+    expect(grantedText.textContent).toMatch(/\d{2}:\d{2}\.$/);
     expect(grantedText.textContent).not.toContain('..');
   });
 

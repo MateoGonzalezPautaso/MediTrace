@@ -73,6 +73,8 @@ describe('TreatmentPage', () => {
     fireEvent.change(screen.getByLabelText(/^fecha de finalización/i), { target: { value: '2026-10-21' } });
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
     expect(await screen.findByText('Tratamiento creado correctamente')).toBeInTheDocument();
+    // A11Y-9: the focus goes to the result, which links to the next step.
+    await waitFor(() => expect(screen.getByText('Tratamiento creado correctamente').closest('[tabindex]')).toHaveFocus());
     expect(listMedications).toHaveBeenCalledOnce();
     expect(createTreatment).toHaveBeenCalledExactlyOnceWith(payload);
     expect(screen.getByText(/7 de octubre de 2026/)).toBeInTheDocument();
@@ -101,11 +103,12 @@ describe('TreatmentPage', () => {
     expect(within(alert).getByRole('link', { name: /privacidad y consentimiento/i })).toBeInTheDocument();
   });
 
-  it('shows a link to register a medication when none are available', async () => {
+  it('allows searching the catalog and links to manual entry when the personal list is empty', async () => {
     listMedications.mockResolvedValue([]);
     renderPage();
     expect(await screen.findByRole('link', { name: 'Ir a mis medicamentos' })).toHaveAttribute('href', '/medicamentos');
-    expect(screen.queryByRole('form')).not.toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Crear tratamiento' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Buscar en el catálogo')).toBeInTheDocument();
     expect(createTreatment).not.toHaveBeenCalled();
   });
 

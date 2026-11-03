@@ -20,6 +20,8 @@ export interface TextFieldProps {
   /** Optional fields keep the label clear but are not marked or required. */
   optional?: boolean;
   isSubmitting?: boolean;
+  /** Shows the value without allowing changes (e.g. data copied from the catalog). */
+  readOnly?: boolean;
   inputRef?: Ref<HTMLInputElement>;
   appearance?: 'default' | 'brand';
   passwordVisibilityLabel?: string;
@@ -48,6 +50,7 @@ export function TextField({
   hint,
   optional = false,
   isSubmitting = false,
+  readOnly = false,
   inputRef,
   appearance = 'default',
   passwordVisibilityLabel = 'contraseña',
@@ -108,6 +111,8 @@ export function TextField({
           value={value}
           autoComplete={autoComplete}
           disabled={isSubmitting}
+          readOnly={readOnly}
+          aria-readonly={readOnly ? 'true' : undefined}
           required={!optional}
           aria-required={optional ? undefined : 'true'}
           aria-invalid={hasError}
@@ -117,7 +122,7 @@ export function TextField({
           className={cn(
             CONTROL_CLASSES,
             hasError ? 'border-red-700' : 'border-control-border',
-            isBrand && 'min-h-12 rounded-md border bg-surface text-ink focus-visible:outline-focus disabled:bg-canvas disabled:text-muted',
+            isBrand && 'min-h-12 rounded-md border bg-surface text-ink focus-visible:outline-focus disabled:bg-canvas disabled:text-muted read-only:bg-canvas read-only:text-muted',
             isBrand && (hasError ? 'border-danger' : 'border-control-border'),
             isPassword ? 'pr-12' : undefined,
           )}

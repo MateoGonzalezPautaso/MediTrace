@@ -3,6 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    JSON,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -55,11 +56,15 @@ class Medication(Base):
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     name: Mapped[str] = mapped_column(String(150))
-    presentation: Mapped[str] = mapped_column(String(100))  # free text, e.g. "Comprimidos 500 mg"
+    presentation: Mapped[str] = mapped_column(String(4000))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
+    catalog_medication_id: Mapped[int | None] = mapped_column(
+        ForeignKey("catalog_medications.id", ondelete="RESTRICT"), index=True
+    )
+    catalog_snapshot: Mapped[dict[str, object] | None] = mapped_column(JSON(none_as_null=True))
     # Units the person has available (HU18); null until they say, zero means none.
     stock_quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
     stock_updated_at: Mapped[datetime | None] = mapped_column(
@@ -75,6 +80,15 @@ Index(
     Medication.user_id,
     func.lower(Medication.name),
     func.lower(Medication.presentation),
+    unique=True,
+    postgresql_where=Medication.deleted_at.is_(None) & Medication.catalog_medication_id.is_(None),
+    sqlite_where=Medication.deleted_at.is_(None) & Medication.catalog_medication_id.is_(None),
+)
+
+Index(
+    "uq_medications_user_catalog_live",
+    Medication.user_id,
+    Medication.catalog_medication_id,
     unique=True,
     postgresql_where=Medication.deleted_at.is_(None),
     sqlite_where=Medication.deleted_at.is_(None),

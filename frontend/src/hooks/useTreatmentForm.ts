@@ -33,10 +33,20 @@ const EMPTY_VALUES: TreatmentFormValues = {
   is_continuous: false,
 };
 
+/** The same limits as the backend (`schemas/treatment.py`). */
+export const MAX_FREQUENCY_HOURS = 720;
+export const MIN_TREATMENT_DATE = '2000-01-01';
+export const MAX_TREATMENT_DATE = '2100-12-31';
+const DATE_OUT_OF_RANGE = 'Ingresá una fecha entre el año 2000 y el 2100.';
+
 function isValidDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || value.startsWith('0000')) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function inTreatmentRange(value: string): boolean {
+  return value >= MIN_TREATMENT_DATE && value <= MAX_TREATMENT_DATE;
 }
 
 // Fields that show their own error message, in the order the form presents them.
@@ -59,7 +69,8 @@ export function treatmentFieldFor(issue: ApiValidationIssue): TreatmentFormField
 export function treatmentFormValues(treatment: TreatmentDetail): TreatmentFormValues {
   return {
     medication_id: String(treatment.medication.id),
-    quantity: treatment.quantity,
+    // The API sends «1.500» (NUMERIC 12,3); in es-AR that reads as one thousand five hundred.
+    quantity: String(Number(treatment.quantity)),
     schedule_type: treatment.schedule_type ?? 'fixed',
     frequency_hours: treatment.frequency_hours === null ? '' : String(treatment.frequency_hours),
     start_date: treatment.start_date,
@@ -76,15 +87,19 @@ export function validateTreatmentForm(values: TreatmentFormValues): TreatmentFor
   if (!/^\d{1,9}(\.\d{1,3})?$/.test(values.quantity) || Number(values.quantity) <= 0) {
     errors.quantity = 'Ingresá una cantidad mayor que cero, con hasta 9 enteros y 3 decimales.';
   }
-  if (values.schedule_type !== 'as_needed' && (!/^[1-9]\d*$/.test(values.frequency_hours) || Number(values.frequency_hours) > 720)) {
+  if (values.schedule_type !== 'as_needed' && (!/^[1-9]\d*$/.test(values.frequency_hours) || Number(values.frequency_hours) > MAX_FREQUENCY_HOURS)) {
     errors.frequency_hours = 'Ingresá una frecuencia válida en horas enteras y mayor que cero.';
   }
   if (!isValidDate(values.start_date)) {
     errors.start_date = 'Ingresá una fecha de inicio válida.';
+  } else if (!inTreatmentRange(values.start_date)) {
+    errors.start_date = DATE_OUT_OF_RANGE;
   }
   if (!values.is_continuous) {
     if (!isValidDate(values.end_date)) {
       errors.end_date = 'Ingresá una fecha de finalización o elegí tratamiento continuo.';
+    } else if (!inTreatmentRange(values.end_date)) {
+      errors.end_date = DATE_OUT_OF_RANGE;
     } else if (!errors.start_date && values.end_date < values.start_date) {
       errors.end_date = 'La fecha de finalización no puede ser anterior a la de inicio.';
     }

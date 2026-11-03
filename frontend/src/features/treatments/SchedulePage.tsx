@@ -7,13 +7,13 @@ import { Button } from '../../components/ui/Button';
 import { useTreatmentSchedule } from '../../hooks/useTreatmentSchedule';
 import { useTreatment } from '../../hooks/useTreatments';
 import type { SchedulePayload } from '../../types/schedule';
+import { parseRouteId } from '../../utils/routeId';
 import { formatQuantity } from '../../utils/treatment';
 import { ScheduleForm } from './ScheduleForm';
 
 export function SchedulePage() {
-  const { treatmentId } = useParams();
-  const id = Number(treatmentId);
-  if (!/^[1-9]\d*$/.test(treatmentId ?? '') || !Number.isSafeInteger(id)) {
+  const id = parseRouteId(useParams().treatmentId);
+  if (id === null) {
     return <Navigate to="/tratamientos" replace />;
   }
   return <ScheduleContent key={id} treatmentId={id} />;

@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit import AuditEvent
 from app.models.dose import Dose
+from app.services.dose_service import FUTURE_DOSE_DETAIL
 from tests.integration.test_dose_api import (  # noqa: F401  set_now is a fixture
     EVERY_8_HOURS,
     TODAY,
@@ -70,15 +71,32 @@ async def test_records_an_audit_event_without_content(
     assert "Medicamento Auditado" not in str(vars(event))
 
 
-async def test_a_dose_later_today_can_be_registered(client: AsyncClient) -> None:
-    """At 21:30 the 23:00 dose is still ahead, but taking it a bit early is common."""
+async def test_a_dose_up_to_an_hour_ahead_can_be_registered(client: AsyncClient) -> None:
+    """At 21:30 the 22:30 dose is still ahead, but taking it a bit early is common."""
+    headers = await register(client)
+    await add_treatment(client, headers, frequency_hours=24, times=["22:30"])
+    dose = await dose_at(client, headers, "22:30")
+
+    response = await client.post(taken_url(dose["id"]), headers=headers)
+
+    assert response.status_code == 200
+    assert dose["registrable_from"] == "2026-10-13T00:30:00Z"
+
+
+async def test_a_dose_more_than_an_hour_ahead_cannot_be_registered(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """At 21:30 the 23:00 dose of today is still a guess."""
     headers = await register(client)
     await add_treatment(client, headers, frequency_hours=24, times=["23:00"])
     dose = await dose_at(client, headers, "23:00")
 
     response = await client.post(taken_url(dose["id"]), headers=headers)
 
-    assert response.status_code == 200
+    assert response.status_code == 409
+    assert response.json()["detail"] == FUTURE_DOSE_DETAIL
+    stored = await db_session.get(Dose, dose["id"], populate_existing=True)
+    assert stored is not None and stored.status == "not_registered"
 
 
 async def test_a_dose_of_an_earlier_day_can_be_registered(client: AsyncClient) -> None:
@@ -101,7 +119,7 @@ async def test_a_dose_of_a_later_day_cannot_be_registered(
     response = await client.post(taken_url(dose["id"]), headers=headers)
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "Solo podés registrar tomas de hoy o de días anteriores."
+    assert response.json()["detail"] == FUTURE_DOSE_DETAIL
     stored = await db_session.get(Dose, dose["id"], populate_existing=True)
     assert stored is not None and stored.status == "not_registered"
 
@@ -150,11 +168,12 @@ async def test_requires_authentication(client: AsyncClient) -> None:
     assert (await client.post(taken_url(1))).status_code == 401
 
 
-async def test_changing_the_times_keeps_a_taken_dose(client: AsyncClient) -> None:
+async def test_changing_the_times_keeps_a_taken_dose_as_its_turn(client: AsyncClient) -> None:
+    """Taken at 21:30 ahead of 22:15; moving the time to 22:00 adds no second dose."""
     headers = await register(client)
-    treatment_id = await add_treatment(client, headers, frequency_hours=24, times=["23:00"])
-    dose = await dose_at(client, headers, "23:00")
-    await client.post(taken_url(dose["id"]), headers=headers)
+    treatment_id = await add_treatment(client, headers, frequency_hours=24, times=["22:15"])
+    dose = await dose_at(client, headers, "22:15")
+    assert (await client.post(taken_url(dose["id"]), headers=headers)).status_code == 200
 
     response = await client.put(
         f"/api/v1/treatments/{treatment_id}/schedule", headers=headers, json={"times": ["22:00"]}
@@ -162,7 +181,6 @@ async def test_changing_the_times_keeps_a_taken_dose(client: AsyncClient) -> Non
 
     assert response.status_code == 200
     today = (await agenda(client, headers, TODAY))["doses"]
-    assert [(d["local_time"], d["status"]) for d in today] == [
-        ("22:00", "not_registered"),
-        ("23:00", "taken"),
-    ]
+    assert [(d["local_time"], d["status"]) for d in today] == [("22:15", "taken")]
+    tomorrow = (await agenda(client, headers, TODAY + timedelta(days=1)))["doses"]
+    assert [(d["local_time"], d["status"]) for d in tomorrow] == [("22:00", "not_registered")]

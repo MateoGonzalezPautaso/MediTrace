@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PostponeForm } from '../src/features/agenda/PostponeForm';
 import type { Dose } from '../src/types/dose';
@@ -106,5 +106,27 @@ describe('Focus and keyboard in the postpone form', () => {
     await vi.waitFor(() => expect(within(alert).getByText(/No pudimos completar/).closest('[tabindex="-1"]')).toHaveFocus());
     expect(onSavingChange.mock.calls).toEqual([[true], [false]]);
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeEnabled();
+  });
+});
+
+describe('Exact time that already passed (A11Y-2)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('says before confirming that the reminder moves to the next day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-13T16:00:00Z'));
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(screen.getByRole('radio', { name: 'A una hora exacta' }));
+    const field = screen.getByLabelText('Hora del recordatorio, en formato 24 horas');
+    await user.type(field, '1500');
+    const preview = screen.getByText('Esa hora ya pasó: te lo recordamos el 14/10/2026 a las 15:00.');
+    expect(field.getAttribute('aria-describedby')?.split(' ')).toContain(preview.id);
+
+    await user.clear(field);
+    await user.type(field, '1700');
+    expect(screen.getByText('Te lo recordamos a las 17:00.')).toBeInTheDocument();
   });
 });

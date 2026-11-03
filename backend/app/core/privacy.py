@@ -5,19 +5,22 @@ product promises, and every acceptance is stored together with the version strin
 declared here. Publishing a new revision means bumping ``POLICY_VERSION`` and the
 frontend then forces the user to read and accept it again.
 
-Two things below are placeholders that a human has to confirm before going to
-production: ``PRIVACY_CONTACT_EMAIL`` and ``ACCOUNT_DELETION_AVAILABLE``. The copy
+``PRIVACY_CONTACT_EMAIL`` is the team mailbox (confirmed by the team on 28/10/2026);
+``ACCOUNT_DELETION_AVAILABLE`` still has to be confirmed before going to production. The copy
 describes product behaviour only, it is not legal advice.
 """
 
 from dataclasses import dataclass
 from datetime import date
 
-POLICY_VERSION = "1.0"
-POLICY_EFFECTIVE_FROM = date(2026, 10, 1)
+# 1.1: names the reason of an omission (HU14), the reminders and the services that
+# deliver them (HU11), and the email of a caregiver invited before having an
+# account (HU21). Every account accepts it again on its next visit.
+POLICY_VERSION = "1.1"
+POLICY_EFFECTIVE_FROM = date(2026, 10, 28)
 
-# Placeholder. Point it at whatever channel the team uses for privacy requests.
-PRIVACY_CONTACT_EMAIL = "privacidad@meditrace.example"
+# The team mailbox, the same one that sends the reminder emails.
+PRIVACY_CONTACT_EMAIL = "meditrace.recordatorios@gmail.com"
 
 # Account deletion is not implemented yet. While this is False the option is not
 # advertised as available, so revoking never promises something the API cannot do.
@@ -69,8 +72,9 @@ DATA_CATEGORIES: tuple[DataCategory, ...] = (
     DataCategory(
         category="Datos de seguimiento del tratamiento",
         purpose=(
-            "El registro de tomas, omisiones y posposiciones, para que vos y los "
-            "cuidadores que vos vincules puedan ver la evolución."
+            "El registro de tomas, omisiones y posposiciones, con el motivo de una "
+            "omisión si decidís indicarlo, para que vos y los cuidadores que vos "
+            "vincules puedan ver la evolución."
         ),
         required=True,
     ),
@@ -78,7 +82,22 @@ DATA_CATEGORIES: tuple[DataCategory, ...] = (
         category="Cuidadores autorizados",
         purpose=(
             "Las cuentas que vos mismo vincules, para que puedan consultar la "
-            "información de tu tratamiento. Vos decidís a quién vinculás."
+            "información de tu tratamiento. Vos decidís a quién vinculás. Para "
+            "invitar a alguien guardamos el correo que escribís, aunque esa persona "
+            "todavía no tenga cuenta, y le mandamos la invitación; si la cancelás, "
+            "lo borramos."
+        ),
+        required=False,
+    ),
+    DataCategory(
+        category="Recordatorios",
+        purpose=(
+            "Si los activás, el correo donde querés recibirlos y los datos de cada "
+            "navegador donde permitís notificaciones, para avisarte cuando corresponde "
+            "una toma. La notificación pasa por el servicio de tu navegador (Google, "
+            "Mozilla, Apple o Microsoft) y solo dice la hora de la toma. El correo pasa "
+            "por nuestro proveedor de correo e incluye el nombre del medicamento y la "
+            "cantidad."
         ),
         required=False,
     ),

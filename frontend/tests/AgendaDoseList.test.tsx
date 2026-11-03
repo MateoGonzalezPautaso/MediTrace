@@ -4,7 +4,7 @@ import axios from 'axios';
 import { axe } from 'jest-axe';
 import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AgendaDoseList } from '../src/features/agenda/AgendaDoseList';
 import type { DayDoses, Dose } from '../src/types/dose';
@@ -31,8 +31,8 @@ function consentRequiredError(): Error {
 }
 
 /** The list with the day kept in state, as AgendaDosesSection does. */
-function DoseListHarness() {
-  const [day, setDay] = useState(DAY);
+function DoseListHarness({ initialDay = DAY }: { initialDay?: DayDoses }) {
+  const [day, setDay] = useState(initialDay);
   const replace = (updated: Dose) => setDay((current) => ({ ...current, doses: current.doses.map((item) => (item.id === updated.id ? updated : item)) }));
   return <AgendaDoseList day={day} isLoading={false} loadError={null} onRetry={vi.fn()} onDoseRegistered={replace} onDosePostponed={replace} />;
 }
@@ -122,6 +122,40 @@ describe('One action at a time for each dose', () => {
     expect(screen.queryByRole('button', { name: `Posponer ${LABEL}` })).not.toBeInTheDocument();
   });
 
+  it('registers another dose while the first one is still saving (FE-8)', async () => {
+    const second: Dose = { ...DOSE, id: 2, scheduled_at: '2026-10-13T12:00:00Z', local_time: '09:00' };
+    const secondLabel = 'la toma de las 09:00 de Medicamento Demo A';
+    const first = pending<Dose>();
+    registerDoseTaken.mockImplementation((id: number) => (id === 1 ? first.promise
+      : Promise.resolve({ ...second, status: 'taken', status_label: 'Realizada', registered_at: '2026-10-13T12:05:00Z' })));
+    const user = userEvent.setup();
+    render(<MemoryRouter><DoseListHarness initialDay={{ ...DAY, doses: [DOSE, second] }} /></MemoryRouter>);
+
+    await user.click(screen.getByRole('button', { name: `Registrar realizada ${LABEL}` }));
+    const other = screen.getByRole('button', { name: `Registrar realizada ${secondLabel}` });
+    expect(other).toBeEnabled();
+    await user.click(other);
+
+    expect(registerDoseTaken).toHaveBeenCalledTimes(2);
+    expect(registerDoseTaken).toHaveBeenLastCalledWith(2);
+    expect(await screen.findByText(`Registraste como realizada ${secondLabel}.`)).toBeInTheDocument();
+    // The first one is still saving, and still says so.
+    expect(screen.getByRole('button', { name: `Registrando ${LABEL}` })).toHaveAttribute('aria-disabled', 'true');
+    first.resolve({ ...DOSE, status: 'taken', status_label: 'Realizada', registered_at: '2026-10-13T11:05:00Z' });
+    expect(await screen.findByText(`Registraste como realizada ${LABEL}.`)).toBeInTheDocument();
+  });
+
+  it('sends one request for a double click on the same dose', async () => {
+    const request = pending<Dose>();
+    registerDoseTaken.mockReturnValue(request.promise);
+    const { user } = renderList();
+    const button = screen.getByRole('button', { name: `Registrar realizada ${LABEL}` });
+    await user.dblClick(button);
+    expect(registerDoseTaken).toHaveBeenCalledTimes(1);
+    request.resolve({ ...DOSE, status: 'taken', status_label: 'Realizada', registered_at: '2026-10-13T11:05:00Z' });
+    expect(await screen.findByText('Realizada')).toBeInTheDocument();
+  });
+
   it('says whether the postpone form is open and waits for it before the other actions', async () => {
     const request = pending<Dose>();
     postponeDose.mockReturnValue(request.promise);
@@ -148,5 +182,26 @@ describe('One action at a time for each dose', () => {
     expect(screen.queryByRole('form', { name: /Posponer la toma/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: `Registrar realizada ${LABEL}` })).toBeEnabled();
     await waitFor(() => expect(screen.getByRole('heading', { name: /Medicamento Demo A/ })).toHaveFocus());
+  });
+});
+
+describe('Postponing to an hour that already passed (A11Y-2)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('announces the day of the reminder, not only the hour', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-13T16:00:00Z'));
+    postponeDose.mockImplementation(async (_id: number, body: { remind_at: string }) => ({ ...DOSE, status: 'postponed', remind_at: body.remind_at }));
+    const user = userEvent.setup();
+    renderList();
+    await user.click(screen.getByRole('button', { name: `Posponer ${LABEL}` }));
+    await user.click(screen.getByRole('radio', { name: 'A una hora exacta' }));
+    await user.type(screen.getByLabelText('Hora del recordatorio, en formato 24 horas'), '1500');
+    await user.click(screen.getByRole('button', { name: 'Posponer toma' }));
+
+    expect(postponeDose).toHaveBeenCalledWith(1, { remind_at: '2026-10-14T15:00:00.000Z' });
+    expect(await screen.findByText(/Pospusiste la toma de las 08:00 de Medicamento Demo A\..*Te lo recordamos el 14\/10\/2026 a las 15:00\./)).toBeInTheDocument();
   });
 });

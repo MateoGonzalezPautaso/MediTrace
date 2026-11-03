@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
@@ -14,6 +14,12 @@ export function TreatmentPage() {
   const { medications, isLoading, loadError, reload } = useMedications();
   const [created, setCreated] = useState<TreatmentDetail | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // After creating, the focus goes to the result and its next step (the times), not to the empty form.
+  const successRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (created !== null) successRef.current?.focus();
+  }, [created]);
 
   function handleReload() {
     headingRef.current?.focus();
@@ -35,7 +41,7 @@ export function TreatmentPage() {
       <div aria-live="polite" aria-atomic="true">
         {created ? (
           <div className="mt-6">
-            <Alert tone="success" title="Tratamiento creado correctamente">
+            <Alert tone="success" title="Tratamiento creado correctamente" focusRef={successRef}>
               <p>
                 {created.medication.name}: {formatQuantity(created.quantity)} por toma,{' '}
                 {formatFrequency(created.frequency_hours).toLowerCase()}.
@@ -64,18 +70,14 @@ export function TreatmentPage() {
               Reintentar
             </Button>
           </div>
-        ) : medications.length === 0 ? (
-          <Alert
-            tone="info"
-            title="Primero registrá un medicamento"
-            className="bg-agenda-soft text-ink ring-0 [&>svg]:text-focus"
-          >
-            <Link to="/medicamentos" className="treatment-text-link underline">
-              Ir a mis medicamentos
-            </Link>
-          </Alert>
         ) : (
-          <TreatmentForm medications={medications} onSubmit={handleCreate} />
+          <>
+            {medications.length === 0 ? <p className="mb-5 text-muted">
+              Buscá una presentación en el catálogo para empezar o cargá tu medicamento manualmente en{' '}
+              <Link to="/medicamentos" className="treatment-text-link underline">Ir a mis medicamentos</Link>.
+            </p> : null}
+            <TreatmentForm medications={medications} onSubmit={handleCreate} />
+          </>
         )}
       </div>
       <footer className="agenda-footer">
