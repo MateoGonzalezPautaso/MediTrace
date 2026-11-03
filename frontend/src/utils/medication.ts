@@ -32,3 +32,15 @@ export function describeStock(value: string | null): string {
 export function isSameStock(first: string | null, second: string | null): boolean {
   return normalizeStockValue(first) === normalizeStockValue(second);
 }
+
+/** Human-readable threshold, always with text (HU20). */
+export function describeThreshold(value: number | null): string {
+  if (value === null) return 'Sin aviso configurado';
+  return `Avisarme con ${value} ${value === 1 ? 'toma' : 'tomas'} o menos`;
+}
+
+/** How many doses the stock covers, as a phrase. */
+export function describeDoses(count: number): string {
+  if (count === 0) return 'no te alcanza para ninguna toma';
+  return `te alcanza para ${count} ${count === 1 ? 'toma' : 'tomas'}`;
+}

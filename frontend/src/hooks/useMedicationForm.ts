@@ -16,12 +16,16 @@ export const PRESENTATION_MAX_LENGTH = 100;
 export const STOCK_MAX_DIGITS = 12;
 export const STOCK_MAX_INTEGER_DIGITS = 9;
 export const STOCK_MAX_DECIMALS = 3;
+export const LOW_STOCK_THRESHOLD_MIN = 1;
+export const LOW_STOCK_THRESHOLD_MAX = 365;
 
 export interface MedicationFormValues {
   name: string;
   presentation: string;
   /** Empty string means "not informed"; zero is a valid informed stock. */
   stock_quantity: string;
+  /** Remaining doses that trigger the low-stock alert; empty means no alert (HU20). */
+  low_stock_threshold: string;
 }
 
 export type MedicationFormField = keyof MedicationFormValues;
@@ -34,12 +38,14 @@ const EMPTY_VALUES: MedicationFormValues = {
   name: '',
   presentation: '',
   stock_quantity: '',
+  low_stock_threshold: '',
 };
 
 const MEDICATION_FIELDS: readonly MedicationFormField[] = [
   'name',
   'presentation',
   'stock_quantity',
+  'low_stock_threshold',
 ];
 
 function medicationFieldFor(issue: ApiValidationIssue): MedicationFormField | undefined {
@@ -68,6 +74,15 @@ function validateStock(stock: string): string | undefined {
   return undefined;
 }
 
+function validateThreshold(threshold: string): string | undefined {
+  const trimmed = threshold.trim();
+  if (trimmed === '') return undefined;
+  const message = `Ingresá un número entero de tomas entre ${LOW_STOCK_THRESHOLD_MIN} y ${LOW_STOCK_THRESHOLD_MAX}.`;
+  if (!/^\d+$/.test(trimmed)) return message;
+  const value = Number(trimmed);
+  return value < LOW_STOCK_THRESHOLD_MIN || value > LOW_STOCK_THRESHOLD_MAX ? message : undefined;
+}
+
 export function validateMedicationForm(values: MedicationFormValues): MedicationFormErrors {
   const errors: MedicationFormErrors = {};
 
@@ -88,6 +103,11 @@ export function validateMedicationForm(values: MedicationFormValues): Medication
   const stockError = validateStock(values.stock_quantity);
   if (stockError) {
     errors.stock_quantity = stockError;
+  }
+
+  const thresholdError = validateThreshold(values.low_stock_threshold);
+  if (thresholdError) {
+    errors.low_stock_threshold = thresholdError;
   }
 
   return errors;
@@ -175,6 +195,14 @@ export function useMedicationForm({
       } else if (initialValues.stock_quantity.trim() !== '') {
         // Clearing a previously informed stock sends null: "not informed" (HU18).
         payload.stock_quantity = null;
+      }
+
+      const threshold = values.low_stock_threshold.trim();
+      if (threshold !== '') {
+        payload.low_stock_threshold = Number(threshold);
+      } else if (initialValues.low_stock_threshold.trim() !== '') {
+        // Clearing a previously set threshold sends null: no alert (HU20).
+        payload.low_stock_threshold = null;
       }
 
       try {

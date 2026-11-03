@@ -55,7 +55,7 @@ export function ManualMedicationDialog({ initialName, onSubmit, onDismiss }: Man
         {' '}Los campos marcados con * son obligatorios. Se guardará en tu lista personal.
       </p>
       <MedicationForm label="Agregar medicamento" submitLabel="Agregar medicamento" submittingLabel="Guardando…"
-        initialValues={{ name: initialName, presentation: '', stock_quantity: '' }} onCancel={onDismiss}
+        initialValues={{ name: initialName, presentation: '', stock_quantity: '', low_stock_threshold: ''}} onCancel={onDismiss}
         onSubmit={async (payload) => {
           setIsSaving(true);
           try { await onSubmit(payload); }
