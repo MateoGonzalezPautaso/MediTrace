@@ -82,3 +82,40 @@ def test_update_accepts_a_stock_and_distinguishes_null_from_omitted() -> None:
     }
     assert cleared.model_fields_set == {"stock_quantity"}
     assert cleared.model_dump(exclude_unset=True) == {"stock_quantity": None}
+
+
+
+# --- HU20: low-stock threshold (remaining doses) ---
+
+
+@pytest.mark.parametrize("threshold", [1, 5, 365])
+def test_create_accepts_a_threshold_from_1_to_365(threshold: int) -> None:
+    m = MedicationCreate(
+        name="Medicamento Demo", presentation="Comprimidos 500 mg", low_stock_threshold=threshold
+    )
+    assert m.low_stock_threshold == threshold
+
+
+@pytest.mark.parametrize("threshold", [0, -1, 366, 2.5, "5", True])
+def test_create_rejects_a_threshold_that_is_not_a_whole_number_of_doses_in_range(
+    threshold: object,
+) -> None:
+    with pytest.raises(ValidationError):
+        MedicationCreate(
+            name="Medicamento Demo", presentation="Comprimidos 500 mg",
+            low_stock_threshold=threshold,
+        )
+
+
+def test_threshold_is_optional_and_defaults_to_no_alert() -> None:
+    m = MedicationCreate(name="Medicamento Demo", presentation="Comprimidos 500 mg")
+    assert m.low_stock_threshold is None
+
+
+def test_update_with_only_the_threshold_is_valid_and_null_clears_it() -> None:
+    assert MedicationUpdate(low_stock_threshold=3).model_dump(exclude_unset=True) == {
+        "low_stock_threshold": 3
+    }
+    assert MedicationUpdate(low_stock_threshold=None).model_dump(exclude_unset=True) == {
+        "low_stock_threshold": None
+    }

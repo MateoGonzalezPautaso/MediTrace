@@ -83,6 +83,7 @@ async def test_create_returns_the_medication(client: AsyncClient) -> None:
         "presentation",
         "stock_quantity",
         "stock_updated_at",
+        "low_stock_threshold",
         "created_at",
         "deleted_at",
         "catalog_medication_id",
