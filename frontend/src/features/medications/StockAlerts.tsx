@@ -15,7 +15,7 @@ export function StockAlerts({ alerts, loadError, onRetry, onView }: StockAlertsP
   if (loadError === null && alerts.length === 0) return null;
 
   return (
-    <section aria-label="Avisos de stock bajo" aria-live="polite" className="mb-6 flex flex-col gap-3">
+    <section aria-label="Avisos de stock bajo" aria-live="polite" className="mb-6 mt-4 flex flex-col gap-3">
       {loadError !== null ? (
         <Alert tone="error" title="No pudimos revisar tus avisos de stock">
           <p>{loadError}</p>

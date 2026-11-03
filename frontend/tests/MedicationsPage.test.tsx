@@ -32,8 +32,9 @@ vi.mock('../src/services/authService', async (importOriginal) => ({
 vi.mock('../src/services/medicationService', () => ({
   listMedications, createMedication, updateMedication, deleteMedication,
 }));
-const listTreatments = vi.hoisted(() => vi.fn());
-vi.mock('../src/services/treatmentService', async (importOriginal) => ({
+const listStockAlerts = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/stockAlertService', () => ({ listStockAlerts }));
+const listTreatments = vi.hoisted(() => vi.fn());vi.mock('../src/services/treatmentService', async (importOriginal) => ({
   ...await importOriginal<typeof TreatmentServiceModule>(), listTreatments,
 }));
 
@@ -58,6 +59,7 @@ function medication(
     presentation,
     stock_quantity: stock,
     stock_updated_at: stock === null ? null : '2026-10-07T00:00:00Z',
+    low_stock_threshold: null,
     created_at: '2026-10-07T00:00:00Z',
   };
 }
@@ -106,11 +108,13 @@ beforeEach(() => {
   updateMedication.mockReset();
   deleteMedication.mockReset();
   listTreatments.mockReset().mockResolvedValue([]);
+  listStockAlerts.mockReset().mockResolvedValue([]);
+
 });
 
 describe('validateMedicationForm', () => {
   it('asks for both fields', () => {
-    expect(validateMedicationForm({ name: '  ', presentation: '', stock_quantity: '' })).toEqual({
+    expect(validateMedicationForm({ name: '  ', presentation: '', stock_quantity: '', low_stock_threshold: '' })).toEqual({
       name: 'Ingresá el nombre del medicamento.',
       presentation: 'Ingresá la presentación del medicamento.',
     });
@@ -121,11 +125,13 @@ describe('validateMedicationForm', () => {
       name: ` ${'a'.repeat(NAME_MAX_LENGTH)} `,
       presentation: ` ${'b'.repeat(PRESENTATION_MAX_LENGTH)} `,
       stock_quantity: '',
+      low_stock_threshold: '',
     })).toEqual({});
     expect(validateMedicationForm({
       name: 'a'.repeat(NAME_MAX_LENGTH + 1),
       presentation: 'b'.repeat(PRESENTATION_MAX_LENGTH + 1),
       stock_quantity: '',
+      low_stock_threshold: '',
     })).toEqual({
       name: `El nombre no puede superar los ${NAME_MAX_LENGTH} caracteres.`,
       presentation: `La presentación no puede superar los ${PRESENTATION_MAX_LENGTH} caracteres.`,
@@ -135,23 +141,23 @@ describe('validateMedicationForm', () => {
   it('accepts an empty or zero stock and rejects invalid quantities', () => {
     const base = { name: 'Sintetizol', presentation: 'Comprimidos 500 mg' };
 
-    expect(validateMedicationForm({ ...base, stock_quantity: '' })).toEqual({});
-    expect(validateMedicationForm({ ...base, stock_quantity: '0' })).toEqual({});
-    expect(validateMedicationForm({ ...base, stock_quantity: '20.500' })).toEqual({});
-    expect(validateMedicationForm({ ...base, stock_quantity: '999999999.999' })).toEqual({});
-    expect(validateMedicationForm({ ...base, stock_quantity: '-1' })).toEqual({
+    expect(validateMedicationForm({ ...base, stock_quantity: '', low_stock_threshold: '' })).toEqual({});
+    expect(validateMedicationForm({ ...base, stock_quantity: '0', low_stock_threshold: '' })).toEqual({});
+    expect(validateMedicationForm({ ...base, stock_quantity: '20.500', low_stock_threshold: '' })).toEqual({});
+    expect(validateMedicationForm({ ...base, stock_quantity: '999999999.999', low_stock_threshold: '' })).toEqual({});
+    expect(validateMedicationForm({ ...base, stock_quantity: '-1', low_stock_threshold: '' })).toEqual({
       stock_quantity: 'Ingresá una cantidad válida, mayor o igual a 0.',
     });
-    expect(validateMedicationForm({ ...base, stock_quantity: '1,5' })).toEqual({
+    expect(validateMedicationForm({ ...base, stock_quantity: '1,5', low_stock_threshold: '' })).toEqual({
       stock_quantity: 'Ingresá una cantidad válida, mayor o igual a 0.',
     });
-    expect(validateMedicationForm({ ...base, stock_quantity: '1.2345' })).toEqual({
+    expect(validateMedicationForm({ ...base, stock_quantity: '1.2345', low_stock_threshold: '' })).toEqual({
       stock_quantity: 'La cantidad puede tener hasta 3 decimales.',
     });
-    expect(validateMedicationForm({ ...base, stock_quantity: '1000000000' })).toEqual({
+    expect(validateMedicationForm({ ...base, stock_quantity: '1000000000', low_stock_threshold: '' })).toEqual({
       stock_quantity: 'La cantidad supera la precisión permitida.',
     });
-    expect(validateMedicationForm({ ...base, stock_quantity: '1234567890123' })).toEqual({
+    expect(validateMedicationForm({ ...base, stock_quantity: '1234567890123', low_stock_threshold: ''})).toEqual({
       stock_quantity: 'La cantidad supera la precisión permitida.',
     });
   });
@@ -559,6 +565,7 @@ describe('MedicationsPage', () => {
       { id: 9, medication: medication(2, 'Sintetizol'), is_active: true },
       { id: 8, medication: medication(1, 'Ácido sintético', 'Jarabe 120 ml'), is_active: false },
     ]);
+    listStockAlerts.mockReset().mockResolvedValue([]);
     const { container } = renderPage();
     await waitForList();
     await waitFor(() => expect(listTreatments).toHaveBeenCalled());
