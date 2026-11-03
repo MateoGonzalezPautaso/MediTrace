@@ -27,7 +27,7 @@ const SESSION = {
   token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
 };
 const TREATMENT = {
-  id: 3, medication: { id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', stock_quantity: null, stock_updated_at: null, created_at: '2026-10-07T00:00:00Z' },
+  id: 3, medication: { id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', stock_quantity: null, stock_updated_at: null, low_stock_threshold: null, created_at: '2026-10-07T00:00:00Z' },
   quantity: '1', frequency_hours: 12, start_date: '2026-10-07', end_date: null, is_continuous: true,
   is_active: true, status: 'active', status_label: 'Activo', created_at: '2026-10-07T00:00:00Z',
 };

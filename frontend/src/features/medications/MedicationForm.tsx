@@ -55,6 +55,7 @@ export function MedicationForm({
   const nameRef = useRef<HTMLInputElement>(null);
   const presentationRef = useRef<HTMLInputElement>(null);
   const stockRef = useRef<HTMLInputElement>(null);
+  const thresholdRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (focusOnMount) {
@@ -69,6 +70,8 @@ export function MedicationForm({
       presentationRef.current?.focus();
     } else if (firstInvalidField === 'stock_quantity') {
       stockRef.current?.focus();
+    } else if (firstInvalidField === 'low_stock_threshold') {
+      thresholdRef.current?.focus();
     }
   }, [firstInvalidField, submitAttempt]);
 
@@ -142,6 +145,25 @@ export function MedicationForm({
         error={errors.stock_quantity}
         isSubmitting={isSubmitting}
         inputRef={stockRef}
+      />
+
+      <TextField
+        label="Avisarme cuando queden (tomas)"
+        appearance="brand"
+        name="low_stock_threshold"
+        type="number"
+        inputMode="numeric"
+        autoComplete="off"
+        min="1"
+        max="365"
+        step="1"
+        optional
+        hint="Te avisamos cuando tu stock alcance para esta cantidad de tomas o menos. Se calcula con la cantidad por toma de tus tratamientos activos, así que también necesitás cargar la cantidad disponible. El aviso no compra nada. Dejalo vacío si no querés aviso."
+        value={values.low_stock_threshold}
+        onChange={(next) => handleChange('low_stock_threshold', next)}
+        error={errors.low_stock_threshold}
+        isSubmitting={isSubmitting}
+        inputRef={thresholdRef}
       />
 
       <div aria-live="assertive" className="medication-form-feedback">

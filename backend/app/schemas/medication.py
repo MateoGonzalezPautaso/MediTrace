@@ -19,12 +19,22 @@ STOCK_QUANTITY_DESCRIPTION = (
     "`0` significa que no le queda ninguna."
 )
 
+# Alert when the stock covers this many doses or fewer (HU20).
+LowStockThreshold = Annotated[int, Field(ge=1, le=365, strict=True)]
+LOW_STOCK_THRESHOLD_DESCRIPTION = (
+    "Cantidad de tomas restantes a partir de la cual se genera una alerta de stock bajo. "
+    "`null` significa que no hay alerta."
+)
+
 
 class MedicationCreate(BaseModel):
     name: Name
     presentation: Presentation
     stock_quantity: StockQuantity | None = Field(
         default=None, description=STOCK_QUANTITY_DESCRIPTION, examples=["20"]
+    )
+    low_stock_threshold: LowStockThreshold | None = Field(
+        default=None, description=LOW_STOCK_THRESHOLD_DESCRIPTION, examples=[5]
     )
 
 
@@ -34,6 +44,9 @@ class MedicationUpdate(BaseModel):
     # Explicit null clears the stock back to "not informed" (HU18).
     stock_quantity: StockQuantity | None = Field(
         default=None, description=STOCK_QUANTITY_DESCRIPTION, examples=["12.5"]
+    )
+    low_stock_threshold: LowStockThreshold | None = Field(
+        default=None, description=LOW_STOCK_THRESHOLD_DESCRIPTION, examples=[5]
     )
 
     @model_validator(mode="after")
@@ -64,6 +77,9 @@ class MedicationRead(BaseModel):
             "Cuándo se indicó o modificó el stock por última vez, en UTC. "
             "Es `null` cuando el stock no está informado."
         ),
+    )
+    low_stock_threshold: int | None = Field(
+        default=None, description=LOW_STOCK_THRESHOLD_DESCRIPTION, examples=[5]
     )
     created_at: datetime
     catalog_medication_id: int | None = None

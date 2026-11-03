@@ -10,11 +10,15 @@ import type { Medication, MedicationPayload } from '../../types/medication';
 import { CatalogSearch } from './CatalogSearch';
 import { ManualMedicationDialog } from './ManualMedicationDialog';
 import { MedicationItem } from './MedicationItem';
+import { useStockAlerts } from '../../hooks/useStockAlerts';
+import { StockAlerts } from './StockAlerts';
 
 type MedicationView = 'catalog' | 'personal';
 
 export function MedicationsPage() {
   const { medications, isLoading, loadError, reload, createMedication, addFromCatalog, updateMedication, removeMedication } = useMedications();
+  const { alerts: stockAlerts, loadError: stockAlertsError, reload: reloadStockAlerts } = useStockAlerts();
+
   const [view, setView] = useState<MedicationView>('catalog');
   const [notice, setNotice] = useState<string | null>(null);
   const [manualName, setManualName] = useState<string | null>(null);
@@ -26,7 +30,6 @@ export function MedicationsPage() {
   const focusCatalog = useRef(false);
   // Medications of active treatments can't be deleted: say so before asking to confirm.
   const [activeMedicationIds, setActiveMedicationIds] = useState<ReadonlySet<number>>(new Set());
-
   useEffect(() => {
     let current = true;
     listTreatments()
@@ -60,6 +63,7 @@ export function MedicationsPage() {
   async function handleCreate(payload: MedicationPayload): Promise<void> {
     setNotice(null);
     const created = await createMedication(payload);
+    reloadStockAlerts();
     setNotice(`Se agregó «${created.name}» a tus medicamentos.`);
     focusList.current = true;
     setView('personal');
@@ -69,14 +73,25 @@ export function MedicationsPage() {
   async function handleUpdate(id: number, payload: Partial<MedicationPayload>): Promise<void> {
     setNotice(null);
     const updated = await updateMedication(id, payload);
+    reloadStockAlerts();
     setNotice(`Se guardaron los cambios de «${updated.name}».`);
   }
 
   async function handleDelete(medication: Medication): Promise<void> {
     setNotice(null);
     await removeMedication(medication.id);
+    reloadStockAlerts();
     setNotice(`Se eliminó «${medication.name}».`);
     listHeadingRef.current?.focus();
+  }
+
+  function handleViewAlert(medicationId: number) {
+    setView('personal');
+    window.setTimeout(() => {
+      const item = document.querySelector<HTMLElement>(`[data-medication-id="${medicationId}"]`);
+      item?.scrollIntoView({ block: 'center' });
+      item?.querySelector<HTMLButtonElement>('[data-action="edit"]')?.focus();
+    }, 0);
   }
 
   return (
@@ -91,6 +106,7 @@ export function MedicationsPage() {
         </Button>
       </div>
       <div aria-live="polite" className="medication-notice">{notice !== null ? <Alert tone="success" title={notice} /> : null}</div>
+      <StockAlerts alerts={stockAlerts} loadError={stockAlertsError} onRetry={reloadStockAlerts} onView={handleViewAlert} />
       <div role="tablist" aria-label="Vistas de medicamentos" className="medication-tabs">
         <button ref={catalogTabRef} type="button" role="tab" id="medication-catalog-tab" aria-controls="medication-catalog-panel"
           aria-selected={view === 'catalog'} tabIndex={view === 'catalog' ? 0 : -1} disabled={catalogBusy}

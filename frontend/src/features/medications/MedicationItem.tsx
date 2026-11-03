@@ -1,4 +1,4 @@
-import { Package, Pencil, Pill, Trash2 } from 'lucide-react';
+import { Bell, Package, Pencil, Pill, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -7,7 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
 import type { Medication, MedicationPayload } from '../../types/medication';
-import { describeStock, isSameStock, stockInputValue } from '../../utils/medication';
+import { describeStock, describeThreshold, isSameStock, stockInputValue } from '../../utils/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
 import { MedicationDetails } from './MedicationDetails';
@@ -71,6 +71,13 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
       }
     }
 
+    if ('low_stock_threshold' in payload) {
+      const nextThreshold = payload.low_stock_threshold ?? null;
+      if (nextThreshold !== medication.low_stock_threshold) {
+        changes.low_stock_threshold = nextThreshold;
+      }
+    }
+
     if (Object.keys(changes).length > 0) {
       await onUpdate(medication.id, changes);
     }
@@ -97,7 +104,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
 
   if (mode === 'edit') {
     return (
-      <li ref={itemRef} className="medication-item medication-item-editing">
+      <li ref={itemRef} data-medication-id={medication.id} className="medication-item medication-item-editing">
         <h3 className="mb-5 text-lg font-semibold">
           Editar {medication.name}
         </h3>
@@ -109,6 +116,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
             name: medication.name,
             presentation: medication.presentation,
             stock_quantity: stockInputValue(medication.stock_quantity),
+            low_stock_threshold: medication.low_stock_threshold === null ? '' : String(medication.low_stock_threshold),
           }}
           // A medication copied from the shared catalog keeps its name and
           // presentation read-only (409 in the API); the stock is still personal.
@@ -124,6 +132,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
   return (
     <li
       ref={itemRef}
+      data-medication-id={medication.id}
       className={`medication-item${mode === 'confirm-delete' ? ' medication-item-confirming' : ''}`}
     >
       <div className="medication-item-summary">
@@ -143,6 +152,13 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           <span>
             <span className="font-semibold">Cantidad disponible:</span>{' '}
             {describeStock(medication.stock_quantity)}
+          </span>
+        </p>
+        <p className="medication-item-stock">
+          <Bell className="size-4 shrink-0" aria-hidden="true" />
+          <span>
+            <span className="font-semibold">Aviso de stock bajo:</span>{' '}
+            {describeThreshold(medication.low_stock_threshold)}
           </span>
         </p>
       </div>

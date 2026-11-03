@@ -14,6 +14,7 @@ from app.models.treatment import Treatment, active_treatment_clause
 from app.models.user import User
 from app.schemas.catalog import CatalogSnapshotRead
 from app.schemas.medication import MedicationCreate, MedicationUpdate
+from app.services import stock_service
 from app.services.audit_service import record_audit
 from app.services.catalog_service import get_catalog_medication
 
@@ -186,19 +187,18 @@ async def list_medications(
 async def update_medication(
     db: AsyncSession, user: User, medication_id: int, data: MedicationUpdate
 ) -> Medication:
+    personal_fields = {"stock_quantity", "low_stock_threshold"}
     medication = await get_owned_medication(
-        db, user, medication_id, for_update="stock_quantity" in data.model_fields_set
+        db, user, medication_id, for_update=bool(personal_fields & data.model_fields_set)
     )
     changes = data.model_dump(exclude_unset=True)
-    # Stock is independent of the name and presentation: it can be corrected even
-    # while an active treatment uses the medication (HU18).
+    # Stock and threshold are personal: they can change even with an active treatment
+    # or a catalog medication (HU18, HU20).
     stock_sent = "stock_quantity" in changes
     profile_changes = {
-        field: value for field, value in changes.items() if field != "stock_quantity"
+        field: value for field, value in changes.items() if field not in personal_fields
     }
     if profile_changes:
-        # Data copied from the shared catalog is read-only (main); the stock is not
-        # part of that snapshot, so it can still be updated.
         if medication.catalog_medication_id is not None:
             raise HTTPException(
                 status_code=409,
@@ -220,9 +220,20 @@ async def update_medication(
         for field, value in profile_changes.items():
             setattr(medication, field, value)
         _record(db, AuditAction.MEDICATION_UPDATED, user, medication.id)
-    if stock_sent and changes["stock_quantity"] != medication.stock_quantity:
+
+    stock_changed = stock_sent and changes["stock_quantity"] != medication.stock_quantity
+    if stock_changed:
         _set_stock(medication, changes["stock_quantity"])
         _record(db, AuditAction.MEDICATION_STOCK_UPDATED, user, medication.id)
+    threshold_changed = (
+        "low_stock_threshold" in changes
+        and changes["low_stock_threshold"] != medication.low_stock_threshold
+    )
+    if threshold_changed:
+        medication.low_stock_threshold = changes["low_stock_threshold"]
+    if stock_changed or threshold_changed:
+        # Opens or closes the alert right away, in the same transaction (HU20).
+        await stock_service.sync_medication(db, user, medication)
     await _commit_or_conflict(db)
     await db.refresh(medication)
     return medication
