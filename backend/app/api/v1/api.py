@@ -9,6 +9,7 @@ from app.api.v1.endpoints import (
     medications,
     reminders,
     schedules,
+    stock_alerts,
     treatments,
 )
 
@@ -22,3 +23,4 @@ api_router.include_router(schedules.router)
 api_router.include_router(doses.router)
 api_router.include_router(reminders.router)
 api_router.include_router(caregivers.router)
+api_router.include_router(stock_alerts.router)
