@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     UniqueConstraint,
@@ -49,6 +50,11 @@ class Medication(Base):
             "(stock_quantity IS NOT NULL AND stock_updated_at IS NOT NULL)",
             name="ck_medications_stock_updated_at",
         ),
+
+        CheckConstraint(
+            "low_stock_threshold IS NULL OR low_stock_threshold >= 1",
+            name="ck_medications_low_stock_threshold_positive",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -70,6 +76,9 @@ class Medication(Base):
     stock_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=None
     )
+
+    # Alert when the stock covers this many doses or fewer (HU20); null = no alert.
+    low_stock_threshold: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 # Backs the duplicate check of the service against concurrent requests: one live

@@ -50,6 +50,7 @@ const FIELD_LABELS: Record<string, string> = {
   start_date: 'Fecha de inicio',
   end_date: 'Fecha de finalización',
   times: 'Horarios',
+  low_stock_threshold: 'Aviso de stock bajo',
 };
 
 // Fields that are lists: an issue about one item is labelled with its position,
