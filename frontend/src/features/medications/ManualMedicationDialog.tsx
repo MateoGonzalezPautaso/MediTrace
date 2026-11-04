@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import type { MedicationPayload } from '../../types/medication';
 import { MedicationForm } from './MedicationForm';
+import type { ScanProposal } from '../../types/medicationScan';
+import { MedicationPhotoScan } from './MedicationPhotoScan';
 
 interface ManualMedicationDialogProps {
   initialName: string;
@@ -14,6 +16,7 @@ interface ManualMedicationDialogProps {
 export function ManualMedicationDialog({ initialName, onSubmit, onDismiss }: ManualMedicationDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [suggestion, setSuggestion] = useState<ScanProposal | null>(null);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -39,7 +42,7 @@ export function ManualMedicationDialog({ initialName, onSubmit, onDismiss }: Man
           if (!isSaving) onDismiss();
         }
         if (event.key !== 'Tab') return;
-        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]'));
+        const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled):not([type="file"]), a[href]'));
         const first = controls[0];
         const last = controls[controls.length - 1];
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -54,7 +57,9 @@ export function ManualMedicationDialog({ initialName, onSubmit, onDismiss }: Man
         {initialName ? 'Usamos tu búsqueda como nombre inicial. Revisalo y copiá la presentación del envase.' : 'Copiá el nombre y la presentación del envase.'}
         {' '}Los campos marcados con * son obligatorios. Se guardará en tu lista personal.
       </p>
+      <MedicationPhotoScan onProposal={(proposal) => setSuggestion({ ...proposal })} />
       <MedicationForm label="Agregar medicamento" submitLabel="Agregar medicamento" submittingLabel="Guardando…"
+        suggestion={suggestion}
         initialValues={{ name: initialName, presentation: '', stock_quantity: '', low_stock_threshold: ''}} onCancel={onDismiss}
         onSubmit={async (payload) => {
           setIsSaving(true);
