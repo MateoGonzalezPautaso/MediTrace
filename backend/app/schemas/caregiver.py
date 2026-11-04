@@ -48,8 +48,8 @@ class CaregiverPermissions(BaseModel):
         default=False,
         title="Stock",
         description=(
-            "El stock de los medicamentos. Se guarda la elección, pero esta vista todavía "
-            "no devuelve el stock que la persona registra (HU18)."
+            "Cuántas unidades le quedan de cada medicamento de su catálogo, según el stock "
+            "que registra (HU18)."
         ),
     )
 
@@ -163,6 +163,19 @@ class SharedDose(BaseModel):
     )
 
 
+class SharedStock(BaseModel):
+    """The stock of one medication as a caregiver sees it: no ids of the patient's rows."""
+
+    medication_name: str
+    presentation: str
+    stock_quantity: Decimal | None = Field(
+        description="Unidades disponibles. `null` si la persona todavía no indicó el stock."
+    )
+    stock_updated_at: datetime | None = Field(
+        description="Cuándo la persona indicó o modificó el stock, en UTC."
+    )
+
+
 class CaredPersonOverview(BaseModel):
     """What a caregiver can see of a person they care for (HU22).
 
@@ -188,4 +201,7 @@ class CaredPersonOverview(BaseModel):
     )
     skipped_doses: list[SharedDose] | None = Field(
         default=None, description="Omitidas en los últimos 30 días, la más reciente primero."
+    )
+    stock: list[SharedStock] | None = Field(
+        default=None, description="Stock de cada medicamento del catálogo, por nombre."
     )
