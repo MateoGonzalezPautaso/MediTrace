@@ -7,6 +7,11 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Tesseract (motor de OCR) para leer fotos de envases. pytesseract es solo un
+# wrapper de Python: necesita el binario y los idiomas spa+eng instalados acá.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-spa tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
 # Every dependency ships manylinux wheels for Python 3.11 (asyncpg, bcrypt,
 # uvloop, ...), so no compiler or libpq headers are needed in the image.
 #

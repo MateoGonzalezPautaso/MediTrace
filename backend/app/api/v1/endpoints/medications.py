@@ -1,11 +1,21 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, File, Query, Response, UploadFile, status
 
-from app.api.deps import ConsentedUser, CurrentUser, DbSession, ResourceId
+from app.api.deps import (
+    ConsentedUser,
+    CurrentUser,
+    DbSession,
+    ResourceId,
+    enforce_rate_limit,
+)
+from app.core.config import get_settings
+from app.core.rate_limit import RateLimitRule
 from app.schemas.catalog import MedicationFromCatalog
 from app.schemas.medication import MedicationCreate, MedicationRead, MedicationUpdate
-from app.services import medication_service
+from app.schemas.medication_scan import MedicationScanRead
+from app.services import medication_scan_service, medication_service
+from app.services.ocr_service import MAX_IMAGE_BYTES
 
 router = APIRouter(prefix="/medications", tags=["Medicamentos"])
 
@@ -103,3 +113,36 @@ async def delete_medication(
     """
     await medication_service.delete_medication(db, current_user, medication_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+def _scan_rule() -> RateLimitRule:
+    settings = get_settings()
+    return RateLimitRule(settings.ocr_rate_limit, settings.ocr_rate_window_seconds)
+
+
+@router.post(
+    "/scan-photo",
+    response_model=MedicationScanRead,
+    responses={
+        **_WRITE_RESPONSES,
+        413: {"description": "La foto pesa más de 5 MB."},
+        415: {"description": "Formato distinto de JPG, PNG o WEBP."},
+        422: {"description": "Foto ilegible o sin datos reconocibles."},
+        429: {"description": "Demasiados intentos seguidos."},
+        503: {"description": "El OCR no está disponible."},
+    },
+)
+async def scan_medication_photo(
+    db: DbSession,
+    current_user: ConsentedUser,
+    photo: Annotated[UploadFile, File(description="Foto de la caja (JPG, PNG o WEBP).")],
+) -> MedicationScanRead:
+    """Propone nombre y presentación a partir de una foto del envase.
+
+    No registra nada: la persona revisa la propuesta y recién ahí crea el
+    medicamento con `POST /medications`. La foto no se guarda.
+    """
+    enforce_rate_limit("ocr", str(current_user.id), _scan_rule())
+    # Read one byte past the limit so the OCR service can answer 413 without
+    # loading an arbitrarily large upload in memory.
+    data = await photo.read(MAX_IMAGE_BYTES + 1)
+    return await medication_scan_service.scan_photo(db, data)
