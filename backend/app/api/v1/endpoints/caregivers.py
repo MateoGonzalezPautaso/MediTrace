@@ -93,6 +93,20 @@ async def update_permissions(
     return await caregiver_service.update_permissions(db, current_user, caregiver_id, data)
 
 
+@router.post(
+    "/{caregiver_id}/revoke", response_model=CaregiverRead,
+    responses={**UNAUTHORIZED, **NOT_FOUND, 409: {"description": "El vínculo no está aceptado."}},
+)
+async def revoke_caregiver(
+    caregiver_id: ResourceId, db: DbSession, current_user: CurrentUser
+) -> CaregiverRead:
+    """Revoke the entire grant (HU23), without duplicating the audit on retries.
+
+    Standing consent is not required: stopping sharing is always available.
+    """
+    return await caregiver_service.revoke(db, current_user, caregiver_id)
+
+
 @router.delete(
     "/invitations/{invitation_id}",
     status_code=status.HTTP_204_NO_CONTENT,

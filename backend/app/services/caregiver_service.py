@@ -69,6 +69,10 @@ ALREADY_ANSWERED_DETAIL = "Ya respondiste esta invitación."
 DECLINED_PERMISSIONS_DETAIL = (
     "Esa persona no aceptó la invitación. Invitala de nuevo para elegir qué puede ver."
 )
+REVOKED_PERMISSIONS_DETAIL = (
+    "Revocaste ese acceso. Volvé a invitar a la persona para compartir información."
+)
+NOT_ACCEPTED_DETAIL = "Solo podés revocar el acceso de un cuidador que aceptó la invitación."
 # Same code as the other writes that need a consent (app/api/deps.py).
 CONSENT_REQUIRED_CODE = "consent_required"
 SHARE_MORE_CONSENT_DETAIL = (
@@ -106,6 +110,7 @@ def _caregiver_read(link: CaregiverLink, full_name: str | None) -> CaregiverRead
         full_name=full_name,
         invited_at=link.invited_at,
         responded_at=link.responded_at,
+        revoked_at=as_utc(link.revoked_at) if link.revoked_at else None,
         permissions=CaregiverPermissions.of(link),
     )
 
@@ -219,6 +224,9 @@ async def invite(
         link.status = CaregiverLinkStatus.PENDING.value
         link.invited_at = now
         link.responded_at = None
+        link.caregiver_id = None
+        link.revoked_at = None
+        link.generation += 1
     _apply_permissions(link, permissions or CaregiverPermissions())
 
     record_audit(
@@ -263,7 +271,7 @@ async def cancel(db: AsyncSession, patient: User, link_id: int) -> None:
     )
     if link is None:
         raise _not_found()
-    if link.status == CaregiverLinkStatus.ACCEPTED:
+    if link.status not in (CaregiverLinkStatus.PENDING, CaregiverLinkStatus.DECLINED):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=CANNOT_CANCEL_ACCEPTED_DETAIL
         )
@@ -299,6 +307,40 @@ async def list_cared_people(db: AsyncSession, user: User) -> list[CaredPersonRea
         .order_by(CaregiverLink.invited_at.desc(), CaregiverLink.id.desc())
     )
     return [_cared_person_read(link, person) for link, person in rows]
+
+
+async def revoke(db: AsyncSession, patient: User, link_id: int) -> CaregiverRead:
+    """Revoke one accepted grant atomically, also with no standing consent.
+
+    The dispatcher holds a conflicting row lock through delivery. Once this
+    transaction commits, no later delivery can start for this grant.
+    """
+    caregiver = aliased(User)
+    row = (await db.execute(
+        select(CaregiverLink, caregiver.full_name)
+        .outerjoin(caregiver, caregiver.id == CaregiverLink.caregiver_id)
+        .where(CaregiverLink.id == link_id, CaregiverLink.patient_id == patient.id)
+        .with_for_update(of=CaregiverLink)
+        .execution_options(populate_existing=True)
+    )).first()
+    if row is None:
+        raise _not_found()
+    link, full_name = row
+    if link.status == CaregiverLinkStatus.REVOKED:
+        result = _caregiver_read(link, full_name)
+        await db.commit()
+        return result
+    if link.status != CaregiverLinkStatus.ACCEPTED:
+        raise HTTPException(status_code=409, detail=NOT_ACCEPTED_DETAIL)
+    link.status = CaregiverLinkStatus.REVOKED.value
+    link.revoked_at = utc_now()
+    _apply_permissions(link, CaregiverPermissions())
+    record_audit(
+        db, AuditAction.CAREGIVER_ACCESS_REVOKED, user_id=patient.id,
+        resource_type=RESOURCE_TYPE, resource_id=link.id,
+    )
+    await db.commit()
+    return _caregiver_read(link, full_name)
 
 
 async def _received_invitation(
@@ -401,6 +443,8 @@ async def update_permissions(
     if row is None:
         raise _not_found()
     link, full_name = row
+    if link.status == CaregiverLinkStatus.REVOKED:
+        raise HTTPException(status_code=409, detail=REVOKED_PERMISSIONS_DETAIL)
     if link.status == CaregiverLinkStatus.DECLINED:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=DECLINED_PERMISSIONS_DETAIL
