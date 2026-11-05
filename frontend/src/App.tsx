@@ -7,6 +7,7 @@ import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { AuthProvider } from './context/AuthProvider';
 import { LoginPage } from './features/auth/LoginPage';
 import { RegistrationRoute } from './features/auth/RegistrationRoute';
+import { CaregiverInvitationRoute } from './features/caregivers/CaregiverInvitationRoute';
 import { HomeRoute } from './features/home/HomeRoute';
 
 // Pages load when they are opened: /login doesn't download the agenda, the calendar or the privacy notice.
@@ -76,6 +77,7 @@ export function App() {
         <Route element={<MainLayout />}>
           <Route path="/" element={<HomeRoute />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/invitacion-cuidador" element={<CaregiverInvitationRoute />} />
           <Route path="/confirmar-correo" element={<Page><ConfirmEmailPage /></Page>} />
           <Route element={<RegistrationRoute />}>
             <Route path="/registro" element={<Page><RegisterPage /></Page>} />

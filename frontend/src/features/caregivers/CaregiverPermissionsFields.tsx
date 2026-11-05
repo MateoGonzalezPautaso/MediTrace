@@ -11,7 +11,7 @@ export interface CaregiverPermissionsFieldsProps {
   disabled?: boolean;
 }
 
-/** The four categories a caregiver can see (HU22), as checkboxes with what each one shares. */
+/** The categories a caregiver can see (HU22, HU24), as checkboxes with what each one shares. */
 export function CaregiverPermissionsFields({ idPrefix, legend, hint, value, onChange, disabled = false }: CaregiverPermissionsFieldsProps) {
   const hintId = `${idPrefix}-hint`;
   return (

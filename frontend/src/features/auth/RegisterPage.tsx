@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { RefObject } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -10,11 +10,14 @@ import { MIN_PASSWORD_LENGTH, useRegisterForm } from '../../hooks/useRegisterFor
 import type { RegisterFormField } from '../../hooks/useRegisterForm';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { usePrivacyNotice } from '../../hooks/usePrivacyNotice';
+import { getInvitedEmail } from '../../utils/authNavigation';
 import { PrivacyNotice } from '../privacy/PrivacyNotice';
 import { AuthLayout } from './AuthLayout';
 import { RegistrationCountdown } from './RegistrationCountdown';
 
 export function RegisterPage() {
+  const location = useLocation();
+  const invitedEmail = getInvitedEmail(location.state);
   const {
     notice,
     isLoading: isNoticeLoading,
@@ -33,7 +36,7 @@ export function RegisterPage() {
     handleChange,
     handleConsentChange,
     handleSubmit,
-  } = useRegisterForm(notice?.policy_version ?? null);
+  } = useRegisterForm(notice?.policy_version ?? null, invitedEmail ?? '');
   const formErrorRef = useFocusOnFailure(failedSubmitCount);
 
   const emailRef = useRef<HTMLInputElement>(null);
@@ -252,6 +255,7 @@ export function RegisterPage() {
 
       <Link
         to="/login"
+        state={location.state}
         className="mt-5 inline-flex min-h-11 items-center rounded text-sm font-semibold text-focus underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
       >
         Ya tengo cuenta · Iniciar sesión

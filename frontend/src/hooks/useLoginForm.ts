@@ -54,9 +54,10 @@ export interface UseLoginFormResult {
   handleSubmit: (event: FormEvent<HTMLFormElement>) => Promise<void>;
 }
 
-export function useLoginForm(): UseLoginFormResult {
+/** @param initialEmail Prefilled email, e.g. the one a caregiver invitation was sent to. */
+export function useLoginForm(initialEmail = ''): UseLoginFormResult {
   const { login } = useAuth();
-  const [values, setValues] = useState<LoginFormValues>(INITIAL_VALUES);
+  const [values, setValues] = useState<LoginFormValues>({ ...INITIAL_VALUES, email: initialEmail });
   const [errors, setErrors] = useState<LoginFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);

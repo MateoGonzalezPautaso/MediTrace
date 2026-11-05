@@ -1,4 +1,4 @@
-import { ArrowLeft, CalendarClock, CircleSlash, Package, Pill, RefreshCw } from 'lucide-react';
+import { ArrowLeft, BellRing, CalendarClock, CircleCheck, CircleSlash, Clock, Package, Pill, RefreshCw } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useCallback, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -7,7 +7,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useCaredPerson } from '../../hooks/useCaredPerson';
-import type { CaredPersonOverview, SharedDose, SharedTreatment } from '../../types/caregiver';
+import type { CaredPersonOverview, CaregiverAlert, SharedDose, SharedTreatment } from '../../types/caregiver';
 import { parseRouteId } from '../../utils/routeId';
 import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
 import { formatFrequency, formatPeriod, formatQuantity } from '../../utils/treatment';
@@ -133,6 +133,7 @@ function SharedInformation({ person, headingRef, onReload }: {
           {person.active_treatments !== null ? <TreatmentsSection treatments={person.active_treatments} /> : null}
           {person.upcoming_doses !== null ? <UpcomingSection doses={person.upcoming_doses} timeZone={person.timezone} /> : null}
           {person.skipped_doses !== null ? <SkippedSection doses={person.skipped_doses} /> : null}
+          {person.dose_alerts !== null ? <AlertsSection alerts={person.dose_alerts} person={person} /> : null}
           {person.permissions.stock ? (
             <SharedSection id="compartido-stock" icon={Package} title="Stock de medicamentos">
               <p className="text-muted">MediTrace todavía no registra el stock de los medicamentos. Cuando esté disponible, lo vas a ver acá.</p>
@@ -241,5 +242,60 @@ function SkippedSection({ doses }: { doses: SharedDose[] }) {
         </ul>
       )}
     </SharedSection>
+  );
+}
+
+/** «12 de octubre, 21:30» in the person's time zone. */
+function formatInstant(instant: string, timeZone: string): string {
+  const day = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'long', timeZone }).format(new Date(instant));
+  return `${day}, ${formatTimeInZone(instant, timeZone)}`;
+}
+
+function AlertsSection({ alerts, person }: { alerts: CaregiverAlert[]; person: CaredPersonOverview }) {
+  return (
+    <SharedSection id="compartido-alertas" icon={BellRing} title="Alertas de tomas sin registrar">
+      <p className="mb-4 text-sm text-muted">
+        Te avisamos cuando una toma sigue sin registrar una hora después de su horario. Te llegan por las notificaciones y el
+        correo que tengas activados en <Link to="/privacidad" className="rounded font-semibold text-focus underline underline-offset-4">Configuración y privacidad</Link>.
+        Que no esté registrada no significa que no la haya tomado.
+      </p>
+      {alerts.length === 0 ? (
+        <p className="text-muted">No hubo alertas en los últimos 7 días.</p>
+      ) : (
+        <ul className="caregiver-shared-list" role="list">
+          {alerts.map((alert) => (
+            <li key={alert.id}>
+              <p>
+                <span className="font-semibold">{capitalize(formatFullDate(alert.local_date))}</span>, {alert.local_time}
+              </p>
+              <p className="text-sm">{alert.medication_name}, {formatQuantity(alert.quantity)}</p>
+              {alert.postponed_to !== null ? (
+                <p className="text-sm text-muted">La había pospuesto para las {alert.postponed_to}.</p>
+              ) : null}
+              <AlertStatus alert={alert} timeZone={person.timezone} />
+              <p className="text-sm text-muted">
+                {alert.last_sync_at !== null
+                  ? `Última sincronización de su MediTrace antes del aviso: ${formatInstant(alert.last_sync_at, person.timezone)}.`
+                  : 'No había registro de que su MediTrace se hubiera conectado en los días anteriores al aviso.'}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SharedSection>
+  );
+}
+
+/** The current status of the dose, with icon and text: the color is never the only cue. */
+function AlertStatus({ alert, timeZone }: { alert: CaregiverAlert; timeZone: string }) {
+  const pending = alert.status === 'not_registered' || alert.status === 'postponed';
+  const Icon = pending ? Clock : CircleCheck;
+  return (
+    <p className="mt-1 flex items-center gap-2 text-sm font-semibold">
+      <Icon className="size-4 shrink-0" aria-hidden="true" />
+      {pending
+        ? 'Todavía sin registrar'
+        : `Registrada después del aviso: ${alert.status_label.toLowerCase()}${alert.registered_at !== null ? ` (${formatInstant(alert.registered_at, timeZone)})` : ''}`}
+    </p>
   );
 }
