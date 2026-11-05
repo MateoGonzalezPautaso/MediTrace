@@ -118,7 +118,8 @@ async def test_the_invitation_email_names_who_invites(client: AsyncClient, outbo
     assert recipient == CAREGIVER_EMAIL
     assert "Paciente Demo" in message.email_subject
     assert PATIENT_EMAIL in message.email_paragraphs[0]
-    assert message.path == "/personas-que-cuido"
+    # The link says which account the invitation is for, after "#".
+    assert message.path == f"/invitacion-cuidador#correo={CAREGIVER_EMAIL}"
 
 
 async def test_the_answer_does_not_tell_whether_the_email_has_an_account(
@@ -221,6 +222,7 @@ async def test_the_invited_account_sees_who_invites(client: AsyncClient) -> None
                 "upcoming_doses": False,
                 "skipped_doses": False,
                 "stock": False,
+                "dose_alerts": False,
             },
         }
     ]

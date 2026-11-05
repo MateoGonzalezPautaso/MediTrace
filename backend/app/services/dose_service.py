@@ -57,6 +57,7 @@ from app.schemas.dose import (
     DoseHistorySummary,
     DosePostpone,
 )
+from app.services import dose_stock_service
 from app.services.audit_service import record_audit
 from app.services.consent_service import get_consent_status
 from app.tasks.dose_calculator import dose_instants
@@ -530,6 +531,7 @@ async def register_taken(db: AsyncSession, user: User, dose_id: int) -> AgendaDo
     # A dose registered as skipped by mistake keeps no reason once taken.
     item.dose.skip_reason = None
     item.dose.skip_note = None
+    await dose_stock_service.deduct(db, user, item.dose, item.medication.id, item.quantity)
     record_audit(
         db, AuditAction.DOSE_TAKEN, user_id=user.id, resource_type="dose", resource_id=item.dose.id
     )
@@ -560,6 +562,7 @@ async def register_skipped(
     if item.dose.status == DoseStatus.SKIPPED:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ALREADY_SKIPPED_DETAIL)
     _ensure_due_soon(item.dose)
+    await dose_stock_service.restore(db, user, item.dose)
     item.dose.status = DoseStatus.SKIPPED.value
     item.dose.postponed_until = None
     item.dose.registered_at = utc_now()
@@ -666,6 +669,7 @@ async def register_as_needed(
     )
     db.add(dose)
     await db.flush()
+    await dose_stock_service.deduct(db, user, dose, treatment.medication_id, payload.quantity)
     record_audit(
         db, AuditAction.DOSE_AS_NEEDED, user_id=user.id, resource_type="dose", resource_id=dose.id
     )

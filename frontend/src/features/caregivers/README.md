@@ -1,4 +1,4 @@
-# Cuidadores (HU21, HU22)
+# Cuidadores (HU21, HU22, HU24)
 
 Dos pantallas protegidas, con el mismo encuadre y composición que Medicamentos.
 
@@ -23,6 +23,19 @@ Dos pantallas protegidas, con el mismo encuadre y composición que Medicamentos.
 - `CaredPersonPage.tsx` con `hooks/useCaredPerson.ts`. Muestra solo las secciones que llegan (tratamientos activos, próximas tomas por día, tomas omitidas con su motivo, stock de cada medicamento con su cantidad o «Sin informar») y en una línea lo que no comparte. «Actualizar» vuelve a pedirlo, así se ve un cambio de permisos.
 - `sharing_paused`: aviso de que la persona tiene que aceptar las condiciones vigentes. 404 o id inválido: «No encontramos a esa persona entre las que cuidás.»
 - Es el destino del enlace del correo. Sin sesión, lleva a `/login` y vuelve después de entrar.
+
+## Alertas de tomas sin registrar (HU24)
+
+- Es una categoría más de los permisos (`dose_alerts`, «Alertas de tomas sin registrar»): la persona la elige al invitar o con «Elegir qué puede ver».
+- La alerta la manda el backend (notificación y correo, con los canales que el cuidador activó en `/privacidad`) y la notificación abre `/personas-que-cuido/:id`.
+- En «Lo que te comparte», la sección «Alertas de tomas sin registrar» lista las de los últimos 7 días: día y hora de la toma, medicamento y cantidad, si estaba pospuesta, el estado actual con ícono y texto («Todavía sin registrar» o «Registrada después del aviso: …») y la última sincronización del MediTrace de la persona antes del aviso. Aclara que sin registrar no significa que no la haya tomado.
+
+## Enlace del correo de invitación (`/invitacion-cuidador`)
+
+- `CaregiverInvitationRoute.tsx`. El enlace trae el correo invitado después de `#correo=`, que el navegador no manda al servidor.
+- Si el navegador tiene abierta otra cuenta (por ejemplo, la de quien invitó), cierra esa sesión. Sin sesión, abre `/login` con el correo precargado y el aviso «Te invitaron a ser cuidador»; «Crear cuenta» también lo precarga. Después de entrar vuelve a `/personas-que-cuido`.
+- Con la cuenta invitada ya abierta, o con un enlace sin correo válido, va directo a `/personas-que-cuido`.
+- Tests: `tests/CaregiverInvitationRoute.test.tsx`.
 
 ## Aviso en la agenda
 

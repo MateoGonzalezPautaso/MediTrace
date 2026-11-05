@@ -31,8 +31,8 @@ class Medication(Base):
     ``stock_quantity`` is how many units the person says they have (HU18). It is
     optional: ``null`` means they did not say yet, which is not the same as zero
     (``0`` means none left). ``stock_updated_at`` is the instant the value was last
-    set by hand; both are cleared together when the person removes the stock.
-    HU19 will discount doses from this value; this story only stores it.
+    changed manually or by a dose registration; both are cleared together when
+    the person removes the stock. HU19 deducts only explicitly taken doses.
     """
 
     __tablename__ = "medications"

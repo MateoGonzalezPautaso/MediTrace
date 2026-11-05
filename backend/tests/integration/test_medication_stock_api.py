@@ -1,8 +1,7 @@
 """Stock of the medication catalog (HU18).
 
 The person says how many units they have, can correct it at any time and sees the
-current value in the catalog. It is still manual: registering a dose does not
-touch it until HU19.
+current value in the catalog. HU19 also updates it when a dose is taken.
 """
 
 from datetime import datetime, timedelta, timezone
@@ -299,10 +298,10 @@ async def test_saving_the_same_stock_does_not_add_an_event(client: AsyncClient) 
     assert "medication_stock_updated" not in actions
 
 
-# --- HU18 no adelanta HU19 ---
+# --- HU18 and HU19 integration ---
 
 
-async def test_registering_a_taken_dose_does_not_change_the_stock(client: AsyncClient) -> None:
+async def test_registering_a_taken_dose_updates_the_catalog_stock(client: AsyncClient) -> None:
     headers = await register(client)
     created = await create(client, headers, stock_quantity="10")
     treatment = await add_treatment(client, headers, created["id"])
@@ -317,4 +316,4 @@ async def test_registering_a_taken_dose_does_not_change_the_stock(client: AsyncC
 
     assert taken.status_code == 200
     stock = (await client.get(f"{URL}/{created['id']}", headers=headers)).json()
-    assert as_decimal(stock["stock_quantity"]) == Decimal("10")
+    assert as_decimal(stock["stock_quantity"]) == Decimal("9")

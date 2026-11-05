@@ -20,6 +20,7 @@ class AuditAction(StrEnum):
     MEDICATION_CREATED = "medication_created"
     MEDICATION_UPDATED = "medication_updated"
     MEDICATION_STOCK_UPDATED = "medication_stock_updated"
+    MEDICATION_STOCK_ADJUSTED = "medication_stock_adjusted"
     MEDICATION_DELETED = "medication_deleted"
     TREATMENT_CREATED = "treatment_created"
     TREATMENT_UPDATED = "treatment_updated"
@@ -40,6 +41,7 @@ class AuditAction(StrEnum):
     CAREGIVER_ADDED = "caregiver_added"
     CAREGIVER_PERMISSIONS_UPDATED = "caregiver_permissions_updated"
     CAREGIVER_DATA_VIEWED = "caregiver_data_viewed"
+    CAREGIVER_ALERT_SENT = "caregiver_alert_sent"
 
 
 class AuditOutcome(StrEnum):

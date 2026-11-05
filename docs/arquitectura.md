@@ -52,6 +52,7 @@ flowchart TB
 - **Auditoría:** los servicios llaman a `record_audit` (`app/services/audit_service.py`) en cada inicio de sesión y en cada cambio de datos de la cuenta. El evento entra en la misma transacción que el cambio. Ver la tabla `audit_events` en [`modelo-de-datos.md`](modelo-de-datos.md).
 - **Tareas:** `app/tasks/expiration_cleaner.py` purga los refresh tokens vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` y los eventos de auditoría de más de `AUDIT_RETENTION_DAYS`. Se ejecuta de forma oportunista en cada login.
 - **Recordatorios (HU11):** `app/tasks/scheduler.py` arranca un APScheduler dentro del proceso de la API (ciclo de vida de `app/main.py`; `REMINDERS_ENABLED=false` lo apaga). Cada `REMINDER_CHECK_SECONDS` (30) `reminder_service.dispatch_due_reminders` busca las tomas que llegaron a su horario o a la hora a la que se pospusieron (HU13), reclama cada una en `dose_reminders` y la envía por `app/services/notifications.py`: Web Push con `pywebpush` (claves VAPID) y correo por SMTP. Cada hora genera las tomas que vienen de las cuentas con recordatorios, para que sigan llegando aunque la persona no abra la app. En el frontend, `public/sw.js` muestra la notificación y al tocarla abre `/agenda?fecha=…&toma=…`.
+- **Alertas al cuidador (HU24):** el mismo scheduler corre `caregiver_alert_service.dispatch_caregiver_alerts` cada `REMINDER_CHECK_SECONDS`. Busca las tomas que siguen sin registrar `CAREGIVER_ALERT_AFTER_MINUTES` (60) después de su horario o de la hora pospuesta, de las personas que comparten las alertas con un cuidador; reclama cada una en `caregiver_alerts` y la manda por los canales de recordatorios del cuidador. La notificación abre `/personas-que-cuido/{id}`.
 
 ## Frontend
 
@@ -126,6 +127,16 @@ En el frontend:
 - **Aplicación:** todo endpoint que crea, modifica o borra medicamentos, tratamientos u horarios, o que registra una toma, depende de `ConsentedUser`. Sin consentimiento vigente de la versión actual responde `403` con `code: "consent_required"`. La lectura sigue disponible después de revocar, porque el aviso de revocación lo promete.
 - El frontend detecta ese código con `isConsentRequiredError` y muestra un enlace a `/privacidad`; aceptar sigue siendo una acción explícita.
 - **Revocación (HU03):** el aviso público (`GET /consent/notice`) incluye `revocation_consequences` y `revocation_options`. `/privacidad` muestra las consecuencias y las opciones antes de confirmar la revocación, y la respuesta de `POST /consent/revoke` las repite.
+
+## Stock automático (HU19)
+
+`dose_stock_service` aplica los movimientos de inventario dentro de la transacción
+de registro de toma. La toma conserva la cantidad descontada para revertir solo
+ese movimiento al corregirla a omitida. El medicamento se bloquea y refresca
+antes de calcular el saldo; dos tomas del mismo medicamento y una corrección
+manual se serializan sobre esa fila. Stock, auditoría y alerta de reposición
+se confirman juntos, sin descuentos durante las lecturas o los recordatorios.
+Contrato y decisiones: [HU19](hu19-stock-automatico.md).
 
 ## Límite de intentos
 

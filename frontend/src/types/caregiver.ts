@@ -5,6 +5,8 @@ export interface CaregiverPermissions {
   skipped_doses: boolean;
   /** How many units are left of each medication of the catalog (HU18). */
   stock: boolean;
+  /** HU24: the caregiver gets an alert when a dose stays unregistered. */
+  dose_alerts: boolean;
 }
 
 export type CaregiverPermission = keyof CaregiverPermissions;
@@ -74,6 +76,27 @@ export interface SharedDose {
   skip_reason_label: string | null;
 }
 
+/** An alert the account got as caregiver about a dose that stayed unregistered (HU24). */
+export interface CaregiverAlert {
+  id: number;
+  alerted_at: string;
+  scheduled_at: string;
+  /** Day and time of the dose in the person's time zone. */
+  local_date: string;
+  local_time: string;
+  /** HH:MM the person had postponed it to, if they had. */
+  postponed_to: string | null;
+  medication_name: string;
+  presentation: string;
+  quantity: string;
+  /** Current status: it changes if the person registers the dose afterwards. */
+  status: SharedDose['status'];
+  status_label: string;
+  registered_at: string | null;
+  /** Last time the person's MediTrace was connected before the alert; null if not recently. */
+  last_sync_at: string | null;
+}
+
 /** The stock of one medication of a person the account cares for (HU18). */
 export interface SharedStock {
   medication_name: string;
@@ -98,4 +121,6 @@ export interface CaredPersonOverview {
   upcoming_doses: SharedDose[] | null;
   skipped_doses: SharedDose[] | null;
   stock: SharedStock[] | null;
+  /** Alerts of the last 7 days, newest first (HU24). */
+  dose_alerts: CaregiverAlert[] | null;
 }

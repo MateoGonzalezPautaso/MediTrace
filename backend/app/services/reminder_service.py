@@ -40,6 +40,7 @@ from app.core.config import get_settings
 from app.core.security import hash_refresh_token as hash_token
 from app.core.timezone import account_zone, as_utc, local_today, utc_now
 from app.models.audit import AuditAction
+from app.models.caregiver import CaregiverLink, CaregiverLinkStatus
 from app.models.dose import Dose, DoseStatus
 from app.models.medication import Medication
 from app.models.reminder import DoseReminder, PushSubscription, ReminderPreference
@@ -485,7 +486,7 @@ class Delivery:
     gone: tuple[int, ...] = ()
 
 
-async def _deliver(
+async def deliver(
     recipient: Recipient, message: ReminderMessage, limit: asyncio.Semaphore
 ) -> Delivery:
     """Send to every browser and the email at once. Touches no database session.
@@ -521,14 +522,14 @@ async def _deliver(
     )
 
 
-async def _forget_gone(db: AsyncSession, deliveries: Iterable[Delivery]) -> None:
+async def forget_gone(db: AsyncSession, deliveries: Iterable[Delivery]) -> None:
     """Delete the browsers whose push service said they no longer exist."""
     gone = [subscription for delivery in deliveries for subscription in delivery.gone]
     if gone:
         await db.execute(delete(PushSubscription).where(PushSubscription.id.in_(gone)))
 
 
-async def _recipient(db: AsyncSession, user: User) -> Recipient:
+async def recipient_of(db: AsyncSession, user: User) -> Recipient:
     preference = await _preference(db, user.id)
     rows = await db.execute(
         select(
@@ -549,16 +550,16 @@ async def send_test(db: AsyncSession, user: User) -> ReminderTestRead:
     Raises:
         HTTPException: 409 when the account has no channel turned on.
     """
-    recipient = await _recipient(db, user)
+    recipient = await recipient_of(db, user)
     settings = get_settings()
     has_push = settings.push_configured and bool(recipient.subscriptions)
     has_email = settings.email_configured and recipient.email is not None
     if not (has_push or has_email):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NO_CHANNELS_DETAIL)
-    delivery = await _deliver(
+    delivery = await deliver(
         recipient, build_test_message(), asyncio.Semaphore(MAX_CONCURRENT_SENDS)
     )
-    await _forget_gone(db, [delivery])
+    await forget_gone(db, [delivery])
     await db.commit()
     return ReminderTestRead(
         push_delivered=delivery.push_delivered, email_delivered=delivery.email_delivered
@@ -674,7 +675,7 @@ async def _due_doses(db: AsyncSession, now: datetime) -> list[DueDose]:
     return [DueDose(*row) for row in rows]
 
 
-async def _has_standing_consent(db: AsyncSession, user_id: uuid.UUID) -> bool:
+async def has_standing_consent(db: AsyncSession, user_id: uuid.UUID) -> bool:
     consent = await get_consent_status(db, user_id)
     return consent.granted and consent.is_current_version
 
@@ -727,13 +728,13 @@ async def dispatch_due_reminders(db: AsyncSession, now: datetime | None = None) 
 
     limit = asyncio.Semaphore(MAX_CONCURRENT_SENDS)
     deliveries = await asyncio.gather(
-        *(_deliver(recipient, message, limit) for _claims, recipient, message in pending)
+        *(deliver(recipient, message, limit) for _claims, recipient, message in pending)
     )
     for (claims, _recipient, _message), delivery in zip(pending, deliveries, strict=True):
         for claim in claims:
             claim.push_delivered = delivery.push_delivered
             claim.email_delivered = delivery.email_delivered
-    await _forget_gone(db, deliveries)
+    await forget_gone(db, deliveries)
     await db.commit()
     return reminded
 
@@ -741,9 +742,9 @@ async def dispatch_due_reminders(db: AsyncSession, now: datetime | None = None) 
 async def _load_recipient(db: AsyncSession, user_id: uuid.UUID) -> Recipient | None:
     """Where to send, or ``None`` when the account gets no reminders right now."""
     user = await db.get(User, user_id)
-    if user is None or not await _has_standing_consent(db, user_id):
+    if user is None or not await has_standing_consent(db, user_id):
         return None
-    recipient = await _recipient(db, user)
+    recipient = await recipient_of(db, user)
     settings = get_settings()
     has_push = settings.push_configured and bool(recipient.subscriptions)
     has_email = settings.email_configured and recipient.email is not None
@@ -751,11 +752,12 @@ async def _load_recipient(db: AsyncSession, user_id: uuid.UUID) -> Recipient | N
 
 
 async def extend_reminded_accounts(db: AsyncSession, now: datetime | None = None) -> int:
-    """Generate the coming doses of every account that gets reminders.
+    """Generate the coming doses of every account that gets reminders or alerts.
 
     Doses are otherwise generated when the agenda is read, so a person relying on
     the reminders without opening the app would run out of them after the
-    generation window. Returns how many accounts were checked.
+    generation window, and their caregivers would stop getting alerts (HU24).
+    Returns how many accounts were checked.
     """
     now = now or utc_now()
     user_ids = list(
@@ -769,6 +771,13 @@ async def extend_reminded_accounts(db: AsyncSession, now: datetime | None = None
                     .exists(),
                     select(ReminderPreference.user_id)
                     .where(ReminderPreference.user_id == User.id, EMAIL_REMINDERS_ON)
+                    .exists(),
+                    select(CaregiverLink.id)
+                    .where(
+                        CaregiverLink.patient_id == User.id,
+                        CaregiverLink.status == CaregiverLinkStatus.ACCEPTED.value,
+                        CaregiverLink.share_dose_alerts.is_(True),
+                    )
                     .exists(),
                 ),
             )

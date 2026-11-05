@@ -9,12 +9,13 @@ import { useAuth } from '../../context/AuthContext';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { useLoginForm } from '../../hooks/useLoginForm';
 import type { LoginFormField } from '../../hooks/useLoginForm';
-import { getLoginDestination } from '../../utils/authNavigation';
+import { getInvitedEmail, getLoginDestination } from '../../utils/authNavigation';
 import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {
   const { status } = useAuth();
   const location = useLocation();
+  const invitedEmail = getInvitedEmail(location.state);
   const {
     values,
     errors,
@@ -25,7 +26,7 @@ export function LoginPage() {
     firstInvalidField,
     handleChange,
     handleSubmit,
-  } = useLoginForm();
+  } = useLoginForm(invitedEmail ?? '');
   const formErrorRef = useFocusOnFailure(failedSubmitCount);
 
   const emailRef = useRef<HTMLInputElement>(null);
@@ -75,6 +76,16 @@ export function LoginPage() {
       <p className="mt-2 text-sm text-muted">
         Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.
       </p>
+      {invitedEmail !== null ? (
+        <div className="mt-6">
+          <Alert tone="info" title="Te invitaron a ser cuidador">
+            <p>
+              La invitación es para {invitedEmail}. Iniciá sesión con esa cuenta para verla o, si todavía no la tenés,
+              creala con ese mismo correo.
+            </p>
+          </Alert>
+        </div>
+      ) : null}
 
       <form
         noValidate
@@ -130,7 +141,7 @@ export function LoginPage() {
       <div className="mt-6">
         <p className="mb-4 text-base">¿Todavía no tenés cuenta?</p>
         <Button appearance="brand" asChild variant="secondary" className="w-full">
-          <Link to="/registro">Crear cuenta</Link>
+          <Link to="/registro" state={location.state}>Crear cuenta</Link>
         </Button>
       </div>
 

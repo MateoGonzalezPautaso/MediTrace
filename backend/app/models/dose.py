@@ -99,6 +99,12 @@ class Dose(Base):
             name="ck_dose_fixed_medication",
         ),
         CheckConstraint("quantity IS NULL OR quantity > 0", name="ck_dose_quantity_positive"),
+        CheckConstraint(
+            "stock_deducted_quantity >= 0 AND "
+            "(stock_deducted_quantity = 0 OR (status = 'taken' AND medication_id IS NOT NULL "
+            "AND quantity IS NOT NULL AND stock_deducted_quantity <= quantity))",
+            name="ck_dose_stock_deducted",
+        ),
         UniqueConstraint("user_id", "client_request_id", name="uq_doses_user_client_request"),
         CheckConstraint(
             "(scheduled_at IS NOT NULL AND occurred_at IS NULL AND client_request_id IS NULL) OR "
@@ -147,6 +153,11 @@ class Dose(Base):
     quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True, default=None)
     occurred_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     client_request_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
+    # Actual units removed, including partial depletion. Existing doses start at
+    # zero: HU19 never charges old registrations retroactively.
+    stock_deducted_quantity: Mapped[Decimal] = mapped_column(
+        Numeric(12, 3), default=Decimal("0"), server_default="0", nullable=False
+    )
 
 
 # The dispatcher looks every 30 s for pending doses whose reminder is due, across all

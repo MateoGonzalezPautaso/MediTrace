@@ -124,9 +124,10 @@ export interface UseRegisterFormResult {
 /**
  * @param policyVersion Versión del aviso cargado desde el backend. Sin ella no
  * hay contrato que aceptar, así que el envío se corta antes de tocar la API.
+ * @param initialEmail Correo precargado, por ejemplo el de una invitación de cuidador.
  */
-export function useRegisterForm(policyVersion: string | null): UseRegisterFormResult {
-  const [values, setValues] = useState<RegisterFormValues>(INITIAL_VALUES);
+export function useRegisterForm(policyVersion: string | null, initialEmail = ''): UseRegisterFormResult {
+  const [values, setValues] = useState<RegisterFormValues>({ ...INITIAL_VALUES, email: initialEmail });
   const [errors, setErrors] = useState<RegisterFormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);

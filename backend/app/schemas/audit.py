@@ -16,6 +16,7 @@ ACTION_LABELS: dict[AuditAction, str] = {
     AuditAction.MEDICATION_CREATED: "Alta de un medicamento",
     AuditAction.MEDICATION_UPDATED: "Edición de un medicamento",
     AuditAction.MEDICATION_STOCK_UPDATED: "Actualización del stock de un medicamento",
+    AuditAction.MEDICATION_STOCK_ADJUSTED: "Actualización del stock por un registro de toma",
     AuditAction.MEDICATION_DELETED: "Eliminación de un medicamento",
     AuditAction.TREATMENT_CREATED: "Alta de un tratamiento",
     AuditAction.TREATMENT_UPDATED: "Modificación de un tratamiento",
@@ -36,6 +37,7 @@ ACTION_LABELS: dict[AuditAction, str] = {
     AuditAction.CAREGIVER_ADDED: "Un cuidador aceptó tu invitación",
     AuditAction.CAREGIVER_PERMISSIONS_UPDATED: "Cambio de lo que puede ver un cuidador",
     AuditAction.CAREGIVER_DATA_VIEWED: "Un cuidador consultó tu información",
+    AuditAction.CAREGIVER_ALERT_SENT: "Se avisó a un cuidador de una toma sin registrar",
 }
 
 
