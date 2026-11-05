@@ -7,6 +7,7 @@ it can reveal what medication the person takes.
 
 import asyncio
 import io
+import time
 
 import pytesseract
 from fastapi import HTTPException, status
@@ -21,6 +22,14 @@ OCR_LANGS = "spa+eng"
 OCR_TIMEOUT_SECONDS = 15
 MIN_WORD_CONFIDENCE = 40
 MAX_LINES = 60
+
+# A box photographed sideways or upside down reads as garbage, so when the upright
+# reading is poor the other orientations are tried too and the best one is kept.
+# Sideways is far more common than upside down, hence the order.
+EXTRA_ROTATIONS = (90, 270, 180)
+GOOD_READING_SCORE = 200.0  # about 3 or more clearly read words: no need to retry
+MIN_SCORED_LETTERS = 3  # short fragments are what garbage readings are made of
+OCR_TOTAL_BUDGET_SECONDS = 30  # across all orientations, so a retry cannot pile up
 
 # OCR is CPU-bound: bound how many run at once so a burst cannot starve the API.
 _ocr_slots = asyncio.Semaphore(2)
@@ -54,10 +63,10 @@ def _prepare_image(data: bytes) -> Image.Image:
     return ImageOps.autocontrast(image)
 
 
-def _run_tesseract(image: Image.Image) -> list[str]:
+def _tesseract_data(image: Image.Image) -> dict[str, list]:
     # psm 11 = sparse text: fits packaging, where text is scattered and mixed.
     try:
-        data = pytesseract.image_to_data(
+        return pytesseract.image_to_data(
             image,
             lang=OCR_LANGS,
             config="--psm 11",
@@ -75,7 +84,16 @@ def _run_tesseract(image: Image.Image) -> list[str]:
             "No pudimos leer la foto a tiempo. Probá con una más clara.",
         ) from None
 
+
+def _read_lines(image: Image.Image) -> tuple[list[str], float]:
+    """Text lines in the image plus a score of how trustworthy the reading is.
+
+    The score adds up the confidence of the words with a few letters: upright text
+    gives many confident words, text read in the wrong orientation gives few.
+    """
+    data = _tesseract_data(image)
     lines: dict[tuple[int, int, int], list[str]] = {}
+    score = 0.0
     for i, word in enumerate(data["text"]):
         word = word.strip()
         try:
@@ -84,9 +102,30 @@ def _run_tesseract(image: Image.Image) -> list[str]:
             continue
         if not word or confidence < MIN_WORD_CONFIDENCE:
             continue
+        if sum(character.isalpha() for character in word) >= MIN_SCORED_LETTERS:
+            score += confidence
         key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
         lines.setdefault(key, []).append(word)
-    return [" ".join(words) for words in lines.values()][:MAX_LINES]
+    return [" ".join(words) for words in lines.values()][:MAX_LINES], score
+
+
+def _run_tesseract(image: Image.Image) -> list[str]:
+    started = time.monotonic()
+    best_lines, best_score = _read_lines(image)  # errors here are the person's answer
+    if best_score >= GOOD_READING_SCORE:
+        return best_lines
+    for angle in EXTRA_ROTATIONS:
+        if time.monotonic() - started > OCR_TOTAL_BUDGET_SECONDS:
+            break
+        try:
+            lines, score = _read_lines(image.rotate(angle, expand=True))
+        except HTTPException:
+            continue  # a failed retry must not hide what the upright reading found
+        if score > best_score:  # strictly: on a tie the upright reading stays
+            best_lines, best_score = lines, score
+        if best_score >= GOOD_READING_SCORE:
+            break
+    return best_lines
 
 
 async def read_text_lines(data: bytes) -> list[str]:
