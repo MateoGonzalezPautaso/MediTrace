@@ -38,8 +38,8 @@ function httpError(status: number, body: unknown): Error {
   } as never);
 }
 
-const NOTHING: CaregiverPermissions = { active_treatments: false, upcoming_doses: false, skipped_doses: false, stock: false };
-const EVERYTHING: CaregiverPermissions = { active_treatments: true, upcoming_doses: true, skipped_doses: true, stock: true };
+const NOTHING: CaregiverPermissions = { active_treatments: false, upcoming_doses: false, skipped_doses: false, stock: false, dose_alerts: false };
+const EVERYTHING: CaregiverPermissions = { active_treatments: true, upcoming_doses: true, skipped_doses: true, stock: true, dose_alerts: true };
 
 function caregiver(id: number, overrides: Partial<Caregiver> = {}): Caregiver {
   return {
@@ -334,7 +334,7 @@ function overview(overrides: Partial<CaredPersonOverview> = {}): CaredPersonOver
   return {
     id: 5, full_name: 'Paciente 5', email: 'paciente5@example.invalid', permissions: NOTHING,
     timezone: 'America/Argentina/Buenos_Aires', today: '2026-10-12', sharing_paused: false,
-    active_treatments: null, upcoming_doses: null, skipped_doses: null, stock: null, ...overrides,
+    active_treatments: null, upcoming_doses: null, skipped_doses: null, stock: null, dose_alerts: null, ...overrides,
   };
 }
 
@@ -373,7 +373,7 @@ describe('Lo que comparte una persona que cuido (HU22)', () => {
     expect(within(upcoming).getByText('Pospuesta: se le recuerda a las 20:30.')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Tomas omitidas' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Stock de medicamentos' })).not.toBeInTheDocument();
-    expect(screen.getByText('No te comparte: tomas omitidas y stock de medicamentos.')).toBeInTheDocument();
+    expect(screen.getByText('No te comparte: tomas omitidas, alertas de tomas sin registrar y stock de medicamentos.')).toBeInTheDocument();
     expect((await axe(container)).violations).toEqual([]);
   });
 
@@ -400,6 +400,34 @@ describe('Lo que comparte una persona que cuido (HU22)', () => {
     // In the person's time zone: 20:30 of 12/10 in Buenos Aires.
     expect(within(stock).getByText('Actualizado el 12 de octubre de 2026')).toBeInTheDocument();
     expect(screen.queryByText(/No te comparte/)).not.toBeInTheDocument();
+  });
+
+  it('shows the alerts of unregistered doses with their current status (HU24)', async () => {
+    const ALERT = {
+      alerted_at: '2026-10-12T20:01:00Z', scheduled_at: '2026-10-12T19:00:00Z', local_date: '2026-10-12', local_time: '16:00',
+      postponed_to: null, medication_name: 'Enalapril', presentation: 'Comprimidos', quantity: '1.000',
+      status: 'not_registered', status_label: 'No registrada', registered_at: null, last_sync_at: '2026-10-12T17:40:00Z',
+    } as const;
+    service.getCaredPerson.mockResolvedValue(overview({
+      permissions: { ...NOTHING, dose_alerts: true },
+      dose_alerts: [
+        { ...ALERT, id: 2, local_time: '20:00', postponed_to: '20:30', last_sync_at: null },
+        { ...ALERT, id: 1, status: 'taken', status_label: 'Realizada', registered_at: '2026-10-12T20:15:00Z' },
+      ],
+    }));
+    const { container } = renderAt('/personas-que-cuido/5');
+
+    const alerts = await screen.findByRole('region', { name: 'Alertas de tomas sin registrar' });
+    const [pending, registered] = within(alerts).getAllByRole('listitem');
+    expect(within(pending).getByText('Todavía sin registrar')).toBeInTheDocument();
+    expect(within(pending).getByText('La había pospuesto para las 20:30.')).toBeInTheDocument();
+    expect(within(pending).getByText(/No había registro de que su MediTrace/)).toBeInTheDocument();
+    // The person registered it after the alert: the caregiver sees it.
+    expect(within(registered).getByText('Registrada después del aviso: realizada (12 de octubre, 17:15)')).toBeInTheDocument();
+    expect(within(registered).getByText('Última sincronización de su MediTrace antes del aviso: 12 de octubre, 14:40.')).toBeInTheDocument();
+    expect(within(alerts).getByText(/no significa que no la haya tomado/)).toBeInTheDocument();
+    expect(within(alerts).getByRole('link', { name: 'Configuración y privacidad' })).toHaveAttribute('href', '/privacidad');
+    expect((await axe(container)).violations).toEqual([]);
   });
 
   it('reads it again on Actualizar, so a change of the person shows up', async () => {

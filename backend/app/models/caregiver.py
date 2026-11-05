@@ -1,10 +1,11 @@
-"""Caregivers (HU21, HU22): a person invited to follow someone's treatment.
+"""Caregivers (HU21, HU22, HU24): a person invited to follow someone's treatment.
 
 One row per person invited by one account. It starts as an invitation to an
 email address, which may not have an account yet; the person who owns that
 email accepts it from their own account (or declines it). The patient chooses
 which categories of their data the caregiver can see (HU22) and changes them at
-any time; taking the access away is HU23.
+any time; taking the access away is HU23. One of them lets the caregiver get an
+alert when a dose stays unregistered (HU24).
 """
 
 import uuid
@@ -16,6 +17,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
     String,
     UniqueConstraint,
     Uuid,
@@ -43,6 +45,8 @@ class CaregiverPermission(StrEnum):
     UPCOMING_DOSES = "upcoming_doses"
     SKIPPED_DOSES = "skipped_doses"
     STOCK = "stock"
+    # HU24: an alert when a dose stays unregistered. It sends, not just shows.
+    DOSE_ALERTS = "dose_alerts"
 
 
 class CaregiverLink(Base):
@@ -116,9 +120,51 @@ class CaregiverLink(Base):
     share_stock: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    # HU24: the caregiver gets an alert when a dose stays unregistered.
+    share_dose_alerts: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
     def shares(self, permission: CaregiverPermission) -> bool:
         return bool(getattr(self, f"share_{permission.value}"))
 
     def set_share(self, permission: CaregiverPermission, value: bool) -> None:
         setattr(self, f"share_{permission.value}", value)
+
+
+class CaregiverAlert(Base):
+    """One alert to a caregiver about a dose that stayed unregistered (HU24).
+
+    ``due_at`` is when the dose was due: its time, or the time it was postponed
+    to. The unique ``(link_id, dose_id, due_at)`` is the claim, as in the
+    reminders: whoever inserts the row sends that alert, so it goes out once.
+    Postponing the dose again gives it a new ``due_at``, and so a new alert if it
+    stays unregistered again.
+
+    The row is what the caregiver sees in «Lo que te comparte», next to the
+    current status of the dose: if the person registers it afterwards, the alert
+    shows it. ``last_sync_at`` is the last time the person's MediTrace reached the
+    server before the alert, kept as it was then. Both foreign keys cascade:
+    removing the link or the dose removes its alerts.
+    """
+
+    __tablename__ = "caregiver_alerts"
+    __table_args__ = (UniqueConstraint("link_id", "dose_id", "due_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # No index of its own: the unique (link_id, dose_id, due_at) starts with it.
+    link_id: Mapped[int] = mapped_column(ForeignKey("caregiver_links.id", ondelete="CASCADE"))
+    dose_id: Mapped[int] = mapped_column(
+        ForeignKey("doses.id", ondelete="CASCADE"), index=True
+    )
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_sync_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
+    # Browsers of the caregiver that accepted the notification, and whether the
+    # email went out.
+    push_delivered: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    email_delivered: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false"
+    )

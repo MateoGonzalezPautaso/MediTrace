@@ -17,6 +17,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime, time, timedelta
 from typing import Any
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
@@ -46,14 +47,16 @@ from app.schemas.caregiver import (
     SharedTreatment,
 )
 from app.schemas.dose import SKIP_REASON_LABELS, STATUS_LABELS
-from app.services import dose_service, notifications
+from app.services import caregiver_alert_service, dose_service, notifications
 from app.services.audit_service import record_audit
 from app.services.consent_service import get_consent_status
 from app.services.dose_service import DOSE_MEDICATION_ID, AgendaDose
 from app.services.notifications import ReminderMessage
 
 RESOURCE_TYPE = "caregiver_link"
-CARED_PEOPLE_PATH = "/personas-que-cuido"
+# The link of the invitation email. The page signs out an account with another
+# email and opens the login with the invited one.
+INVITATION_PATH = "/invitacion-cuidador"
 
 SELF_INVITATION_DETAIL = "Ese es tu propio correo. Ingresá el de la persona que querés invitar."
 ALREADY_PENDING_DETAIL = "Ya invitaste a ese correo y la invitación sigue pendiente."
@@ -136,7 +139,9 @@ def build_invitation_message(patient: User, invited_email: str) -> ReminderMessa
     return ReminderMessage(
         title=f"{name} te invitó a ser su cuidador en MediTrace",
         body=f"{name} te invitó a ser su cuidador.",
-        path=CARED_PEOPLE_PATH,
+        # The email goes after "#": the browser never sends it to a server, so it
+        # stays out of every access log.
+        path=f"{INVITATION_PATH}#correo={quote(invited_email, safe='@')}",
         tag="meditrace-invitacion-cuidador",
         email_subject=f"{name} te invitó a ser su cuidador en MediTrace",
         email_paragraphs=(
@@ -623,12 +628,17 @@ async def cared_person_overview(
         overview.skipped_doses = await _skipped_doses(db, patient_id, zone, now)
     if permissions.stock:
         overview.stock = await _shared_stock(db, patient_id)
+    if permissions.dose_alerts:
+        overview.dose_alerts = await caregiver_alert_service.recent_alerts(
+            db, overview.id, zone, now
+        )
 
     shown = (
         overview.active_treatments,
         overview.upcoming_doses,
         overview.skipped_doses,
         overview.stock,
+        overview.dose_alerts,
     )
     if any(section is not None for section in shown):
         record_audit(

@@ -32,12 +32,14 @@ NOTHING = {
     "upcoming_doses": False,
     "skipped_doses": False,
     "stock": False,
+    "dose_alerts": False,
 }
 EVERYTHING = {
     "active_treatments": True,
     "upcoming_doses": True,
     "skipped_doses": True,
     "stock": True,
+    "dose_alerts": True,
 }
 
 

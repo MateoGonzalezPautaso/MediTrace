@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 28/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py` y `0014_caregiver_permissions.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 29/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py` y `0017_caregiver_alerts.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -36,6 +36,8 @@ erDiagram
     doses ||--o{ dose_reminders : "se recuerda"
     users ||--o{ caregiver_links : "invita"
     users |o--o{ caregiver_links : "cuida"
+    caregiver_links ||--o{ caregiver_alerts : "alerta"
+    doses ||--o{ caregiver_alerts : "sin registrar"
 
     users {
         uuid id PK
@@ -156,6 +158,17 @@ erDiagram
         bool share_upcoming_doses
         bool share_skipped_doses
         bool share_stock
+        bool share_dose_alerts
+    }
+    caregiver_alerts {
+        int id PK
+        int link_id FK
+        int dose_id FK
+        timestamptz due_at
+        timestamptz sent_at
+        timestamptz last_sync_at "opcional"
+        int push_delivered
+        bool email_delivered
     }
 ```
 
@@ -269,6 +282,16 @@ Invitación a ser cuidador y, cuando se acepta, el vínculo (HU21). Migración `
 - Índices por `invited_email` (invitaciones que recibe una cuenta) y por `caregiver_id`. Las dos FK a `users` son `ON DELETE CASCADE`.
 - Guarda el correo de una persona que quizás todavía no tiene cuenta, mientras la invitación exista.
 - `share_active_treatments`, `share_upcoming_doses`, `share_skipped_doses` y `share_stock` (HU22, migración `0014_caregiver_permissions.py`): qué categorías ve el cuidador. `NOT NULL DEFAULT false`, también para los vínculos que ya existían: no se comparte nada hasta que la persona lo elige. Se leen en cada consulta del cuidador.
+- `share_dose_alerts` (HU24, migración `0017_caregiver_alerts.py`): el cuidador recibe alertas de tomas sin registrar. También `NOT NULL DEFAULT false`.
+
+### `caregiver_alerts`
+
+Cada alerta enviada a un cuidador por una toma que siguió sin registrar (HU24). Migración `0017_caregiver_alerts.py`.
+
+- `UNIQUE (link_id, dose_id, due_at)` es el reclamo, como en `dose_reminders`: quien inserta la fila manda la alerta, así sale una sola vez aunque corran dos procesos. `due_at` es el horario de la toma o la hora a la que se pospuso: volver a posponerla permite otra alerta.
+- `last_sync_at`: la última vez que el MediTrace de la persona se conectó antes de la alerta (su refresh token más nuevo), tal como era entonces. Vacío si no había ninguno.
+- `sent_at`, `push_delivered` y `email_delivered`, como en `dose_reminders`. La fila se guarda aunque el cuidador no tenga canales: igual ve la alerta en «Lo que te comparte».
+- Índice por `dose_id`. FK a `caregiver_links` y a `doses` con `ON DELETE CASCADE`. No cambia la toma: el estado que ve el cuidador es el actual.
 
 ### `audit_events` (solo agregado)
 
@@ -283,7 +306,7 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
   - alta y edición de tratamientos y cambio de horarios;
   - registro de tomas (realizada, pospuesta u omitida);
   - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador;
-  - invitaciones a cuidadores: enviada, cancelada, aceptada o rechazada; cambio de lo que ve un cuidador, y cada consulta de un cuidador a la información compartida.
+  - invitaciones a cuidadores: enviada, cancelada, aceptada o rechazada; cambio de lo que ve un cuidador, cada consulta de un cuidador a la información compartida y cada alerta a un cuidador por una toma sin registrar.
 
   Los valores de `action` están en `AuditAction` (`app/models/audit.py`).
 - **Qué no se guarda nunca:** contenido (nombres de medicamentos, correos, el motivo libre de una revocación), contraseñas, tokens ni direcciones IP. Solo códigos (`action`, `outcome`, `reason`) y el id del recurso afectado (`resource_type`, `resource_id`).
@@ -294,7 +317,7 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
 
 ## Planificado
 
-Este modelo existe como archivo vacío (con un comentario `# Planned`) y **no tiene tabla**. La revocación y las alertas de los cuidadores (HU23–HU24) se agregan sobre `caregiver_links`, como los permisos (HU22):
+Este modelo existe como archivo vacío (con un comentario `# Planned`) y **no tiene tabla**. La revocación de los cuidadores (HU23) se agrega sobre `caregiver_links`, como los permisos (HU22):
 
 | Archivo | Para qué | Historias |
 |---|---|---|

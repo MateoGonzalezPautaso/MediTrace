@@ -288,7 +288,7 @@ async def dispatch_pending_alerts(db: AsyncSession, now=None) -> int:  # type: i
 
     limit = asyncio.Semaphore(reminder_service.MAX_CONCURRENT_SENDS)
     deliveries = await asyncio.gather(
-        *(reminder_service._deliver
+        *(reminder_service.deliver
           (recipient, message, limit) for _a, recipient, message in to_send)
     )
     for (alert, _recipient, _message), delivery in zip(to_send, deliveries, strict=True):
@@ -299,6 +299,6 @@ async def dispatch_pending_alerts(db: AsyncSession, now=None) -> int:  # type: i
                 push_delivered=delivery.push_delivered, email_delivered=delivery.email_delivered
             )
         )
-    await reminder_service._forget_gone(db, deliveries)
+    await reminder_service.forget_gone(db, deliveries)
     await db.commit()
     return len(to_send)

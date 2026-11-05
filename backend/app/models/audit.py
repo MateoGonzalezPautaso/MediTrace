@@ -40,6 +40,7 @@ class AuditAction(StrEnum):
     CAREGIVER_ADDED = "caregiver_added"
     CAREGIVER_PERMISSIONS_UPDATED = "caregiver_permissions_updated"
     CAREGIVER_DATA_VIEWED = "caregiver_data_viewed"
+    CAREGIVER_ALERT_SENT = "caregiver_alert_sent"
 
 
 class AuditOutcome(StrEnum):

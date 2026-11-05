@@ -45,9 +45,9 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Límite de intentos en login, registro y renovación | Implementado | En memoria, por proceso. |
 | Cifrado en tránsito | Parcial | Fuera de `development` el backend exige cookie `Secure`; el TLS depende del despliegue, que todavía no existe. |
 | Cifrado de datos sensibles en reposo | Pendiente | Sin tarea asignada. |
-| Control de acceso granular y revocable para cuidadores | Parcial | HU21 (sin sprint asignado): invitación por correo, aceptación desde la cuenta invitada y cancelación (`app/services/caregiver_service.py`). Pendientes: permisos (HU22), revocación (HU23) y alertas (HU24). |
+| Control de acceso granular y revocable para cuidadores | Parcial | HU21 (sin sprint asignado): invitación por correo, aceptación desde la cuenta invitada y cancelación (`app/services/caregiver_service.py`). Permisos (HU22) y alertas de tomas sin registrar (HU24). Pendiente: revocación (HU23). |
 | Generación automática de tomas a partir de los horarios | Implementado | HU08 (Sprint 2). `app/services/dose_service.py`, en la zona horaria de cada cuenta. |
-| Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Parcial | HU11 (Sprint 2): recordatorios de tomas por Web Push y correo, con APScheduler en `app/tasks/scheduler.py`. Las tomas pospuestas (HU13) se recuerdan a la nueva hora. Pendientes: alertas de stock y al cuidador (HU20, HU24). |
+| Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Parcial | HU11 (Sprint 2): recordatorios de tomas por Web Push y correo, con APScheduler en `app/tasks/scheduler.py`. Las tomas pospuestas (HU13) se recuerdan a la nueva hora. Alertas al cuidador por tomas sin registrar (HU24) en el mismo scheduler. Pendiente: alertas de stock (HU20). |
 | Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Implementado | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13, `POST /doses/{id}/postpone`. |
 | Resúmenes compartibles sin PDF en el servidor | Pendiente | HU25–HU26 (sin sprint asignado). Hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (sin sprint asignado). |
