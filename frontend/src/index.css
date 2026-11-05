@@ -1101,6 +1101,36 @@ body {
     .caregiver-columns { gap: 1.5rem; margin-top: 1.5rem; }
     .caregiver-item-actions > button { flex: 1 1 auto; }
   }
+
+  /* HU25: preparing a summary. Choices on one side, the preview of exactly what it includes on the other. */
+  .summary-page :is(button, input, a, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .summary-columns { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.75rem; margin-top: 2rem; }
+  .summary-panel { min-width: 0; padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .75rem; background: var(--color-surface); }
+  .summary-preview { border-top: 3px solid var(--color-focus); }
+  .summary-preview[aria-busy="true"] .summary-sections { opacity: .6; }
+  .summary-preview-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
+  .summary-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .summary-medications { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-agenda-border); }
+  .summary-option { display: flex; min-height: 2.75rem; cursor: pointer; align-items: flex-start; gap: .75rem; }
+  .summary-empty { padding: 1.25rem; border: 1px dashed var(--color-agenda-border); border-radius: .5rem; background: var(--color-landing-soft); }
+  .summary-sections { display: flex; flex-direction: column; gap: 1.5rem; transition: opacity .15s ease; }
+  .summary-section + .summary-section { padding-top: 1.5rem; border-top: 1px solid var(--color-agenda-border); }
+  .summary-section-icon { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; border-radius: .625rem; background: var(--color-agenda-soft); color: var(--color-ink); }
+  .summary-list { display: flex; flex-direction: column; gap: .875rem; }
+  .summary-list > li { min-width: 0; padding-top: .875rem; border-top: 1px solid var(--color-agenda-border); }
+  .summary-list > li:first-child { padding-top: 0; border-top: 0; }
+  .summary-not-shared { display: flex; gap: .75rem; margin-top: 1.5rem; padding: 1rem; border-radius: .5rem; background: var(--color-landing-soft); color: var(--color-ink); font-size: .875rem; }
+  .summary-not-shared > svg { color: var(--color-focus); }
+  @container agenda-content (min-width: 52rem) {
+    .summary-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 2rem; }
+  }
+  @media (max-width: 47.99rem) {
+    .summary-panel { padding: min(1.25rem, 5vw); }
+    .summary-columns { gap: 1.5rem; margin-top: 1.5rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .summary-sections { transition: none; }
+  }
 }
 
 /* Increase contrast through the existing palette, including legacy utility consumers. */

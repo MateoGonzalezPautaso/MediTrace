@@ -4,7 +4,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { AgendaShell } from '../../features/agenda/AgendaShell';
 
-type WorkspaceSection = 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history' | 'caregivers' | 'cared-people';
+type WorkspaceSection = 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history' | 'caregivers' | 'cared-people' | 'summary';
 
 /**
  * Title and section of each route, also with a trailing slash or capitals in the URL.
@@ -22,6 +22,7 @@ const ROUTES: { pattern: RegExp; title: string; section: WorkspaceSection | null
   { pattern: /^\/cuidadores\/?$/i, title: 'Mis cuidadores', section: 'caregivers' },
   { pattern: /^\/personas-que-cuido\/?$/i, title: 'Personas que cuido', section: 'cared-people' },
   { pattern: /^\/personas-que-cuido\/[^/]+\/?$/i, title: 'Lo que te comparte', section: 'cared-people' },
+  { pattern: /^\/resumenes\/?$/i, title: 'Preparar un resumen', section: 'summary' },
   { pattern: /^\/tratamientos\/?$/i, title: 'Mis tratamientos', section: 'treatments' },
   { pattern: /^\/tratamientos\/nuevo\/?$/i, title: 'Crear tratamiento', section: 'treatments' },
   { pattern: /^\/tratamientos\/[^/]+\/editar\/?$/i, title: 'Editar tratamiento', section: 'treatments' },

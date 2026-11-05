@@ -9,7 +9,7 @@ interface AgendaShellProps {
   children: ReactNode;
   isLoggingOut: boolean;
   onLogout: () => void;
-  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history' | 'caregivers' | 'cared-people';
+  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history' | 'caregivers' | 'cared-people' | 'summary';
 }
 
 export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 'agenda' }: AgendaShellProps) {
@@ -48,7 +48,10 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
             <HeartHandshake size={20} aria-hidden="true" />
             Personas que cuido
           </Link>
-          <span className="agenda-navigation-pending"><Share2 size={20} aria-hidden="true" /><span>Compartir resumen<small>En progreso</small></span></span>
+          <Link to="/resumenes" aria-current={activeSection === 'summary' ? 'page' : undefined} className={activeSection === 'summary' ? 'agenda-navigation-active' : undefined}>
+            <Share2 size={20} aria-hidden="true" />
+            Compartir resumen
+          </Link>
           <Link to="/privacidad" aria-current={activeSection === 'privacy' ? 'page' : undefined} className={activeSection === 'privacy' ? 'agenda-navigation-active' : undefined}>
             <LockKeyhole size={20} aria-hidden="true" />
             Privacidad y consentimiento

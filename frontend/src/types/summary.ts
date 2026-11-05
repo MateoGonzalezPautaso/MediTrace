@@ -1,0 +1,77 @@
+/** Which categories a summary includes (HU25). Everything starts unselected. */
+export interface SummaryCategories {
+  personal_data: boolean;
+  current_medications: boolean;
+  active_treatments: boolean;
+  /** Treatments that ended in the last 90 days. */
+  recent_treatments: boolean;
+  /** How many doses of each medication were taken, skipped, postponed or left unregistered. */
+  dose_history: boolean;
+}
+
+export type SummaryCategory = keyof SummaryCategories;
+
+/** What the person chose to include. Leaving a medication out drops its treatments and doses too. */
+export interface SummarySelection {
+  categories: SummaryCategories;
+  excluded_medication_ids: number[];
+}
+
+/** A medication the chosen categories name, and whether it stays in the summary. */
+export interface SummaryMedicationChoice {
+  id: number;
+  name: string;
+  presentation: string;
+  included: boolean;
+}
+
+export interface SummaryMedication {
+  name: string;
+  presentation: string;
+}
+
+export interface SummaryTreatment {
+  medication_name: string;
+  presentation: string;
+  quantity: string;
+  schedule_type: 'fixed' | 'as_needed';
+  frequency_hours: number | null;
+  /** HH:MM in the account's time zone. */
+  times: string[];
+  start_date: string;
+  end_date: string | null;
+  is_continuous: boolean;
+}
+
+export interface SummaryDoseCounts {
+  medication_name: string;
+  presentation: string;
+  taken: number;
+  skipped: number;
+  postponed: number;
+  not_registered: number;
+}
+
+export interface SummaryDoseHistory {
+  start_date: string;
+  /** Yesterday, in the account's time zone: today is not closed yet. */
+  end_date: string;
+  medications: SummaryDoseCounts[];
+}
+
+/**
+ * Exactly what a summary with the selection would include now. A section is null when its
+ * category is not chosen. Nothing is generated, stored or shared.
+ */
+export interface SummaryPreview {
+  today: string;
+  timezone: string;
+  selection: SummarySelection;
+  medications: SummaryMedicationChoice[];
+  personal_data: { full_name: string } | null;
+  current_medications: SummaryMedication[] | null;
+  active_treatments: SummaryTreatment[] | null;
+  recent_treatments: SummaryTreatment[] | null;
+  dose_history: SummaryDoseHistory | null;
+  is_empty: boolean;
+}

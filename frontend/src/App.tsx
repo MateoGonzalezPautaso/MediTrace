@@ -22,6 +22,7 @@ const ConfirmEmailPage = lazy(() => import('./features/privacy/ConfirmEmailPage'
 const PrivacyPage = lazy(() => import('./features/privacy/PrivacyPage').then((module) => ({ default: module.PrivacyPage })));
 const SchedulePage = lazy(() => import('./features/treatments/SchedulePage').then((module) => ({ default: module.SchedulePage })));
 const TreatmentEditPage = lazy(() => import('./features/treatments/TreatmentEditPage').then((module) => ({ default: module.TreatmentEditPage })));
+const SummaryPage = lazy(() => import('./features/summary/SummaryPage').then((module) => ({ default: module.SummaryPage })));
 const TreatmentPage = lazy(() => import('./features/treatments/TreatmentPage').then((module) => ({ default: module.TreatmentPage })));
 const TreatmentDetailPage = lazy(() => import('./features/treatments/TreatmentDetailPage').then((module) => ({ default: module.TreatmentDetailPage })));
 const TreatmentListPage = lazy(() => import('./features/treatments/TreatmentListPage').then((module) => ({ default: module.TreatmentListPage })));
@@ -96,6 +97,7 @@ export function App() {
             <Route path="/cuidadores" element={<Page><CaregiversPage /></Page>} />
             <Route path="/personas-que-cuido" element={<Page><CaredPeoplePage /></Page>} />
             <Route path="/personas-que-cuido/:id" element={<Page><CaredPersonPage /></Page>} />
+            <Route path="/resumenes" element={<Page><SummaryPage /></Page>} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
