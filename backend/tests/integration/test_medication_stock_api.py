@@ -4,7 +4,7 @@ The person says how many units they have, can correct it at any time and sees th
 current value in the catalog. HU19 also updates it when a dose is taken.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 
 import pytest
@@ -13,8 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.privacy import POLICY_VERSION
-from app.core.timezone import DEFAULT_TIMEZONE, account_today
+from app.core.timezone import DEFAULT_TIMEZONE, account_today, account_zone
+from app.core.timezone import as_utc as aware_utc
 from app.models.audit import AuditEvent
+from app.services import dose_service
 
 URL = "/api/v1/medications"
 ACTIVITY = "/api/v1/auth/me/activity"
@@ -301,7 +303,14 @@ async def test_saving_the_same_stock_does_not_add_an_event(client: AsyncClient) 
 # --- HU18 and HU19 integration ---
 
 
-async def test_registering_a_taken_dose_updates_the_catalog_stock(client: AsyncClient) -> None:
+async def test_registering_a_taken_dose_updates_the_catalog_stock(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A dose can only be registered from one hour before its time: freeze the clock
+    # at today's 08:00 dose so the test passes at any hour of the day.
+    today = account_today(DEFAULT_TIMEZONE)
+    dose_time = aware_utc(datetime.combine(today, time(8, 0), account_zone(DEFAULT_TIMEZONE)))
+    monkeypatch.setattr(dose_service, "utc_now", lambda: dose_time)
     headers = await register(client)
     created = await create(client, headers, stock_quantity="10")
     treatment = await add_treatment(client, headers, created["id"])
