@@ -19,7 +19,7 @@ vi.mock('../src/services/treatmentService', () => ({ listTreatments }));
 vi.mock('../src/services/doseService', () => ({ registerAsNeededDose }));
 
 const TREATMENT: TreatmentDetail = {
-  id: 12, medication: { id: 7, name: 'Medicamento sintético', presentation: 'Unidades', created_at: '2020-01-01T00:00:00Z' },
+  id: 12, medication: { id: 7, name: 'Medicamento sintético', presentation: 'Unidades', stock_quantity: null, stock_updated_at: null, low_stock_threshold: null, created_at: '2020-01-01T00:00:00Z' },
   quantity: '1', frequency_hours: null, schedule_type: 'as_needed', start_date: '2020-01-01',
   end_date: null, is_continuous: true, is_active: true, status: 'active', status_label: 'Activo', created_at: '2020-01-01T00:00:00Z',
 };

@@ -43,12 +43,14 @@ const FIELD_LABELS: Record<string, string> = {
   policy_version: 'Condiciones de privacidad',
   name: 'Nombre del medicamento',
   presentation: 'Presentación',
+  stock_quantity: 'Cantidad disponible',
   medication_id: 'Medicamento',
   quantity: 'Cantidad por toma',
   frequency_hours: 'Frecuencia',
   start_date: 'Fecha de inicio',
   end_date: 'Fecha de finalización',
   times: 'Horarios',
+  low_stock_threshold: 'Aviso de stock bajo',
 };
 
 // Fields that are lists: an issue about one item is labelled with its position,

@@ -75,9 +75,19 @@ async def test_create_returns_the_medication(client: AsyncClient) -> None:
     assert body["name"] == "Medicamento Demo"
     assert body["presentation"] == "Comprimidos 500 mg"
     assert body["deleted_at"] is None
+    assert body["stock_quantity"] is None
+    assert body["stock_updated_at"] is None
     assert set(body) == {
-        "id", "name", "presentation", "created_at", "deleted_at",
-        "catalog_medication_id", "catalog_snapshot",
+        "id",
+        "name",
+        "presentation",
+        "stock_quantity",
+        "stock_updated_at",
+        "low_stock_threshold",
+        "created_at",
+        "deleted_at",
+        "catalog_medication_id",
+        "catalog_snapshot",
     }
     assert body["catalog_medication_id"] is None
     assert body["catalog_snapshot"] is None

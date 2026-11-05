@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 29/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py` y `0015_caregiver_alerts.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 29/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py` y `0017_caregiver_alerts.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -75,6 +75,8 @@ erDiagram
         string presentation "4000; manual hasta 100"
         int catalog_medication_id FK "opcional"
         json catalog_snapshot "opcional, datos al seleccionar"
+        numeric stock_quantity "12,3, opcional"
+        timestamptz stock_updated_at "opcional, UTC"
         timestamptz created_at
         timestamptz deleted_at "opcional, borrado lógico"
     }
@@ -191,6 +193,7 @@ Catálogo personal de medicamentos.
 - `UNIQUE (id, user_id)` (`uq_medications_id_user`): destino de la FK compuesta de `treatments`.
 - Índice único parcial `uq_medications_user_name_presentation_live` sobre `(user_id, lower(name), lower(presentation))` **solo para filas con `deleted_at IS NULL AND catalog_medication_id IS NULL`**: no puede haber dos medicamentos vivos iguales en una cuenta, sin distinguir mayúsculas, pero se puede volver a cargar uno eliminado.
 - **Borrado lógico:** si un medicamento borrado está en tratamientos finalizados, se marca `deleted_at` y deja de aparecer en el catálogo, pero el historial de tratamientos lo sigue mostrando. Si ningún tratamiento lo usa, se borra la fila. Si lo usa un tratamiento activo, el borrado se rechaza (409).
+- **Stock (HU18):** `stock_quantity` (`numeric(12,3)`) es la cantidad de unidades que la persona indicó que tiene y `stock_updated_at` es cuándo la indicó o modificó, en UTC. `ck_medications_stock_non_negative` exige `stock_quantity >= 0` cuando está informado; `ck_medications_stock_updated_at` exige que la cantidad y el instante estén ambos presentes o ambos en `NULL`. `NULL` no es `0`: significa «sin informar», mientras que `0` significa que no queda ninguna unidad. El stock se descuenta recién en HU19.
 
 ### `catalog_imports` y `catalog_medications`
 
@@ -279,11 +282,11 @@ Invitación a ser cuidador y, cuando se acepta, el vínculo (HU21). Migración `
 - Índices por `invited_email` (invitaciones que recibe una cuenta) y por `caregiver_id`. Las dos FK a `users` son `ON DELETE CASCADE`.
 - Guarda el correo de una persona que quizás todavía no tiene cuenta, mientras la invitación exista.
 - `share_active_treatments`, `share_upcoming_doses`, `share_skipped_doses` y `share_stock` (HU22, migración `0014_caregiver_permissions.py`): qué categorías ve el cuidador. `NOT NULL DEFAULT false`, también para los vínculos que ya existían: no se comparte nada hasta que la persona lo elige. Se leen en cada consulta del cuidador.
-- `share_dose_alerts` (HU24, migración `0015_caregiver_alerts.py`): el cuidador recibe alertas de tomas sin registrar. También `NOT NULL DEFAULT false`.
+- `share_dose_alerts` (HU24, migración `0017_caregiver_alerts.py`): el cuidador recibe alertas de tomas sin registrar. También `NOT NULL DEFAULT false`.
 
 ### `caregiver_alerts`
 
-Cada alerta enviada a un cuidador por una toma que siguió sin registrar (HU24). Migración `0015_caregiver_alerts.py`.
+Cada alerta enviada a un cuidador por una toma que siguió sin registrar (HU24). Migración `0017_caregiver_alerts.py`.
 
 - `UNIQUE (link_id, dose_id, due_at)` es el reclamo, como en `dose_reminders`: quien inserta la fila manda la alerta, así sale una sola vez aunque corran dos procesos. `due_at` es el horario de la toma o la hora a la que se pospuso: volver a posponerla permite otra alerta.
 - `last_sync_at`: la última vez que el MediTrace de la persona se conectó antes de la alerta (su refresh token más nuevo), tal como era entonces. Vacío si no había ninguno.
@@ -299,7 +302,7 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
   - inicio de sesión, correcto o fallido, y cierre de sesión;
   - reuso de un refresh token;
   - aceptación y revocación del consentimiento;
-  - alta, edición y baja de medicamentos;
+  - alta, edición y baja de medicamentos, y cambio de su stock;
   - alta y edición de tratamientos y cambio de horarios;
   - registro de tomas (realizada, pospuesta u omitida);
   - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador;
@@ -320,7 +323,7 @@ Este modelo existe como archivo vacío (con un comentario `# Planned`) y **no ti
 |---|---|---|
 | `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
 
-El stock (HU18–HU20) todavía no tiene archivo de modelo; solo existe `app/services/stock_service.py` como placeholder.
+El stock no tiene una tabla propia: son dos columnas de `medications` (HU18). HU19 y HU20 todavía no están implementadas; `app/services/stock_service.py` sigue siendo un placeholder.
 
 ## HU17 Tratamientos según necesidad
 
@@ -340,3 +343,24 @@ campos nuevos en `NULL`, sin alterar su comportamiento ni su historial.
 La auditoría `dose_as_needed` se registra en la misma transacción, solo con ids.
 El downgrade a 0008 se rechaza si existen tratamientos o tomas según necesidad;
 no descarta registros para volver al esquema anterior.
+
+## HU18 Stock de medicamentos
+
+Migración `0015_medication_stock.py`: agrega `medications.stock_quantity` y
+`medications.stock_updated_at`, ambas nullables, con sus dos checks.
+
+La cantidad usa la misma precisión que la cantidad de un tratamiento
+(`numeric(12,3)`) para que HU19 pueda descontar una toma fraccionaria sin
+redondear. Se puede indicar en el alta del medicamento o modificar después con
+`PATCH /medications/{id}`; `null` vuelve a «sin informar» y `0` significa que no
+queda ninguna unidad. Cambiar solo el stock no se bloquea por un tratamiento
+activo, porque no altera el nombre ni la presentación del medicamento. La API
+devuelve el valor vigente y su última actualización; no se guarda un historial de
+ajustes, y cada cambio manual deja un evento `medication_stock_updated` con el id
+del medicamento, nunca la cantidad.
+
+Registrar una toma realizada u omitida no modifica el stock en esta historia.
+Ese descuento, y la alerta de reposición, son HU19 y HU20.
+
+El downgrade a 0009 se rechaza si algún medicamento tiene stock informado; no
+descarta valores para volver al esquema anterior.

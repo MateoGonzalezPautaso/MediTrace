@@ -334,7 +334,7 @@ function overview(overrides: Partial<CaredPersonOverview> = {}): CaredPersonOver
   return {
     id: 5, full_name: 'Paciente 5', email: 'paciente5@example.invalid', permissions: NOTHING,
     timezone: 'America/Argentina/Buenos_Aires', today: '2026-10-12', sharing_paused: false,
-    active_treatments: null, upcoming_doses: null, skipped_doses: null, dose_alerts: null, ...overrides,
+    active_treatments: null, upcoming_doses: null, skipped_doses: null, stock: null, dose_alerts: null, ...overrides,
   };
 }
 
@@ -377,10 +377,14 @@ describe('Lo que comparte una persona que cuido (HU22)', () => {
     expect((await axe(container)).violations).toEqual([]);
   });
 
-  it('shows the skipped doses with the reason and says stock is not available yet', async () => {
+  it('shows the skipped doses with the reason and the stock of each medication', async () => {
     service.getCaredPerson.mockResolvedValue(overview({
       permissions: { ...EVERYTHING },
       active_treatments: [], upcoming_doses: [],
+      stock: [
+        { medication_name: 'Amoxicilina', presentation: 'Cápsulas', stock_quantity: null, stock_updated_at: null },
+        { medication_name: 'Enalapril', presentation: 'Comprimidos', stock_quantity: '12.500', stock_updated_at: '2026-10-12T23:30:00Z' },
+      ],
       skipped_doses: [{ ...UPCOMING, scheduled_at: '2026-10-12T19:00:00Z', local_date: '2026-10-12', local_time: '16:00',
         status: 'skipped', status_label: 'Omitida', skip_reason_label: 'Me la olvidé' }],
     }));
@@ -390,7 +394,11 @@ describe('Lo que comparte una persona que cuido (HU22)', () => {
     expect(within(skipped).getByText('Motivo: Me la olvidé')).toBeInTheDocument();
     expect(screen.getByText('No tiene tratamientos activos.')).toBeInTheDocument();
     expect(screen.getByText('No tiene tomas pendientes en los próximos 7 días.')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'Stock de medicamentos' })).getByText(/todavía no registra el stock/)).toBeInTheDocument();
+    const stock = screen.getByRole('region', { name: 'Stock de medicamentos' });
+    expect(within(stock).getByText('Cantidad disponible: Sin informar')).toBeInTheDocument();
+    expect(within(stock).getByText('Cantidad disponible: 12,5 unidades')).toBeInTheDocument();
+    // In the person's time zone: 20:30 of 12/10 in Buenos Aires.
+    expect(within(stock).getByText('Actualizado el 12 de octubre de 2026')).toBeInTheDocument();
     expect(screen.queryByText(/No te comparte/)).not.toBeInTheDocument();
   });
 

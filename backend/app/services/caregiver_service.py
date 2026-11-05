@@ -43,6 +43,7 @@ from app.schemas.caregiver import (
     CaregiverPermissions,
     CaregiverRead,
     SharedDose,
+    SharedStock,
     SharedTreatment,
 )
 from app.schemas.dose import SKIP_REASON_LABELS, STATUS_LABELS
@@ -80,6 +81,7 @@ CARED_PERSON_NOT_FOUND_DETAIL = "No encontramos a esa persona entre las que cuid
 UPCOMING_DOSES_DAYS = 7
 SKIPPED_DOSES_DAYS = 30
 MAX_SHARED_DOSES = 50
+MAX_SHARED_MEDICATIONS = 100
 PENDING_STATUSES = (DoseStatus.NOT_REGISTERED.value, DoseStatus.POSTPONED.value)
 
 
@@ -495,6 +497,27 @@ async def _shared_treatments(
     ]
 
 
+async def _shared_stock(db: AsyncSession, patient_id: uuid.UUID) -> list[SharedStock]:
+    """Stock of every medication still in the person's catalog (HU18), by name."""
+    medications = await db.scalars(
+        select(Medication)
+        .where(Medication.user_id == patient_id, Medication.deleted_at.is_(None))
+        .order_by(Medication.name, Medication.id)
+        .limit(MAX_SHARED_MEDICATIONS)
+    )
+    return [
+        SharedStock(
+            medication_name=medication.name,
+            presentation=medication.presentation,
+            stock_quantity=medication.stock_quantity,
+            stock_updated_at=(
+                as_utc(medication.stock_updated_at) if medication.stock_updated_at else None
+            ),
+        )
+        for medication in medications
+    ]
+
+
 async def _dose_rows(
     db: AsyncSession,
     *conditions: ColumnElement[bool],
@@ -603,6 +626,8 @@ async def cared_person_overview(
         overview.upcoming_doses = await _upcoming_doses(db, patient_id, zone, now)
     if permissions.skipped_doses:
         overview.skipped_doses = await _skipped_doses(db, patient_id, zone, now)
+    if permissions.stock:
+        overview.stock = await _shared_stock(db, patient_id)
     if permissions.dose_alerts:
         overview.dose_alerts = await caregiver_alert_service.recent_alerts(
             db, overview.id, zone, now
@@ -612,6 +637,7 @@ async def cared_person_overview(
         overview.active_treatments,
         overview.upcoming_doses,
         overview.skipped_doses,
+        overview.stock,
         overview.dose_alerts,
     )
     if any(section is not None for section in shown):

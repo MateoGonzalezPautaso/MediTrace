@@ -7,7 +7,8 @@ import { Link, useParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useCaredPerson } from '../../hooks/useCaredPerson';
-import type { CaredPersonOverview, CaregiverAlert, SharedDose, SharedTreatment } from '../../types/caregiver';
+import type { CaredPersonOverview, CaregiverAlert, SharedDose, SharedStock, SharedTreatment } from '../../types/caregiver';
+import { describeStock } from '../../utils/medication';
 import { parseRouteId } from '../../utils/routeId';
 import { browserTimeZone, isSameTimeZone } from '../../utils/timeZone';
 import { formatFrequency, formatPeriod, formatQuantity } from '../../utils/treatment';
@@ -133,12 +134,8 @@ function SharedInformation({ person, headingRef, onReload }: {
           {person.active_treatments !== null ? <TreatmentsSection treatments={person.active_treatments} /> : null}
           {person.upcoming_doses !== null ? <UpcomingSection doses={person.upcoming_doses} timeZone={person.timezone} /> : null}
           {person.skipped_doses !== null ? <SkippedSection doses={person.skipped_doses} /> : null}
+          {person.stock !== null ? <StockSection items={person.stock} timeZone={person.timezone} /> : null}
           {person.dose_alerts !== null ? <AlertsSection alerts={person.dose_alerts} person={person} /> : null}
-          {person.permissions.stock ? (
-            <SharedSection id="compartido-stock" icon={Package} title="Stock de medicamentos">
-              <p className="text-muted">MediTrace todavía no registra el stock de los medicamentos. Cuando esté disponible, lo vas a ver acá.</p>
-            </SharedSection>
-          ) : null}
         </div>
       )}
 
@@ -237,6 +234,41 @@ function SkippedSection({ doses }: { doses: SharedDose[] }) {
               <p className="text-sm text-muted">
                 {dose.skip_reason_label !== null ? `Motivo: ${dose.skip_reason_label}` : 'Sin motivo indicado'}
               </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </SharedSection>
+  );
+}
+
+/** Day an instant falls on in the person's time zone, e.g. "3 de noviembre de 2026". */
+function formatDayInZone(instant: string, timeZone: string): string {
+  const parsed = new Date(instant);
+  if (Number.isNaN(parsed.getTime())) return instant;
+  try {
+    return new Intl.DateTimeFormat('es-AR', { dateStyle: 'long', timeZone }).format(parsed);
+  } catch {
+    return new Intl.DateTimeFormat('es-AR', { dateStyle: 'long' }).format(parsed);
+  }
+}
+
+function StockSection({ items, timeZone }: { items: SharedStock[]; timeZone: string }) {
+  return (
+    <SharedSection id="compartido-stock" icon={Package} title="Stock de medicamentos">
+      <p className="mb-4 text-sm text-muted">Lo que la persona indicó que le queda de cada medicamento.</p>
+      {items.length === 0 ? (
+        <p className="text-muted">No tiene medicamentos cargados.</p>
+      ) : (
+        <ul className="caregiver-shared-list" role="list">
+          {items.map((item, index) => (
+            <li key={`${item.medication_name}-${index}`}>
+              <p className="font-semibold break-words">{item.medication_name}</p>
+              <p className="text-sm text-muted break-words">{item.presentation}</p>
+              <p className="text-sm">Cantidad disponible: {describeStock(item.stock_quantity)}</p>
+              {item.stock_updated_at !== null ? (
+                <p className="text-sm text-muted">Actualizado el {formatDayInZone(item.stock_updated_at, timeZone)}</p>
+              ) : null}
             </li>
           ))}
         </ul>

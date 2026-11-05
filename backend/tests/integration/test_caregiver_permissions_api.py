@@ -1,6 +1,6 @@
 """What a caregiver can see (HU22): the patient chooses it and can change it."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -95,11 +95,12 @@ async def test_nothing_is_shared_unless_the_patient_chooses_it(client: AsyncClie
     assert listed[0]["permissions"] == NOTHING
     assert body["permissions"] == NOTHING
     assert body["sharing_paused"] is False
-    assert (body["active_treatments"], body["upcoming_doses"], body["skipped_doses"]) == (
-        None,
-        None,
-        None,
-    )
+    assert (
+        body["active_treatments"],
+        body["upcoming_doses"],
+        body["skipped_doses"],
+        body["stock"],
+    ) == (None, None, None, None)
 
 
 async def test_the_categories_are_chosen_when_inviting(client: AsyncClient) -> None:
@@ -178,6 +179,71 @@ async def test_the_caregiver_only_gets_the_authorized_categories(client: AsyncCl
     assert body["upcoming_doses"]
     assert body["active_treatments"] is None
     assert body["skipped_doses"] is None
+    assert body["stock"] is None
+
+
+async def test_the_caregiver_sees_the_stock_of_each_medication(client: AsyncClient) -> None:
+    headers, caregiver, link_id = await linked(client, {**NOTHING, "stock": True})
+    medications = (await client.get("/api/v1/medications", headers=headers)).json()
+    response = await client.patch(
+        f"/api/v1/medications/{medications[0]['id']}",
+        headers=headers,
+        json={"stock_quantity": "12.5"},
+    )
+    assert response.status_code == 200, response.text
+    uninformed = await client.post(
+        "/api/v1/medications",
+        headers=headers,
+        json={"name": "Amoxicilina", "presentation": "Cápsulas"},
+    )
+    assert uninformed.status_code == 201
+
+    body = await overview(client, caregiver, link_id)
+
+    informed_at = datetime.fromisoformat(body["stock"][1].pop("stock_updated_at"))
+    assert body["stock"] == [
+        {
+            "medication_name": "Amoxicilina",
+            "presentation": "Cápsulas",
+            "stock_quantity": None,
+            "stock_updated_at": None,
+        },
+        {"medication_name": "Enalapril", "presentation": "Comprimidos", "stock_quantity": "12.500"},
+    ]
+    # In UTC, the instant the person informed it.
+    assert informed_at.utcoffset() == timedelta(0)
+    patched_at = datetime.fromisoformat(response.json()["stock_updated_at"])
+    assert informed_at.replace(tzinfo=None) == patched_at.replace(tzinfo=None)
+    assert (body["active_treatments"], body["upcoming_doses"], body["skipped_doses"]) == (
+        None,
+        None,
+        None,
+    )
+
+
+async def test_a_deleted_medication_is_not_in_the_shared_stock(client: AsyncClient) -> None:
+    headers, caregiver, link_id = await linked(client, {**NOTHING, "stock": True})
+    unused = await client.post(
+        "/api/v1/medications",
+        headers=headers,
+        json={"name": "Amoxicilina", "presentation": "Cápsulas"},
+    )
+    deleted = await client.delete(f"/api/v1/medications/{unused.json()['id']}", headers=headers)
+    assert deleted.status_code == 204
+
+    body = await overview(client, caregiver, link_id)
+
+    assert [item["medication_name"] for item in body["stock"]] == ["Enalapril"]
+
+
+async def test_sharing_only_the_stock_is_recorded_as_a_look(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    _, caregiver, link_id = await linked(client, {**NOTHING, "stock": True})
+
+    await overview(client, caregiver, link_id)
+
+    assert "caregiver_data_viewed" in await patient_actions(db_session)
 
 
 async def test_a_postponed_dose_shows_when_it_is_due_again(client: AsyncClient) -> None:
@@ -227,6 +293,7 @@ async def test_missing_categories_stop_being_shared(client: AsyncClient) -> None
         None,
         None,
     )
+    assert body["stock"] is not None
 
 
 async def test_the_permissions_of_a_pending_invitation_can_be_changed(client: AsyncClient) -> None:
@@ -335,11 +402,12 @@ async def test_without_the_patient_consent_the_caregiver_sees_nothing(
 
     assert body["sharing_paused"] is True
     assert body["permissions"] == EVERYTHING
-    assert (body["active_treatments"], body["upcoming_doses"], body["skipped_doses"]) == (
-        None,
-        None,
-        None,
-    )
+    assert (
+        body["active_treatments"],
+        body["upcoming_doses"],
+        body["skipped_doses"],
+        body["stock"],
+    ) == (None, None, None, None)
 
 
 async def test_each_look_of_the_caregiver_is_in_the_patient_activity(

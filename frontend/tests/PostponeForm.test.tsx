@@ -11,7 +11,7 @@ vi.mock('../src/services/doseService', () => ({ postponeDose }));
 const DOSE: Dose = {
   id: 1, treatment_id: 1, scheduled_at: '2026-10-13T08:00:00Z', local_time: '08:00',
   status: 'not_registered', status_label: 'No registrada', registered_at: null, skip_reason: null, skip_reason_label: null, skip_note: null, quantity: '1.000', remind_at: null,
-  medication: { id: 1, name: 'Medicamento de prueba', presentation: 'Comprimidos 500 mg', created_at: '2026-10-01T00:00:00Z' },
+  medication: { id: 1, name: 'Medicamento de prueba', presentation: 'Comprimidos 500 mg', stock_quantity: null, stock_updated_at: null, low_stock_threshold: null, created_at: '2026-10-01T00:00:00Z' },
 };
 
 function renderForm() {

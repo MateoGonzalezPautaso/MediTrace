@@ -23,7 +23,7 @@ function validationError(detail: { loc: (string | number)[]; msg: string; type: 
   } as never);
 }
 
-const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', created_at: '2026-10-07T00:00:00Z' }];
+const MEDICATIONS = [{ id: 7, name: 'Medicamento de prueba', presentation: 'Comprimidos', stock_quantity: null, stock_updated_at: null, low_stock_threshold: null, created_at: '2026-10-07T00:00:00Z' }];
 
 async function fillForm(user: ReturnType<typeof userEvent.setup>) {
   await user.selectOptions(screen.getByLabelText(/^medicamento/i), '7');

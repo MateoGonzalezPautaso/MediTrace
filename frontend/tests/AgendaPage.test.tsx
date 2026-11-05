@@ -30,7 +30,7 @@ function dose(id: number, localTime: string, name: string, overrides: Partial<Do
   return {
     id, treatment_id: 1, scheduled_at: `2026-10-13T${localTime}:00Z`, local_time: localTime,
     status: 'not_registered', status_label: 'No registrada', registered_at: null, skip_reason: null, skip_reason_label: null, skip_note: null, remind_at: null, quantity: '1.000',
-    medication: { id, name, presentation: 'Comprimidos 500 mg', created_at: '2026-10-01T00:00:00Z', deleted_at: null },
+    medication: { id, name, presentation: 'Comprimidos 500 mg', stock_quantity: null, stock_updated_at: null, low_stock_threshold: null, created_at: '2026-10-01T00:00:00Z', deleted_at: null },
     ...overrides,
   };
 }
@@ -514,7 +514,7 @@ describe('Generated doses (HU08)', () => {
   it('marks doses of a medication deleted from the list, which stay in the history', async () => {
     getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, [
       dose(1, '08:00', 'Medicamento Demo A', {
-        medication: { id: 1, name: 'Medicamento Demo A', presentation: 'Jarabe', created_at: '2026-10-01T00:00:00Z', deleted_at: '2026-10-10T00:00:00Z' },
+        medication: { id: 1, name: 'Medicamento Demo A', presentation: 'Jarabe', stock_quantity: null, stock_updated_at: null, low_stock_threshold: null, created_at: '2026-10-01T00:00:00Z', deleted_at: '2026-10-10T00:00:00Z' },
       }),
     ])));
     renderAgenda();

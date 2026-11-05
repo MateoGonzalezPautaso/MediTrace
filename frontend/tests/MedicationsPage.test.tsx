@@ -32,8 +32,9 @@ vi.mock('../src/services/authService', async (importOriginal) => ({
 vi.mock('../src/services/medicationService', () => ({
   listMedications, createMedication, updateMedication, deleteMedication,
 }));
-const listTreatments = vi.hoisted(() => vi.fn());
-vi.mock('../src/services/treatmentService', async (importOriginal) => ({
+const listStockAlerts = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/stockAlertService', () => ({ listStockAlerts }));
+const listTreatments = vi.hoisted(() => vi.fn());vi.mock('../src/services/treatmentService', async (importOriginal) => ({
   ...await importOriginal<typeof TreatmentServiceModule>(), listTreatments,
 }));
 
@@ -46,8 +47,21 @@ const SESSION = {
 const CONSENT_REQUIRED_DETAIL =
   'Para cargar o modificar datos de salud necesitás aceptar las condiciones de privacidad vigentes.';
 
-function medication(id: number, name: string, presentation = 'Comprimidos 500 mg'): Medication {
-  return { id, name, presentation, created_at: '2026-10-07T00:00:00Z' };
+function medication(
+  id: number,
+  name: string,
+  presentation = 'Comprimidos 500 mg',
+  stock: string | null = null,
+): Medication {
+  return {
+    id,
+    name,
+    presentation,
+    stock_quantity: stock,
+    stock_updated_at: stock === null ? null : '2026-10-07T00:00:00Z',
+    low_stock_threshold: null,
+    created_at: '2026-10-07T00:00:00Z',
+  };
 }
 
 function httpError(status: number, body: unknown): Error {
@@ -94,11 +108,13 @@ beforeEach(() => {
   updateMedication.mockReset();
   deleteMedication.mockReset();
   listTreatments.mockReset().mockResolvedValue([]);
+  listStockAlerts.mockReset().mockResolvedValue([]);
+
 });
 
 describe('validateMedicationForm', () => {
   it('asks for both fields', () => {
-    expect(validateMedicationForm({ name: '  ', presentation: '' })).toEqual({
+    expect(validateMedicationForm({ name: '  ', presentation: '', stock_quantity: '', low_stock_threshold: '' })).toEqual({
       name: 'Ingresá el nombre del medicamento.',
       presentation: 'Ingresá la presentación del medicamento.',
     });
@@ -108,13 +124,41 @@ describe('validateMedicationForm', () => {
     expect(validateMedicationForm({
       name: ` ${'a'.repeat(NAME_MAX_LENGTH)} `,
       presentation: ` ${'b'.repeat(PRESENTATION_MAX_LENGTH)} `,
+      stock_quantity: '',
+      low_stock_threshold: '',
     })).toEqual({});
     expect(validateMedicationForm({
       name: 'a'.repeat(NAME_MAX_LENGTH + 1),
       presentation: 'b'.repeat(PRESENTATION_MAX_LENGTH + 1),
+      stock_quantity: '',
+      low_stock_threshold: '',
     })).toEqual({
       name: `El nombre no puede superar los ${NAME_MAX_LENGTH} caracteres.`,
       presentation: `La presentación no puede superar los ${PRESENTATION_MAX_LENGTH} caracteres.`,
+    });
+  });
+
+  it('accepts an empty or zero stock and rejects invalid quantities', () => {
+    const base = { name: 'Sintetizol', presentation: 'Comprimidos 500 mg' };
+
+    expect(validateMedicationForm({ ...base, stock_quantity: '', low_stock_threshold: '' })).toEqual({});
+    expect(validateMedicationForm({ ...base, stock_quantity: '0', low_stock_threshold: '' })).toEqual({});
+    expect(validateMedicationForm({ ...base, stock_quantity: '20.500', low_stock_threshold: '' })).toEqual({});
+    expect(validateMedicationForm({ ...base, stock_quantity: '999999999.999', low_stock_threshold: '' })).toEqual({});
+    expect(validateMedicationForm({ ...base, stock_quantity: '-1', low_stock_threshold: '' })).toEqual({
+      stock_quantity: 'Ingresá una cantidad válida, mayor o igual a 0.',
+    });
+    expect(validateMedicationForm({ ...base, stock_quantity: '1,5', low_stock_threshold: '' })).toEqual({
+      stock_quantity: 'Ingresá una cantidad válida, mayor o igual a 0.',
+    });
+    expect(validateMedicationForm({ ...base, stock_quantity: '1.2345', low_stock_threshold: '' })).toEqual({
+      stock_quantity: 'La cantidad puede tener hasta 3 decimales.',
+    });
+    expect(validateMedicationForm({ ...base, stock_quantity: '1000000000', low_stock_threshold: '' })).toEqual({
+      stock_quantity: 'La cantidad supera la precisión permitida.',
+    });
+    expect(validateMedicationForm({ ...base, stock_quantity: '1234567890123', low_stock_threshold: ''})).toEqual({
+      stock_quantity: 'La cantidad supera la precisión permitida.',
     });
   });
 });
@@ -141,7 +185,7 @@ it('distinguishes imported and manual records and keeps the imported product ide
   expect(within(item).getByText('ENVASE SINTÉTICO '.repeat(20).trim())).toBeInTheDocument();
   expect(within(item).getByText('Laboratorio Sintético')).toBeInTheDocument();
   expect(within(item).getByText(/Composición incompleta/)).toBeInTheDocument();
-  expect(within(item).queryByRole('button', { name: /^Editar/ })).not.toBeInTheDocument();
+  expect(within(item).getByRole('button', { name: /^Editar/ })).toBeInTheDocument();
   expect(within(item).getByRole('button', { name: /^Eliminar/ })).toBeInTheDocument();
   const manual = listItemOf(screen.getByRole('heading', { name: 'Registro manual sintético' }));
   expect(within(manual).getByText('Carga manual')).toBeInTheDocument();
@@ -236,6 +280,50 @@ describe('MedicationsPage', () => {
     expect(screen.getByRole('heading', { name: 'Medicamentos registrados' })).toHaveFocus();
   });
 
+  it('creates a medication with the informed stock and shows it in the list', async () => {
+    const user = userEvent.setup();
+    createMedication.mockResolvedValue(medication(3, 'Nuevo sintético', 'Gotas 20 ml', '20.5'));
+    renderPage();
+    await waitForList();
+
+    const form = await openManualForm(user);
+    await user.type(within(form).getByLabelText(/^nombre del medicamento/i), 'Nuevo sintético');
+    await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
+    const stock = within(form).getByLabelText(/^cantidad disponible/i);
+    expect(stock).not.toBeRequired();
+    await user.type(stock, '20.5');
+    await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
+
+    expect(await screen.findByText('Se agregó «Nuevo sintético» a tus medicamentos.')).toBeInTheDocument();
+    expect(createMedication).toHaveBeenCalledExactlyOnceWith({
+      name: 'Nuevo sintético',
+      presentation: 'Gotas 20 ml',
+      stock_quantity: '20.5',
+    });
+    const item = listItemOf(screen.getByRole('heading', { name: 'Nuevo sintético' }));
+    expect(item).toHaveTextContent('Cantidad disponible: 20,5 unidades');
+  });
+
+  it('shows the current stock in words and never invents a quantity', async () => {
+    listMedications.mockResolvedValue([
+      medication(1, 'Con stock', 'Comprimidos 500 mg', '20.000'),
+      medication(2, 'Sin unidades', 'Jarabe 120 ml', '0'),
+      medication(3, 'Sin informar', 'Gotas 20 ml'),
+      medication(4, 'Una unidad', 'Ampollas 1 ml', '1.000'),
+    ]);
+    renderPage();
+    const list = await waitForList();
+
+    const stocked = listItemOf(within(list).getByRole('heading', { name: 'Con stock' }));
+    expect(stocked).toHaveTextContent('Cantidad disponible: 20 unidades');
+    const empty = listItemOf(within(list).getByRole('heading', { name: 'Sin unidades' }));
+    expect(empty).toHaveTextContent('Cantidad disponible: 0 unidades (no queda ninguna)');
+    const uninformed = listItemOf(within(list).getByRole('heading', { name: 'Sin informar' }));
+    expect(uninformed).toHaveTextContent('Cantidad disponible: Sin informar');
+    const single = listItemOf(within(list).getByRole('heading', { name: 'Una unidad' }));
+    expect(single).toHaveTextContent('Cantidad disponible: 1 unidad');
+  });
+
   it('validates before calling the API and focuses the first invalid field', async () => {
     const user = userEvent.setup();
     const { container } = renderPage();
@@ -271,6 +359,28 @@ describe('MedicationsPage', () => {
     expect(presentation).toHaveAccessibleDescription(expect.stringContaining('Debe tener como máximo 100 caracteres.'));
     expect(within(form).getByText('Presentación: debe tener como máximo 100 caracteres.')).toBeInTheDocument();
     expect(within(form).getByLabelText(/^nombre del medicamento/i)).toHaveAttribute('aria-invalid', 'false');
+  });
+
+  it('marks the stock field a 422 points at and focuses it', async () => {
+    const user = userEvent.setup();
+    const serverMessage = 'La cantidad indicada no es válida.';
+    createMedication.mockRejectedValue(httpError(422, {
+      detail: [{ type: 'value_error', loc: ['body', 'stock_quantity'], msg: serverMessage }],
+    }));
+    renderPage();
+    await waitForList();
+
+    const form = await openManualForm(user);
+    await user.type(within(form).getByLabelText(/^nombre del medicamento/i), 'Nuevo sintético');
+    await user.type(within(form).getByLabelText(/^presentación/i), 'Gotas 20 ml');
+    await user.type(within(form).getByLabelText(/^cantidad disponible/i), '5');
+    await user.click(within(form).getByRole('button', { name: 'Agregar medicamento' }));
+
+    const stock = within(form).getByLabelText(/^cantidad disponible/i);
+    await waitFor(() => expect(stock).toHaveFocus());
+    expect(stock).toHaveAttribute('aria-invalid', 'true');
+    expect(stock).toHaveAccessibleDescription(expect.stringContaining(serverMessage));
+    expect(within(form).getByText(`Cantidad disponible: ${serverMessage.charAt(0).toLowerCase()}${serverMessage.slice(1)}`)).toBeInTheDocument();
   });
 
   it('shows the consent message and a link to accept it when the API asks for consent', async () => {
@@ -309,7 +419,7 @@ describe('MedicationsPage', () => {
     await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
 
     expect(await screen.findByText('Se guardaron los cambios de «Sintetizol».')).toBeInTheDocument();
-    expect(updateMedication).toHaveBeenCalledExactlyOnceWith(2, { name: 'Sintetizol', presentation: 'Comprimidos 1 g' });
+    expect(updateMedication).toHaveBeenCalledExactlyOnceWith(2, { presentation: 'Comprimidos 1 g' });
     expect(screen.getByText('Comprimidos 1 g')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Editar Sintetizol' })).toHaveFocus());
   });
@@ -321,6 +431,66 @@ describe('MedicationsPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(updateMedication).not.toHaveBeenCalled();
+    expect(await screen.findByRole('button', { name: 'Editar Sintetizol' })).toBeInTheDocument();
+  });
+
+  it('updates only the stock, leaving the name and presentation out of the payload', async () => {
+    const user = userEvent.setup();
+    updateMedication.mockResolvedValue(medication(2, 'Sintetizol', 'Comprimidos 500 mg', '12.5'));
+    renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
+    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
+    const stock = within(form).getByLabelText(/^cantidad disponible/i);
+    expect(stock).toHaveValue(null);
+    await user.type(stock, '12.5');
+    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Se guardaron los cambios de «Sintetizol».')).toBeInTheDocument();
+    expect(updateMedication).toHaveBeenCalledExactlyOnceWith(2, { stock_quantity: '12.5' });
+    expect(listItemOf(screen.getByRole('heading', { name: 'Sintetizol' }))).toHaveTextContent(
+      'Cantidad disponible: 12,5 unidades',
+    );
+  });
+
+  it('clears an informed stock back to "Sin informar"', async () => {
+    const user = userEvent.setup();
+    listMedications.mockResolvedValue([
+      medication(2, 'Sintetizol', 'Comprimidos 500 mg', '20.000'),
+    ]);
+    updateMedication.mockResolvedValue(medication(2, 'Sintetizol', 'Comprimidos 500 mg', null));
+    renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
+    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
+    const stock = within(form).getByLabelText(/^cantidad disponible/i);
+    expect(stock).toHaveValue(20);
+    await user.clear(stock);
+    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(await screen.findByText('Se guardaron los cambios de «Sintetizol».')).toBeInTheDocument();
+    expect(updateMedication).toHaveBeenCalledExactlyOnceWith(2, { stock_quantity: null });
+    expect(listItemOf(screen.getByRole('heading', { name: 'Sintetizol' }))).toHaveTextContent(
+      'Cantidad disponible: Sin informar',
+    );
+  });
+
+  it('does not resend a stock that only differs in trailing zeros', async () => {
+    const user = userEvent.setup();
+    listMedications.mockResolvedValue([
+      medication(2, 'Sintetizol', 'Comprimidos 500 mg', '20.000'),
+    ]);
+    renderPage();
+    await waitForList();
+
+    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
+    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
+    expect(within(form).getByLabelText(/^cantidad disponible/i)).toHaveValue(20);
+    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
 
     expect(updateMedication).not.toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: 'Editar Sintetizol' })).toBeInTheDocument();
@@ -395,6 +565,7 @@ describe('MedicationsPage', () => {
       { id: 9, medication: medication(2, 'Sintetizol'), is_active: true },
       { id: 8, medication: medication(1, 'Ácido sintético', 'Jarabe 120 ml'), is_active: false },
     ]);
+    listStockAlerts.mockReset().mockResolvedValue([]);
     const { container } = renderPage();
     await waitForList();
     await waitFor(() => expect(listTreatments).toHaveBeenCalled());
@@ -601,5 +772,40 @@ describe('MedicationItem', () => {
 
     expect(screen.getByRole('button', { name: 'Eliminando…' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+  });
+
+  it('shows the stock of a catalog medication and edits only that value', async () => {
+    const user = userEvent.setup();
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+    const imported: Medication = {
+      ...medication(6, 'Producto de catálogo', 'Caja de 30', '3.000'),
+      catalog_medication_id: 12,
+    };
+    render(
+      <MemoryRouter>
+        <ul>
+          <MedicationItem medication={imported} onUpdate={onUpdate} onDelete={vi.fn()} />
+        </ul>
+      </MemoryRouter>,
+    );
+
+    const item = listItemOf(screen.getByRole('heading', { name: imported.name }));
+    expect(item).toHaveTextContent('Cantidad disponible: 3 unidades');
+    expect(within(item).getByText('Solo lectura')).toBeInTheDocument();
+
+    await user.click(within(item).getByRole('button', { name: `Editar ${imported.name}` }));
+    const name = screen.getByLabelText(/^nombre del medicamento/i);
+    const presentation = screen.getByLabelText(/^presentación/i);
+    const stock = screen.getByLabelText(/^cantidad disponible/i);
+    expect(name).toHaveAttribute('readonly');
+    expect(presentation).toHaveAttribute('readonly');
+    expect(stock).not.toHaveAttribute('readonly');
+    expect(stock).toHaveFocus();
+
+    await user.clear(stock);
+    await user.type(stock, '4');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith(6, { stock_quantity: '4' });
   });
 });

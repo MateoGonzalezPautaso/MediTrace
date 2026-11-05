@@ -3,7 +3,7 @@ export interface CaregiverPermissions {
   active_treatments: boolean;
   upcoming_doses: boolean;
   skipped_doses: boolean;
-  /** Stored, but MediTrace does not track stock yet (HU18): the caregiver sees nothing of it. */
+  /** How many units are left of each medication of the catalog (HU18). */
   stock: boolean;
   /** HU24: the caregiver gets an alert when a dose stays unregistered. */
   dose_alerts: boolean;
@@ -97,6 +97,16 @@ export interface CaregiverAlert {
   last_sync_at: string | null;
 }
 
+/** The stock of one medication of a person the account cares for (HU18). */
+export interface SharedStock {
+  medication_name: string;
+  presentation: string;
+  /** Decimal string; null when the person has not said how many they have. */
+  stock_quantity: string | null;
+  /** UTC instant the person last informed it; null when uninformed. */
+  stock_updated_at: string | null;
+}
+
 /** What a person shares with the account as caregiver (HU22). A null section is not shared. */
 export interface CaredPersonOverview {
   id: number;
@@ -110,6 +120,7 @@ export interface CaredPersonOverview {
   active_treatments: SharedTreatment[] | null;
   upcoming_doses: SharedDose[] | null;
   skipped_doses: SharedDose[] | null;
+  stock: SharedStock[] | null;
   /** Alerts of the last 7 days, newest first (HU24). */
   dose_alerts: CaregiverAlert[] | null;
 }

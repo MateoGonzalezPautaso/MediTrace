@@ -18,7 +18,7 @@ const DOSE: Dose = {
   id: 1, treatment_id: 1, scheduled_at: '2026-10-13T11:00:00Z', local_time: '08:00',
   status: 'not_registered', status_label: 'No registrada', registered_at: null, skip_reason: null, skip_reason_label: null, skip_note: null,
   remind_at: null, quantity: '1.000',
-  medication: { id: 1, name: 'Medicamento Demo A', presentation: 'Comprimidos 500 mg', created_at: '2026-10-01T00:00:00Z', deleted_at: null },
+  medication: { id: 1, name: 'Medicamento Demo A', presentation: 'Comprimidos 500 mg', stock_quantity: null, stock_updated_at: null, low_stock_threshold: null, created_at: '2026-10-01T00:00:00Z', deleted_at: null },
 };
 const DAY: DayDoses = { date: '2026-10-13', today: '2026-10-13', timezone: 'UTC', available_until: '2100-12-31', doses: [DOSE] };
 const LABEL = 'la toma de las 08:00 de Medicamento Demo A';

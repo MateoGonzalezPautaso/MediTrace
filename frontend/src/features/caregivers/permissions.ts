@@ -25,7 +25,7 @@ export const PERMISSIONS: readonly { key: CaregiverPermission; label: string; de
   {
     key: 'stock',
     label: 'Stock de medicamentos',
-    description: 'MediTrace todavía no registra el stock. Si lo marcás, lo va a ver cuando esté disponible.',
+    description: 'Cuántas unidades te quedan de cada medicamento, según el stock que registrás.',
   },
 ];
 

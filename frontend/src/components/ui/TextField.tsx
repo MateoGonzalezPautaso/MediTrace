@@ -17,7 +17,11 @@ export interface TextFieldProps {
   autoComplete: string;
   error?: string;
   hint?: string;
+  /** Optional fields keep the label clear but are not marked or required. */
+  optional?: boolean;
   isSubmitting?: boolean;
+  /** Shows the value without allowing changes (e.g. data copied from the catalog). */
+  readOnly?: boolean;
   inputRef?: Ref<HTMLInputElement>;
   appearance?: 'default' | 'brand';
   passwordVisibilityLabel?: string;
@@ -44,7 +48,9 @@ export function TextField({
   autoComplete,
   error,
   hint,
+  optional = false,
   isSubmitting = false,
+  readOnly = false,
   inputRef,
   appearance = 'default',
   passwordVisibilityLabel = 'contraseña',
@@ -73,9 +79,15 @@ export function TextField({
     <div className="flex flex-col gap-2">
       <Label.Root htmlFor={inputId} className={cn('text-base font-semibold text-slate-900', isBrand && 'text-ink')}>
         {label}
-        <span aria-hidden="true" className={cn('ml-1 text-red-700', isBrand && 'text-danger')}>
-          *
-        </span>
+        {optional ? (
+          <span className={cn('font-normal text-slate-700', isBrand && 'text-muted')}>
+            {' '}(opcional)
+          </span>
+        ) : (
+          <span aria-hidden="true" className={cn('ml-1 text-red-700', isBrand && 'text-danger')}>
+            *
+          </span>
+        )}
       </Label.Root>
 
       {hint && !isBrand ? (
@@ -99,8 +111,10 @@ export function TextField({
           value={value}
           autoComplete={autoComplete}
           disabled={isSubmitting}
-          required
-          aria-required="true"
+          readOnly={readOnly}
+          aria-readonly={readOnly ? 'true' : undefined}
+          required={!optional}
+          aria-required={optional ? undefined : 'true'}
           aria-invalid={hasError}
           aria-describedby={describedBy === '' ? undefined : describedBy}
           onChange={(event) => onChange(event.target.value)}
@@ -108,7 +122,7 @@ export function TextField({
           className={cn(
             CONTROL_CLASSES,
             hasError ? 'border-red-700' : 'border-control-border',
-            isBrand && 'min-h-12 rounded-md border bg-surface text-ink focus-visible:outline-focus disabled:bg-canvas disabled:text-muted',
+            isBrand && 'min-h-12 rounded-md border bg-surface text-ink focus-visible:outline-focus disabled:bg-canvas disabled:text-muted read-only:bg-canvas read-only:text-muted',
             isBrand && (hasError ? 'border-danger' : 'border-control-border'),
             isPassword ? 'pr-12' : undefined,
           )}
