@@ -151,7 +151,9 @@ erDiagram
         uuid patient_id FK
         string invited_email "255"
         uuid caregiver_id FK "opcional, al aceptar"
-        string status "pending | accepted | declined"
+        string status "pending | accepted | declined | revoked"
+        datetime revoked_at
+        int generation
         timestamptz invited_at
         timestamptz responded_at "opcional"
         bool share_active_treatments
@@ -277,18 +279,21 @@ Recordatorio enviado de una toma (HU11). Una toma se recuerda a su horario y, si
 Invitación a ser cuidador y, cuando se acepta, el vínculo (HU21). Migración `0011_caregiver_links.py`.
 
 - `patient_id` es la cuenta que invita; `invited_email`, el correo que escribió, en minúsculas. `UNIQUE (patient_id, invited_email)`: volver a invitar a quien rechazó reusa la fila.
-- `caregiver_id` se completa al aceptar, con la cuenta que tiene ese correo. Checks: tiene valor exactamente cuando `status = 'accepted'`, `responded_at` exactamente cuando ya no está `pending`, y nunca es la misma cuenta que invita.
+- `caregiver_id` se completa al aceptar, con la cuenta que tiene ese correo; se conserva al revocar (HU23). Checks: tiene valor para `accepted` o `revoked`, `responded_at` exactamente cuando ya no está `pending`, y nunca es la misma cuenta que invita.
 - Una invitación cancelada se borra: todavía no se había compartido nada.
 - Índices por `invited_email` (invitaciones que recibe una cuenta) y por `caregiver_id`. Las dos FK a `users` son `ON DELETE CASCADE`.
 - Guarda el correo de una persona que quizás todavía no tiene cuenta, mientras la invitación exista.
 - `share_active_treatments`, `share_upcoming_doses`, `share_skipped_doses` y `share_stock` (HU22, migración `0014_caregiver_permissions.py`): qué categorías ve el cuidador. `NOT NULL DEFAULT false`, también para los vínculos que ya existían: no se comparte nada hasta que la persona lo elige. Se leen en cada consulta del cuidador.
 - `share_dose_alerts` (HU24, migración `0017_caregiver_alerts.py`): el cuidador recibe alertas de tomas sin registrar. También `NOT NULL DEFAULT false`.
 
+- HU23 (migración `0019_caregiver_access_revocation.py`): `revoked_at` existe exclusivamente en `revoked`, con las cinco categorías en `false`. `generation` es positivo y empieza en 1; cada nueva invitación incrementa su valor. Una revocación conserva la fila y registra `caregiver_access_revoked` en la misma transacción.
+
 ### `caregiver_alerts`
 
 Cada alerta enviada a un cuidador por una toma que siguió sin registrar (HU24). Migración `0017_caregiver_alerts.py`.
 
-- `UNIQUE (link_id, dose_id, due_at)` es el reclamo, como en `dose_reminders`: quien inserta la fila manda la alerta, así sale una sola vez aunque corran dos procesos. `due_at` es el horario de la toma o la hora a la que se pospuso: volver a posponerla permite otra alerta.
+- `UNIQUE (link_id, generation, dose_id, due_at)` es el reclamo, como en `dose_reminders`: quien inserta la fila manda la alerta, así sale una sola vez aunque corran dos procesos. `due_at` es el horario de la toma o la hora a la que se pospuso: volver a posponerla permite otra alerta.
+- `generation` (HU23) identifica la etapa que originó el aviso: no se muestran alertas de etapas anteriores al volver a aceptar. El dispatcher bloquea el vínculo durante el envío para coordinar con una revocación.
 - `last_sync_at`: la última vez que el MediTrace de la persona se conectó antes de la alerta (su refresh token más nuevo), tal como era entonces. Vacío si no había ninguno.
 - `sent_at`, `push_delivered` y `email_delivered`, como en `dose_reminders`. La fila se guarda aunque el cuidador no tenga canales: igual ve la alerta en «Lo que te comparte».
 - Índice por `dose_id`. FK a `caregiver_links` y a `doses` con `ON DELETE CASCADE`. No cambia la toma: el estado que ve el cuidador es el actual.
