@@ -1,6 +1,6 @@
 # API de MediTrace
 
-Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado; `/docs`, `/redoc` y `/openapi.json` solo se publican con `ENVIRONMENT=development`). Este documento resume el contrato al 28/10/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
+Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado; `/docs`, `/redoc` y `/openapi.json` solo se publican con `ENVIRONMENT=development`). Este documento resume el contrato al 05/11/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
 
 ## Convenciones
 
@@ -53,6 +53,7 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | GET | `/medications/{id}` | Sí | No | `200` `MedicationRead` | `404` |
 | PATCH | `/medications/{id}` | Sí | Sí | `200` `MedicationRead` | `403` · `404` · `409` nombre o presentación con un tratamiento activo, o quedaría duplicado · `422` sin cambios, valores nulos o stock inválido |
 | DELETE | `/medications/{id}` | Sí | Sí | `204` | `403` · `404` · `409` usado en un tratamiento activo |
+| POST | `/medications/scan-photo` | Sí | Sí | `200` `MedicationScanRead` (HU32): una propuesta, no guarda nada | `403` · `413` más de 5 MB · `415` formato distinto de JPG, PNG o WEBP · `422` foto ilegible o sin datos reconocibles · `429` más de `OCR_RATE_LIMIT` (10) lecturas por `OCR_RATE_WINDOW_SECONDS` (60) · `503` OCR no disponible en el servidor |
 
 `MedicationRead` incluye el stock (HU18): `stock_quantity` es la cantidad de unidades disponible, con hasta 3 decimales y mínimo 0, o `null` si la persona todavía no la indicó; `stock_updated_at` es cuándo se indicó o modificó por última vez, en UTC, o `null` si no hay stock informado. `0` significa que no le queda ninguna unidad y no es lo mismo que `null`. El valor es el actual: la API no guarda un historial de ajustes.
 
@@ -65,6 +66,10 @@ El stock se puede mandar en el alta (`stock_quantity`, opcional) y en el PATCH. 
   "stock_quantity": "20.5"
 }
 ```
+
+**Umbral de stock bajo (HU20):** `low_stock_threshold` es la cantidad de tomas restantes a partir de la cual se avisa, un entero de 1 a 365, o `null` (sin aviso). Se manda en el alta y en el PATCH, y `MedicationRead` lo devuelve. Las tomas restantes son el stock dividido por la cantidad de una toma, redondeado hacia abajo; si varios tratamientos activos usan el medicamento, se toma la cantidad más grande. Sin stock informado, sin umbral o sin un tratamiento activo no hay alerta. Las alertas se consultan en `GET /stock-alerts`.
+
+**Foto del envase (HU32):** `POST /medications/scan-photo` recibe la foto como `multipart/form-data` en el campo `photo`. La lee con OCR en el servidor, no la guarda y responde `{proposal: {name, presentation}, strengths, candidates, missing_fields}`. `proposal` es lo que se propone para el formulario (cada campo `null` si no se reconoció); `strengths` son las potencias leídas, solo informativas; `candidates` son hasta 8 presentaciones del catálogo compartido (primero la que coincide por código de barras) `{catalog_medication_id, name, presentation, laboratory, matched_by_barcode}`; `missing_fields` dice qué completar a mano. La persona revisa y recién ahí crea el medicamento con `POST /medications` o `POST /medications/from-catalog`. Lo leído nunca define la cantidad por toma ni el stock. Necesita `tesseract-ocr` con español en el servidor; sin él responde `503`.
 
 Un stock negativo, con más de 3 decimales o fuera de la precisión `numeric(12,3)` responde `422` en `["body", "stock_quantity"]`, con el mismo formato que el resto de las validaciones.
 
@@ -108,6 +113,14 @@ ninguna; cada item conserva el lote en que se observó. `extracted_on` puede ser
 nulo y `barcode` es texto opcional, con ceros iniciales. El catálogo no devuelve
 información de otras cuentas ni permite escrituras desde la API. Su presencia
 no informa stock o disponibilidad actual. [Importación y actualizaciones](catalogo-medicamentos.md).
+
+### Alertas de stock (`/stock-alerts`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| GET | `/stock-alerts` | Sí | No | `200` lista de `StockAlertRead` abiertas, de la más nueva a la más vieja | — |
+
+`StockAlertRead` es `{id, medication_id, medication_name, presentation, remaining_doses, threshold_doses, created_at}` (HU20). Hay como máximo una alerta abierta por medicamento: se abre cuando las tomas restantes llegan al umbral o bajan de él, y se cierra sola cuando el stock vuelve a superarlo, se quita el umbral o ningún tratamiento activo usa el medicamento. Una nueva bajada abre otra. Se recalcula al cambiar el stock o el umbral, al registrar una toma (HU19) y cada 15 minutos desde el scheduler. Cada alerta nueva se manda una vez por los canales de recordatorios de la persona (navegadores con notificaciones y correo confirmado). Solo informa: no compra nada ni cambia el stock.
 
 ### Tratamientos (`/treatments`)
 

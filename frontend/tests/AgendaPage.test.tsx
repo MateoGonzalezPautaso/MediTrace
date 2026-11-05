@@ -87,9 +87,7 @@ describe('Daily agenda in progress', () => {
     expect(screen.getAllByText('No disponible')).toHaveLength(4);
     expect(await screen.findByRole('heading', { name: 'No hay tomas programadas para este día' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Registrar toma según necesidad' })).toBeEnabled();
-    for (const name of ['Gestionar reposición']) {
-      expect(screen.getByRole('button', { name })).toBeDisabled();
-    }
+    expect(screen.getByRole('link', { name: 'Ver stock en Medicamentos' })).toHaveAttribute('href', '/medicamentos');
     expect(screen.getByRole('link', { name: 'Ver mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
     expect(screen.queryByText(/Amoxicilina|Metformina|Losartán|Elena Ríos/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');
@@ -285,9 +283,7 @@ describe('Day and week views', () => {
     expect(screen.getByRole('heading', { name: 'Vos decidís' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Consultar historial de tomas' })).toHaveAttribute('href', '/historial');
     expect(screen.getByRole('button', { name: 'Registrar toma según necesidad' })).toBeEnabled();
-    for (const name of ['Gestionar reposición']) {
-      expect(screen.getByRole('button', { name })).toBeDisabled();
-    }
+    expect(screen.getByRole('link', { name: 'Ver stock en Medicamentos' })).toHaveAttribute('href', '/medicamentos');
     expect(screen.getByText(/Sin registro no significa omitida/)).toBeInTheDocument();
 
     selected.getByRole('button', { name: /^Ver día:/ }).focus();
