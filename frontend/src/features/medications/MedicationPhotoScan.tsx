@@ -196,7 +196,7 @@ export function MedicationPhotoScan({ onProposal }: MedicationPhotoScanProps) {
     }
   }
 
-  function useCandidate(index: number) {
+  function selectCandidate(index: number) {
     const candidate = result?.candidates[index];
     if (!candidate) return;
     onProposal({
@@ -300,7 +300,7 @@ export function MedicationPhotoScan({ onProposal }: MedicationPhotoScanProps) {
             {alternatives.map((candidate, index) => (
               <li key={candidate.catalog_medication_id}>
                 <Button appearance="brand" variant="secondary" className="w-full justify-start text-left"
-                  onClick={() => useCandidate(index + 1)}>
+                  onClick={() => selectCandidate(index + 1)}>
                   {candidate.name} — {candidate.presentation}
                 </Button>
               </li>
