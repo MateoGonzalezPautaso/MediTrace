@@ -36,6 +36,7 @@ ACTION_LABELS: dict[AuditAction, str] = {
     AuditAction.CAREGIVER_INVITATION_DECLINED: "Rechazo de una invitación para ser cuidador",
     AuditAction.CAREGIVER_ADDED: "Un cuidador aceptó tu invitación",
     AuditAction.CAREGIVER_PERMISSIONS_UPDATED: "Cambio de lo que puede ver un cuidador",
+    AuditAction.CAREGIVER_ACCESS_REVOKED: "Revocación del acceso de un cuidador",
     AuditAction.CAREGIVER_DATA_VIEWED: "Un cuidador consultó tu información",
     AuditAction.CAREGIVER_ALERT_SENT: "Se avisó a un cuidador de una toma sin registrar",
 }

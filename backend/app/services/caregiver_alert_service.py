@@ -27,7 +27,7 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -79,6 +79,7 @@ class DueAlert:
     medication_name: str
     presentation: str
     quantity: Decimal
+    generation: int = 1
 
 
 def _one_line(text: str) -> str:
@@ -194,6 +195,7 @@ async def _due_alerts(db: AsyncSession, now: datetime) -> list[DueAlert]:
             Medication.name,
             Medication.presentation,
             dose_service.DOSE_QUANTITY,
+            CaregiverLink.generation,
         )
         .join(Treatment, Dose.treatment_id == Treatment.id)
         .join(Medication, dose_service.DOSE_MEDICATION_ID == Medication.id)
@@ -203,12 +205,15 @@ async def _due_alerts(db: AsyncSession, now: datetime) -> list[DueAlert]:
         .outerjoin(
             CaregiverAlert,
             (CaregiverAlert.link_id == CaregiverLink.id)
+            & (CaregiverAlert.generation == CaregiverLink.generation)
             & (CaregiverAlert.dose_id == Dose.id)
             & (CaregiverAlert.due_at == REMIND_AT),
         )
         .where(
             CaregiverLink.status == CaregiverLinkStatus.ACCEPTED.value,
             CaregiverLink.share_dose_alerts.is_(True),
+            # Reaccepting never sends catch-up alerts from the former grant.
+            or_(CaregiverLink.generation == 1, REMIND_AT >= CaregiverLink.responded_at),
             Dose.status.in_(REMINDED_STATUSES),
             Dose.scheduled_at.is_not(None),
             REMIND_AT <= now - after,
@@ -230,6 +235,7 @@ async def _claim(
     claims = [
         CaregiverAlert(
             link_id=alert.link_id,
+            generation=alert.generation,
             dose_id=alert.dose_id,
             due_at=alert.due_at,
             sent_at=now,
@@ -275,41 +281,44 @@ async def dispatch_caregiver_alerts(db: AsyncSession, now: datetime) -> int:
     for alert in await _due_alerts(db, now):
         groups[(alert.link_id, as_utc(alert.due_at))].append(alert)
 
-    consents: dict[uuid.UUID, bool] = {}
-    syncs: dict[uuid.UUID, datetime | None] = {}
-    recipients: dict[uuid.UUID, Recipient | None] = {}
-    pending: list[tuple[list[CaregiverAlert], Recipient, ReminderMessage]] = []
     alerted = 0
+    limit = asyncio.Semaphore(MAX_CONCURRENT_SENDS)
     for alerts in groups.values():
         first = alerts[0]
-        if first.patient_id not in consents:
-            consents[first.patient_id] = await reminder_service.has_standing_consent(
-                db, first.patient_id
-            )
-            syncs[first.patient_id] = await last_sync(db, first.patient_id)
-        if not consents[first.patient_id]:
-            continue
-        if first.caregiver_id not in recipients:
-            recipients[first.caregiver_id] = await _caregiver_recipient(db, first.caregiver_id)
-        last_sync_at = syncs[first.patient_id]
-        claims = await _claim(db, alerts, now, last_sync_at)
-        if claims is None:
-            continue
-        alerted += len(alerts)
-        recipient = recipients[first.caregiver_id]
-        if recipient is not None:
-            pending.append((claims, recipient, build_alert_message(alerts, last_sync_at)))
-
-    limit = asyncio.Semaphore(MAX_CONCURRENT_SENDS)
-    deliveries: list[Delivery] = await asyncio.gather(
-        *(reminder_service.deliver(recipient, message, limit) for _, recipient, message in pending)
-    )
-    for (claims, _recipient, _message), delivery in zip(pending, deliveries, strict=True):
-        for claim in claims:
-            claim.push_delivered = delivery.push_delivered
-            claim.email_delivered = delivery.email_delivered
-    await reminder_service.forget_gone(db, deliveries)
-    await db.commit()
+        # A separate transaction keeps this lock through the claim's commit and
+        # the bounded external delivery. NO KEY UPDATE permits the claim's FK
+        # key-share lock, while conflicting with revocation/permission changes.
+        # Database locks coordinate every worker, not just this Python process.
+        async with AsyncSession(bind=db.bind, expire_on_commit=False) as guard:
+            async with guard.begin():
+                link = await guard.scalar(
+                    select(CaregiverLink).where(CaregiverLink.id == first.link_id)
+                    .with_for_update(key_share=True)
+                    .execution_options(populate_existing=True)
+                )
+                if (
+                    link is None or link.status != CaregiverLinkStatus.ACCEPTED
+                    or not link.share_dose_alerts or link.generation != first.generation
+                    or link.caregiver_id != first.caregiver_id
+                ):
+                    continue
+                if not await reminder_service.has_standing_consent(db, first.patient_id):
+                    continue
+                recipient = await _caregiver_recipient(db, first.caregiver_id)
+                last_sync_at = await last_sync(db, first.patient_id)
+                claims = await _claim(db, alerts, now, last_sync_at)
+                if claims is None:
+                    continue
+                alerted += len(alerts)
+                if recipient is not None:
+                    delivery: Delivery = await reminder_service.deliver(
+                        recipient, build_alert_message(alerts, last_sync_at), limit
+                    )
+                    for claim in claims:
+                        claim.push_delivered = delivery.push_delivered
+                        claim.email_delivered = delivery.email_delivered
+                    await reminder_service.forget_gone(db, [delivery])
+                    await db.commit()
     return alerted
 
 
@@ -325,8 +334,12 @@ async def recent_alerts(
         .join(Dose, CaregiverAlert.dose_id == Dose.id)
         .join(Treatment, Dose.treatment_id == Treatment.id)
         .join(Medication, dose_service.DOSE_MEDICATION_ID == Medication.id)
+        .join(CaregiverLink, CaregiverLink.id == CaregiverAlert.link_id)
         .where(
             CaregiverAlert.link_id == link_id,
+            CaregiverLink.status == CaregiverLinkStatus.ACCEPTED.value,
+            CaregiverLink.share_dose_alerts.is_(True),
+            CaregiverAlert.generation == CaregiverLink.generation,
             CaregiverAlert.sent_at >= now - timedelta(days=RECENT_ALERTS_DAYS),
         )
         .order_by(CaregiverAlert.sent_at.desc(), CaregiverAlert.id.desc())

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import { axe } from 'jest-axe';
@@ -19,6 +19,7 @@ const service = vi.hoisted(() => ({
   declineInvitation: vi.fn(),
   updatePermissions: vi.fn(),
   getCaredPerson: vi.fn(),
+  revokeCaregiver: vi.fn(),
 }));
 
 vi.mock('../src/services/authService', async (importOriginal) => ({
@@ -44,7 +45,7 @@ const EVERYTHING: CaregiverPermissions = { active_treatments: true, upcoming_dos
 function caregiver(id: number, overrides: Partial<Caregiver> = {}): Caregiver {
   return {
     id, status: 'pending', email: `cuidador${id}@example.invalid`, full_name: null,
-    invited_at: '2026-10-20T15:00:00Z', responded_at: null, permissions: NOTHING, ...overrides,
+    invited_at: '2026-10-20T15:00:00Z', responded_at: null, revoked_at: null, permissions: NOTHING, ...overrides,
   };
 }
 
@@ -73,6 +74,58 @@ beforeEach(() => {
 });
 
 describe('Mis cuidadores', () => {
+  it('revokes an accepted caregiver after an accessible confirmation and preserves the record', async () => {
+    const user = userEvent.setup();
+    const accepted = caregiver(2, { status: 'accepted', full_name: 'Cuidadora Demo', permissions: EVERYTHING });
+    const revoked = { ...accepted, status: 'revoked' as const, permissions: NOTHING, revoked_at: '2026-11-05T19:00:00Z' };
+    service.listCaregivers.mockResolvedValue([accepted]);
+    service.revokeCaregiver.mockResolvedValue(revoked);
+    const { container } = renderAt('/cuidadores');
+    const open = await screen.findByRole('button', { name: 'Revocar el acceso de Cuidadora Demo' });
+    await user.click(open);
+    expect(screen.getByRole('button', { name: 'No, mantener el acceso' })).toHaveFocus();
+    expect((await axe(container)).violations).toEqual([]);
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Revocar el acceso de Cuidadora Demo' })).toHaveFocus();
+    expect(service.revokeCaregiver).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Revocar el acceso de Cuidadora Demo' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, revocar acceso' }));
+    expect(await screen.findByText('Acceso revocado')).toBeInTheDocument();
+    expect(service.revokeCaregiver).toHaveBeenCalledExactlyOnceWith(2);
+    expect(screen.getByText('Revocaste el acceso de Cuidadora Demo.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Elegir qué puede ver Cuidadora/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Quitar de la lista/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Volver a invitar a cuidador2@example.invalid' })).toHaveFocus();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('keeps the accepted relationship and focuses the error if revocation fails', async () => {
+    const user = userEvent.setup();
+    service.listCaregivers.mockResolvedValue([caregiver(2, { status: 'accepted', full_name: 'Cuidadora Demo' })]);
+    service.revokeCaregiver.mockRejectedValue(httpError(503, { detail: 'No pudimos guardar el cambio.' }));
+    renderAt('/cuidadores');
+    await user.click(await screen.findByRole('button', { name: 'Revocar el acceso de Cuidadora Demo' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, revocar acceso' }));
+    expect(await screen.findByText('No pudimos guardar el cambio.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText('No pudimos guardar el cambio.').closest('[tabindex="-1"]')).toHaveFocus());
+    expect(screen.getByText('Es tu cuidador')).toBeInTheDocument();
+    expect(screen.queryByText('Acceso revocado')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Revocar el acceso de Cuidadora Demo' })).toBeEnabled();
+  });
+
+  it('reinvites a revoked caregiver with no inherited permissions and waits for acceptance', async () => {
+    const user = userEvent.setup();
+    service.listCaregivers.mockResolvedValue([caregiver(2, {
+      status: 'revoked', full_name: 'Cuidadora Demo', revoked_at: '2026-11-05T19:00:00Z',
+    })]);
+    service.inviteCaregiver.mockResolvedValue({ ...caregiver(2), email_sent: true });
+    renderAt('/cuidadores');
+    await user.click(await screen.findByRole('button', { name: 'Volver a invitar a cuidador2@example.invalid' }));
+    expect(service.inviteCaregiver).toHaveBeenCalledExactlyOnceWith('cuidador2@example.invalid', NOTHING);
+    expect(await screen.findByText('Invitación pendiente')).toBeInTheDocument();
+    expect(screen.getByText('Si acepta, no va a ver nada hasta que elijas qué compartir.')).toBeInTheDocument();
+  });
+
   it('lists each invitation with its state in words', async () => {
     service.listCaregivers.mockResolvedValue([
       caregiver(3),
@@ -89,7 +142,7 @@ describe('Mis cuidadores', () => {
     expect(within(accepted!).getByRole('heading', { name: 'Cuidadora Demo' })).toBeInTheDocument();
     expect(within(accepted!).getByText('Es tu cuidador')).toBeInTheDocument();
     expect(within(accepted!).getByText('Por ahora no ve ninguna información tuya.')).toBeInTheDocument();
-    expect(within(accepted!).getAllByRole('button').map((button) => button.textContent)).toEqual(['Elegir qué puede ver']);
+    expect(within(accepted!).getAllByRole('button').map((button) => button.textContent)).toEqual(['Elegir qué puede ver', 'Revocar acceso']);
     expect(within(pending!).getByText('Si acepta, no va a ver nada hasta que elijas qué compartir.')).toBeInTheDocument();
     expect(within(declined!).getByText('No aceptó la invitación')).toBeInTheDocument();
     expect(screen.getByLabelText('3 personas invitadas')).toBeInTheDocument();
@@ -442,6 +495,19 @@ describe('Lo que comparte una persona que cuido (HU22)', () => {
 
     expect(await screen.findByText('Paciente 5 todavía no comparte nada con vos')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Próximas tomas' })).not.toBeInTheDocument();
+    expect(service.getCaredPerson).toHaveBeenCalledTimes(2);
+  });
+
+  it('discards shared information when returning to a tab after access was revoked', async () => {
+    service.getCaredPerson
+      .mockResolvedValueOnce(overview({ permissions: EVERYTHING, active_treatments: [], upcoming_doses: [], skipped_doses: [], stock: [], dose_alerts: [] }))
+      .mockRejectedValueOnce(httpError(404, { detail: 'No encontramos a esa persona entre las que cuidás.' }));
+    renderAt('/personas-que-cuido/5');
+    expect(await screen.findByRole('region', { name: 'Tratamientos activos' })).toBeInTheDocument();
+    fireEvent.focus(window);
+    expect(await screen.findByText('No encontramos a esa persona entre las que cuidás.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Tratamientos activos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Alertas de tomas sin registrar' })).not.toBeInTheDocument();
     expect(service.getCaredPerson).toHaveBeenCalledTimes(2);
   });
 

@@ -11,6 +11,7 @@ export interface UseCaregiversResult {
   reload: () => void;
   invite: (email: string, permissions: CaregiverPermissions) => Promise<CaregiverInvitation>;
   cancel: (id: number) => Promise<void>;
+  revoke: (id: number) => Promise<Caregiver>;
   /** HU22: what a caregiver can see. */
   updatePermissions: (id: number, permissions: CaregiverPermissions) => Promise<Caregiver>;
 }
@@ -83,5 +84,12 @@ export function useCaregivers(): UseCaregiversResult {
     return updated;
   }, []);
 
-  return { caregivers, isLoading, loadError, reload, invite, cancel, updatePermissions };
+  const revoke = useCallback(async (id: number) => {
+    const updated = await caregiverService.revokeCaregiver(id);
+    pendingChanges.current?.set(id, updated);
+    setCaregivers((current) => current.map((item) => (item.id === id ? updated : item)));
+    return updated;
+  }, []);
+
+  return { caregivers, isLoading, loadError, reload, invite, cancel, revoke, updatePermissions };
 }

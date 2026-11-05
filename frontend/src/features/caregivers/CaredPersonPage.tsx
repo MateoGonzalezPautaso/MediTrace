@@ -65,7 +65,7 @@ function CaredPersonContent({ id }: { id: number | null }) {
           {isLoading ? null : notFound ? (
             <div className="mt-8" role="alert">
               <Alert tone="error" title="No encontramos a esa persona entre las que cuidás.">
-                <p>Volvé a Personas que cuido para elegir a alguien de la lista.</p>
+                <p>Puede que ya no tengas acceso a esta información. Volvé a Personas que cuido para consultar los vínculos disponibles.</p>
               </Alert>
             </div>
           ) : loadError !== null ? (

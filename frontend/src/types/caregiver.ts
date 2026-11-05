@@ -12,7 +12,7 @@ export interface CaregiverPermissions {
 export type CaregiverPermission = keyof CaregiverPermissions;
 
 /** State of an invitation sent by the account («Mis cuidadores»). */
-export type CaregiverStatus = 'pending' | 'accepted' | 'declined';
+export type CaregiverStatus = 'pending' | 'accepted' | 'declined' | 'revoked';
 
 /** A person the account invited as caregiver (HU21). */
 export interface Caregiver {
@@ -24,6 +24,7 @@ export interface Caregiver {
   full_name: string | null;
   invited_at: string;
   responded_at: string | null;
+  revoked_at: string | null;
   permissions: CaregiverPermissions;
 }
 

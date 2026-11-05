@@ -17,6 +17,8 @@ from tests.integration.test_caregiver_permissions_api import (
     overview,
     permissions_url,
 )
+from tests.integration.test_caregiver_revocation_api import revoke_url
+from tests.integration.test_caregivers_api import CAREGIVER_EMAIL, INVITE_URL
 from tests.integration.test_dose_api import (  # noqa: F401  set_now is a fixture
     FROZEN_NOW,
     add_treatment,
@@ -51,7 +53,9 @@ def frozen_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 async def link(
-    client: AsyncClient, sent: Outbox, permissions: dict[str, bool] = ALERTS  # noqa: F811
+    client: AsyncClient,
+    sent: Outbox,  # noqa: F811
+    permissions: dict[str, bool] = ALERTS,
 ) -> tuple[dict[str, str], dict[str, str], int]:
     """``linked``, without the invitation email in the outbox."""
     result = await linked(client, permissions)
@@ -73,8 +77,87 @@ async def alerts_sent(db_session: AsyncSession) -> int:
     return await db_session.scalar(select(func.count()).select_from(CaregiverAlert)) or 0
 
 
+async def test_revocation_stops_new_alerts_and_hides_the_previous_ones(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
+) -> None:
+    owner, caregiver, link_id = await link(client, sent)
+    await with_channels(client, caregiver)
+    assert await dispatch(db_session) == 1
+    assert (await overview(client, caregiver, link_id))["dose_alerts"]
+    await client.post(revoke_url(link_id), headers=owner)
+    assert await dispatch(db_session, ALERT_NOW + timedelta(hours=5)) == 0
+    assert len(sent.pushes) == 1 and len(sent.emails) == 1
+    assert (
+        await client.get(f"/api/v1/caregivers/cared-people/{link_id}", headers=caregiver)
+    ).status_code == 404
+    # The historical record remains, but is no longer accessible to the caregiver.
+    assert await alerts_sent(db_session) == 1
+
+
+@pytest.mark.parametrize("reinvite", [False, True])
+async def test_a_selected_batch_is_discarded_if_its_grant_was_revoked(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+    reinvite: bool,
+) -> None:
+    owner, caregiver, link_id = await link(client, sent)
+    await with_channels(client, caregiver)
+    original = caregiver_alert_service._due_alerts
+
+    async def selected_before_revocation(
+        db: AsyncSession, now: datetime,
+    ) -> list[caregiver_alert_service.DueAlert]:
+        selected = await original(db, now)
+        assert selected
+        assert (await client.post(revoke_url(link_id), headers=owner)).status_code == 200
+        if reinvite:
+            assert (
+                await client.post(
+                    INVITE_URL,
+                    headers=owner,
+                    json={
+                        "email": CAREGIVER_EMAIL,
+                        "permissions": ALERTS,
+                    },
+                )
+            ).status_code == 201
+            assert (
+                await client.post(f"{INVITE_URL}/{link_id}/accept", headers=caregiver)
+            ).status_code == 200
+        sent.emails.clear()
+        return selected
+
+    monkeypatch.setattr(caregiver_alert_service, "_due_alerts", selected_before_revocation)
+    assert await dispatch(db_session) == 0
+    assert sent.pushes == [] and sent.emails == []
+    assert await alerts_sent(db_session) == 0
+
+
+async def test_a_new_invitation_does_not_expose_old_alerts_or_send_catch_up_alerts(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
+) -> None:
+    owner, caregiver, link_id = await link(client, sent)
+    assert await dispatch(db_session) == 1
+    await client.post(revoke_url(link_id), headers=owner)
+    await client.post(
+        INVITE_URL, headers=owner, json={"email": CAREGIVER_EMAIL, "permissions": ALERTS}
+    )
+    await client.post(f"{INVITE_URL}/{link_id}/accept", headers=caregiver)
+    assert (await overview(client, caregiver, link_id))["dose_alerts"] == []
+    assert await dispatch(db_session) == 0
+    assert await alerts_sent(db_session) == 1
+
+
 async def test_no_alert_unless_the_person_shares_them(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     everything_else = {**NOTHING, "upcoming_doses": True, "skipped_doses": True}
     _headers, caregiver, _link_id = await link(client, sent, everything_else)
@@ -86,7 +169,9 @@ async def test_no_alert_unless_the_person_shares_them(
 
 
 async def test_alerts_the_caregiver_once_about_a_dose_still_unregistered(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     _headers, caregiver, link_id = await link(client, sent)
     await with_channels(client, caregiver)
@@ -117,7 +202,9 @@ async def test_alerts_the_caregiver_once_about_a_dose_still_unregistered(
 
 
 async def test_no_alert_before_the_period_or_long_after_it(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     _headers, caregiver, _link_id = await link(client, sent)
     await with_channels(client, caregiver)
@@ -128,7 +215,9 @@ async def test_no_alert_before_the_period_or_long_after_it(
 
 
 async def test_no_alert_about_a_dose_already_registered(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     headers, caregiver, _link_id = await link(client, sent)
     await with_channels(client, caregiver)
@@ -140,7 +229,9 @@ async def test_no_alert_about_a_dose_already_registered(
 
 
 async def test_the_alert_shows_the_status_once_the_person_registers_the_dose(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     headers, caregiver, link_id = await link(client, sent)
     await dispatch(db_session)
@@ -161,7 +252,9 @@ async def test_the_alert_shows_the_status_once_the_person_registers_the_dose(
 
 
 async def test_the_alert_is_kept_without_channels_and_sent_nowhere(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     _headers, caregiver, link_id = await link(client, sent)
 
@@ -172,7 +265,9 @@ async def test_the_alert_is_kept_without_channels_and_sent_nowhere(
 
 
 async def test_a_postponed_dose_is_alerted_after_its_new_time(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     headers, caregiver, link_id = await link(client, sent)
     await with_channels(client, caregiver)
@@ -191,7 +286,9 @@ async def test_a_postponed_dose_is_alerted_after_its_new_time(
 
 
 async def test_no_alert_while_the_person_has_no_standing_consent(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     headers, caregiver, _link_id = await link(client, sent)
     await with_channels(client, caregiver)
@@ -203,7 +300,9 @@ async def test_no_alert_while_the_person_has_no_standing_consent(
 
 
 async def test_stops_when_the_person_stops_sharing_the_alerts(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     headers, caregiver, link_id = await link(client, sent)
     await with_channels(client, caregiver)
@@ -219,7 +318,9 @@ async def test_stops_when_the_person_stops_sharing_the_alerts(
 
 
 async def test_each_alert_is_in_the_activity_of_the_person(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     _headers, _caregiver, link_id = await link(client, sent)
 
@@ -236,7 +337,9 @@ async def test_each_alert_is_in_the_activity_of_the_person(
 
 
 async def test_doses_of_the_same_time_go_in_one_alert(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     headers, caregiver, _link_id = await link(client, sent)
     await add_treatment(client, headers, name="Metformina", times=["08:00", "16:00", "00:00"])
@@ -251,7 +354,9 @@ async def test_doses_of_the_same_time_go_in_one_alert(
 
 
 async def test_the_doses_of_a_person_who_shares_alerts_keep_being_generated(
-    client: AsyncClient, db_session: AsyncSession, sent: Outbox  # noqa: F811
+    client: AsyncClient,
+    db_session: AsyncSession,
+    sent: Outbox,  # noqa: F811
 ) -> None:
     headers, _caregiver, _link_id = await link(client, sent)
     later = FROZEN_NOW + timedelta(days=20)

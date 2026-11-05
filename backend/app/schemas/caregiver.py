@@ -100,7 +100,7 @@ class CaregiverRead(BaseModel):
 
     id: int
     status: CaregiverLinkStatus = Field(
-        description="`pending` (falta que acepte), `accepted` o `declined` (no aceptó)."
+        description="`pending`, `accepted`, `declined` o `revoked` (acceso revocado)."
     )
     email: str = Field(description="Correo al que se envió la invitación.")
     full_name: str | None = Field(
@@ -108,6 +108,7 @@ class CaregiverRead(BaseModel):
     )
     invited_at: datetime
     responded_at: datetime | None = None
+    revoked_at: datetime | None = Field(default=None, description="Cuándo se revocó el acceso.")
     permissions: CaregiverPermissions = Field(description="Qué puede ver (HU22).")
 
 

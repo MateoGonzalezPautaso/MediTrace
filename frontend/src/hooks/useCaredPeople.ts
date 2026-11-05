@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import * as caregiverService from '../services/caregiverService';
 import { extractErrorMessage } from '../services/errors';
 import type { CaredPerson } from '../types/caregiver';
+import { useRefreshOnFocus } from './useRefreshOnFocus';
 
 export interface UseCaredPeopleResult {
   people: CaredPerson[];
@@ -39,10 +40,13 @@ export function useCaredPeople(): UseCaredPeopleResult {
   }, [reloadKey]);
 
   const reload = useCallback(() => {
+    setPeople([]);
     setIsLoading(true);
     setLoadError(null);
     setReloadKey((current) => current + 1);
   }, []);
+
+  useRefreshOnFocus(reload);
 
   const accept = useCallback(async (id: number) => {
     const accepted = await caregiverService.acceptInvitation(id);

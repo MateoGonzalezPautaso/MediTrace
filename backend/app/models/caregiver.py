@@ -33,6 +33,7 @@ class CaregiverLinkStatus(StrEnum):
     PENDING = "pending"
     ACCEPTED = "accepted"
     DECLINED = "declined"
+    REVOKED = "revoked"
 
 
 class CaregiverPermission(StrEnum):
@@ -70,13 +71,13 @@ class CaregiverLink(Base):
     __table_args__ = (
         UniqueConstraint("patient_id", "invited_email", name="uq_caregiver_links_patient_email"),
         CheckConstraint(
-            "status IN ('pending', 'accepted', 'declined')",
+            "status IN ('pending', 'accepted', 'declined', 'revoked')",
             name="ck_caregiver_links_status",
         ),
-        # The caregiver's account is known exactly when the invitation was accepted.
+        # Keep the former caregiver's identity after revocation.
         CheckConstraint(
-            "(status = 'accepted' AND caregiver_id IS NOT NULL) OR "
-            "(status <> 'accepted' AND caregiver_id IS NULL)",
+            "(status IN ('accepted', 'revoked') AND caregiver_id IS NOT NULL) OR "
+            "(status IN ('pending', 'declined') AND caregiver_id IS NULL)",
             name="ck_caregiver_links_caregiver",
         ),
         # A pending invitation has no answer yet.
@@ -86,6 +87,14 @@ class CaregiverLink(Base):
             name="ck_caregiver_links_responded_at",
         ),
         CheckConstraint("caregiver_id <> patient_id", name="ck_caregiver_links_not_self"),
+        CheckConstraint("generation > 0", name="ck_caregiver_links_generation"),
+        CheckConstraint(
+            "(status = 'revoked' AND revoked_at IS NOT NULL AND "
+            "share_active_treatments = false AND share_upcoming_doses = false AND "
+            "share_skipped_doses = false AND share_stock = false AND share_dose_alerts = false) OR "
+            "(status <> 'revoked' AND revoked_at IS NULL)",
+            name="ck_caregiver_links_revoked",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -124,6 +133,9 @@ class CaregiverLink(Base):
     share_dose_alerts: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A new invitation never inherits queued work or alerts from an earlier grant.
+    generation: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
 
     def shares(self, permission: CaregiverPermission) -> bool:
         return bool(getattr(self, f"share_{permission.value}"))
@@ -136,7 +148,7 @@ class CaregiverAlert(Base):
     """One alert to a caregiver about a dose that stayed unregistered (HU24).
 
     ``due_at`` is when the dose was due: its time, or the time it was postponed
-    to. The unique ``(link_id, dose_id, due_at)`` is the claim, as in the
+    to. The unique ``(link_id, generation, dose_id, due_at)`` is the claim, as in the
     reminders: whoever inserts the row sends that alert, so it goes out once.
     Postponing the dose again gives it a new ``due_at``, and so a new alert if it
     stays unregistered again.
@@ -149,7 +161,13 @@ class CaregiverAlert(Base):
     """
 
     __tablename__ = "caregiver_alerts"
-    __table_args__ = (UniqueConstraint("link_id", "dose_id", "due_at"),)
+    __table_args__ = (
+        UniqueConstraint(
+            "link_id", "generation", "dose_id", "due_at",
+            name="uq_caregiver_alerts_link_generation_dose_due",
+        ),
+        CheckConstraint("generation > 0", name="ck_caregiver_alerts_generation"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # No index of its own: the unique (link_id, dose_id, due_at) starts with it.
@@ -168,3 +186,4 @@ class CaregiverAlert(Base):
     email_delivered: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false"
     )
+    generation: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")

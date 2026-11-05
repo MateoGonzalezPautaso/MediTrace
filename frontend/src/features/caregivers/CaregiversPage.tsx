@@ -26,7 +26,7 @@ function invitationNotice(invitation: CaregiverInvitation): Notice {
 
 /** «Mis cuidadores» (HU21, HU22): invite a trusted person, follow each invitation and choose what each one sees. */
 export function CaregiversPage() {
-  const { caregivers, isLoading, loadError, reload, invite, cancel, updatePermissions } = useCaregivers();
+  const { caregivers, isLoading, loadError, reload, invite, cancel, revoke, updatePermissions } = useCaregivers();
   const [notice, setNotice] = useState<Notice | null>(null);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
   const formSectionRef = useRef<HTMLElement>(null);
@@ -73,6 +73,16 @@ export function CaregiversPage() {
     });
     // The item no longer exists, so the focus goes to the list heading.
     listHeadingRef.current?.focus();
+  }
+
+  async function handleRevoke(caregiver: Caregiver): Promise<void> {
+    setNotice(null);
+    const updated = await revoke(caregiver.id);
+    setNotice({
+      title: `Revocaste el acceso de ${updated.full_name ?? updated.email}.`,
+      detail: 'Ya no puede consultar tu información ni recibir nuevas alertas sobre tus tomas. Para compartir de nuevo, tenés que volver a invitar a esa persona y esperar que acepte.',
+      tone: 'success',
+    });
   }
 
   return (
@@ -137,6 +147,7 @@ export function CaregiversPage() {
                   key={caregiver.id}
                   caregiver={caregiver}
                   onCancel={handleCancel}
+                  onRevoke={handleRevoke}
                   onReinvite={handleReinvite}
                   onUpdatePermissions={handleUpdatePermissions}
                 />
