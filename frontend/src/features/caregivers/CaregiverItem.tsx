@@ -14,6 +14,7 @@ import { samePermissions, sharedSummary } from './permissions';
 export interface CaregiverItemProps {
   caregiver: Caregiver;
   onCancel: (caregiver: Caregiver) => Promise<void>;
+  onRevoke: (caregiver: Caregiver) => Promise<void>;
   onReinvite: (caregiver: Caregiver) => Promise<void>;
   onUpdatePermissions: (caregiver: Caregiver, permissions: CaregiverPermissions) => Promise<void>;
 }
@@ -35,10 +36,12 @@ const STATUS = {
   pending: { icon: Clock, label: 'Invitación pendiente' },
   accepted: { icon: UserCheck, label: 'Es tu cuidador' },
   declined: { icon: UserX, label: 'No aceptó la invitación' },
+  revoked: { icon: UserX, label: 'Acceso revocado' },
 } as const;
 
-export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermissions }: CaregiverItemProps) {
-  const [isConfirming, setIsConfirming] = useState(false);
+export function CaregiverItem({ caregiver, onCancel, onRevoke, onReinvite, onUpdatePermissions }: CaregiverItemProps) {
+  const [confirmation, setConfirmation] = useState<'cancel' | 'revoke' | null>(null);
+  const isConfirming = confirmation !== null;
   const [draft, setDraft] = useState<CaregiverPermissions | null>(null);
   const [isWorking, setIsWorking] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -59,10 +62,11 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermiss
       // Start on the safe option.
       itemRef.current?.querySelector<HTMLButtonElement>('[data-action="keep"]')?.focus();
     } else if (wasConfirming.current && failureCount === 0) {
-      itemRef.current?.querySelector<HTMLButtonElement>('[data-action="cancel"]')?.focus();
+      const action = caregiver.status === 'revoked' ? 'reinvite' : caregiver.status === 'accepted' ? 'revoke' : 'cancel';
+      itemRef.current?.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)?.focus();
     }
     wasConfirming.current = isConfirming;
-  }, [isConfirming, failureCount]);
+  }, [isConfirming, failureCount, caregiver.status]);
 
   useEffect(() => {
     if (isEditing) {
@@ -118,10 +122,11 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermiss
     setRequiresConsent(false);
     try {
       await action();
+      setConfirmation(null);
     } catch (error) {
       setActionError(extractErrorMessage(error));
       setRequiresConsent(isConsentRequiredError(error));
-      setIsConfirming(false);
+      setConfirmation(null);
       setFailureCount((current) => current + 1);
     } finally {
       setIsWorking(false);
@@ -141,7 +146,9 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermiss
               ? `Le enviaste la invitación el ${formatDay(caregiver.invited_at)}. Tiene que aceptarla desde su cuenta.`
               : caregiver.status === 'accepted'
                 ? `Aceptó el ${formatDay(caregiver.responded_at ?? caregiver.invited_at)}.`
-                : `Respondió el ${formatDay(caregiver.responded_at ?? caregiver.invited_at)}. Podés volver a invitar a esa persona.`}
+                : caregiver.status === 'revoked'
+                  ? `Revocaste el acceso el ${formatDay(caregiver.revoked_at ?? caregiver.responded_at ?? caregiver.invited_at)}. Ya no puede consultar tu información ni recibir nuevas alertas sobre tus tomas.`
+                  : `Respondió el ${formatDay(caregiver.responded_at ?? caregiver.invited_at)}. Podés volver a invitar a esa persona.`}
           </p>
           {permissionsLine !== null ? <p className="mt-2 text-sm">{permissionsLine}</p> : null}
         </div>
@@ -191,23 +198,25 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermiss
       ) : isConfirming ? (
         <div
           role="group"
-          aria-label={`Confirmar la cancelación de la invitación a ${caregiver.email}`}
+          aria-label={confirmation === 'revoke' ? `Confirmar la revocación del acceso de ${title}` : `Confirmar la cancelación de la invitación a ${caregiver.email}`}
           onKeyDown={(event) => {
             if (event.key === 'Escape' && !isWorking) {
               event.preventDefault();
-              setIsConfirming(false);
+              setConfirmation(null);
             }
           }}
           className="caregiver-confirmation"
         >
-          <p className="font-semibold">¿Querés cancelar la invitación a {caregiver.email}?</p>
-          <p className="text-sm">Va a dejar de verla. Si cambiás de idea, podés invitarla de nuevo.</p>
+          <p className="font-semibold">{confirmation === 'revoke' ? `¿Querés revocar el acceso de ${title}?` : `¿Querés cancelar la invitación a ${caregiver.email}?`}</p>
+          <p className="text-sm">{confirmation === 'revoke'
+            ? 'Dejará de consultar tu información y de recibir nuevas alertas sobre tus tomas. Para compartir de nuevo, vas a tener que invitar a esa persona y esperar que acepte.'
+            : 'Va a dejar de verla. Si cambiás de idea, podés invitarla de nuevo.'}</p>
           <div className="flex flex-wrap gap-3">
-            <Button appearance="brand" data-action="keep" variant="secondary" disabled={isWorking} onClick={() => setIsConfirming(false)}>
-              No, mantenerla
+            <Button appearance="brand" data-action="keep" variant="secondary" disabled={isWorking} onClick={() => setConfirmation(null)}>
+              {confirmation === 'revoke' ? 'No, mantener el acceso' : 'No, mantenerla'}
             </Button>
-            <Button appearance="brand" className="bg-danger hover:bg-danger" disabled={isWorking} onClick={() => void run(() => onCancel(caregiver))}>
-              {isWorking ? 'Cancelando…' : 'Sí, cancelar'}
+            <Button appearance="brand" className="bg-danger hover:bg-danger" disabled={isWorking} onClick={() => void run(() => confirmation === 'revoke' ? onRevoke(caregiver) : onCancel(caregiver))}>
+              {confirmation === 'revoke' ? (isWorking ? 'Revocando…' : 'Sí, revocar acceso') : (isWorking ? 'Cancelando…' : 'Sí, cancelar')}
             </Button>
           </div>
         </div>
@@ -222,7 +231,7 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermiss
             onClick={() => {
               setActionError(null);
               setFailureCount(0);
-              setIsConfirming(true);
+              setConfirmation('cancel');
             }}
           >
             <X className="size-4 shrink-0" aria-hidden="true" />
@@ -230,11 +239,19 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermiss
           </Button>
         </div>
       ) : caregiver.status === 'accepted' ? (
-        <div className="caregiver-item-actions">{permissionsButton}</div>
-      ) : caregiver.status === 'declined' ? (
+        <div className="caregiver-item-actions">
+          {permissionsButton}
+          <Button appearance="brand" data-action="revoke" variant="secondary" disabled={isWorking}
+            aria-label={`Revocar el acceso de ${title}`}
+            onClick={() => { setActionError(null); setFailureCount(0); setConfirmation('revoke'); }}>
+            <UserX className="size-4 shrink-0" aria-hidden="true" />Revocar acceso
+          </Button>
+        </div>
+      ) : caregiver.status === 'declined' || caregiver.status === 'revoked' ? (
         <div className="caregiver-item-actions">
           <Button
             appearance="brand"
+            data-action="reinvite"
             variant="secondary"
             disabled={isWorking}
             aria-label={`Volver a invitar a ${caregiver.email}`}
@@ -243,7 +260,7 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermiss
             <RotateCcw className="size-4 shrink-0" aria-hidden="true" />
             {isWorking ? 'Enviando…' : 'Volver a invitar'}
           </Button>
-          <Button
+          {caregiver.status === 'declined' ? <Button
             appearance="brand"
             variant="secondary"
             disabled={isWorking}
@@ -252,7 +269,7 @@ export function CaregiverItem({ caregiver, onCancel, onReinvite, onUpdatePermiss
           >
             <Trash2 className="size-4 shrink-0" aria-hidden="true" />
             Quitar de la lista
-          </Button>
+          </Button> : null}
         </div>
       ) : null}
     </li>

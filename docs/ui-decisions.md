@@ -641,3 +641,10 @@ Capturas y reporte en `/tmp/meditrace-navigation-icons/`, fuera de Git.
 - **Resumen en palabras:** cada tarjeta dice qué comparte («Puede ver: Tratamientos activos y Próximas tomas.») o que no ve nada. La invitación que recibe el cuidador dice qué le compartiría antes de aceptar.
 - **«Lo que te comparte»** (`/personas-que-cuido/:id`): sin wireframe. Dentro del menú privado bajo «Personas que cuido», con «Volver a Personas que cuido», el nombre como título y «Actualizar» para leerlo de nuevo. Una tarjeta por categoría compartida (dos columnas desde 52 rem, una en celular); las próximas tomas se agrupan por día. Abajo, en una línea, lo que no comparte. Stock compartido muestra que MediTrace todavía no lo registra. Si la persona no tiene el consentimiento vigente, un aviso informativo en vez de las tarjetas.
 - **Privacidad visible:** el texto de «Otro» de una omisión no se muestra; solo el motivo elegido.
+
+### Revocación de cuidadores (HU23) — 5 de noviembre de 2026
+
+- En Mis cuidadores se agrega «Revocar acceso» a las tarjetas aceptadas, también si no tienen categorías. Se conserva la composición y los componentes actuales; no se modifican tokens ni navegación.
+- La confirmación vive dentro de la tarjeta y explica el corte de consultas y nuevas alertas, junto con la necesidad de otra invitación y aceptación para compartir nuevamente. El foco empieza en «No, mantener el acceso»; Escape cancela. Los controles se deshabilitan durante el envío y un error recibe foco.
+- Tras guardar se muestra «Acceso revocado» con ícono, fecha y confirmación anunciada. Se conserva la tarjeta; la acción disponible pasa a «Volver a invitar», donde se devuelve el foco. Una revocación no se presenta como cancelación de invitación.
+- Las vistas Personas que cuido y Lo que te comparte revalidan al volver a la pestaña. Ante un rechazo se retira la información previa y se muestra un mensaje compatible con vínculo inexistente o acceso no disponible.

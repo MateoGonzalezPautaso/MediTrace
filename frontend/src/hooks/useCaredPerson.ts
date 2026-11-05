@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import * as caregiverService from '../services/caregiverService';
 import { extractErrorMessage, getErrorStatus } from '../services/errors';
 import type { CaredPersonOverview } from '../types/caregiver';
+import { useRefreshOnFocus } from './useRefreshOnFocus';
 
 export interface UseCaredPersonResult {
   person: CaredPersonOverview | null;
@@ -48,11 +49,14 @@ export function useCaredPerson(id: number | null): UseCaredPersonResult {
   }, [id, reloadKey]);
 
   const reload = useCallback(() => {
+    setPerson(null);
     setIsLoading(true);
     setLoadError(null);
     setNotFound(false);
     setReloadKey((current) => current + 1);
   }, []);
+
+  useRefreshOnFocus(reload);
 
   return { person, isLoading, notFound, loadError, reload };
 }

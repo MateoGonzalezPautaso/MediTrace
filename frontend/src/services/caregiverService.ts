@@ -32,6 +32,12 @@ export async function cancelInvitation(id: number): Promise<void> {
   await api.delete(`/caregivers/invitations/${id}`);
 }
 
+/** HU23: revoke this relationship without closing the caregiver's account. */
+export async function revokeCaregiver(id: number): Promise<Caregiver> {
+  const response = await api.post<Caregiver>(`/caregivers/${id}/revoke`);
+  return response.data;
+}
+
 export async function listCaredPeople(): Promise<CaredPerson[]> {
   const response = await api.get<CaredPerson[]>('/caregivers/cared-people');
   return response.data;
