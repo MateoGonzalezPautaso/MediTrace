@@ -56,7 +56,7 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 
 `MedicationRead` incluye el stock (HU18): `stock_quantity` es la cantidad de unidades disponible, con hasta 3 decimales y mínimo 0, o `null` si la persona todavía no la indicó; `stock_updated_at` es cuándo se indicó o modificó por última vez, en UTC, o `null` si no hay stock informado. `0` significa que no le queda ninguna unidad y no es lo mismo que `null`. El valor es el actual: la API no guarda un historial de ajustes.
 
-El stock se puede mandar en el alta (`stock_quantity`, opcional) y en el PATCH. En el PATCH, `stock_quantity: null` vuelve a dejarlo «sin informar». Cambiar solo el stock se permite aunque el medicamento esté en un tratamiento activo; cambiar nombre o presentación sigue respondiendo `409` en ese caso, y si el cuerpo trae las dos cosas se rechaza entero. La cantidad no se descuenta al registrar una toma: eso corresponde a HU19.
+El stock se puede mandar en el alta (`stock_quantity`, opcional) y en el PATCH. En el PATCH, `stock_quantity: null` vuelve a dejarlo «sin informar». Cambiar solo el stock se permite aunque el medicamento esté en un tratamiento activo; cambiar nombre o presentación sigue respondiendo `409` en ese caso, y si el cuerpo trae las dos cosas se rechaza entero. Desde HU19, registrar una toma realizada descuenta sus unidades disponibles, con mínimo cero; el stock sin informar permanece nulo. `stock_updated_at` incluye cambios manuales y automáticos.
 
 ```json
 {

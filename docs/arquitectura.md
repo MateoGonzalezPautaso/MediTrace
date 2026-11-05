@@ -128,6 +128,16 @@ En el frontend:
 - El frontend detecta ese código con `isConsentRequiredError` y muestra un enlace a `/privacidad`; aceptar sigue siendo una acción explícita.
 - **Revocación (HU03):** el aviso público (`GET /consent/notice`) incluye `revocation_consequences` y `revocation_options`. `/privacidad` muestra las consecuencias y las opciones antes de confirmar la revocación, y la respuesta de `POST /consent/revoke` las repite.
 
+## Stock automático (HU19)
+
+`dose_stock_service` aplica los movimientos de inventario dentro de la transacción
+de registro de toma. La toma conserva la cantidad descontada para revertir solo
+ese movimiento al corregirla a omitida. El medicamento se bloquea y refresca
+antes de calcular el saldo; dos tomas del mismo medicamento y una corrección
+manual se serializan sobre esa fila. Stock, auditoría y alerta de reposición
+se confirman juntos, sin descuentos durante las lecturas o los recordatorios.
+Contrato y decisiones: [HU19](hu19-stock-automatico.md).
+
 ## Límite de intentos
 
 - Ventana deslizante en memoria (`app/core/rate_limit.py`), por proceso: con varios workers o réplicas el límite se multiplica y habría que pasar a un almacén compartido.

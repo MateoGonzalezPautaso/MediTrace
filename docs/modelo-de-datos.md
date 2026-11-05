@@ -359,8 +359,18 @@ devuelve el valor vigente y su última actualización; no se guarda un historial
 ajustes, y cada cambio manual deja un evento `medication_stock_updated` con el id
 del medicamento, nunca la cantidad.
 
-Registrar una toma realizada u omitida no modifica el stock en esta historia.
-Ese descuento, y la alerta de reposición, son HU19 y HU20.
+HU18 introdujo el valor manual. Desde HU19, una toma realizada descuenta stock;
+una omitida o pospuesta no descuenta. Las alertas de reposición corresponden a HU20.
+
+Migración `0018_dose_stock_deduction.py`: agrega al final de `doses` la columna
+`stock_deducted_quantity`, `numeric(12,3)` no nula con default cero. Guarda las
+unidades realmente descontadas; con stock insuficiente puede ser menor que la
+cantidad tomada. `ck_dose_stock_deducted` exige un valor no negativo y, si es
+positivo, estado realizado, medicamento y cantidad fijados, y descuento no mayor
+que la cantidad de la toma. Las filas anteriores quedan en cero sin modificar
+stock. Una corrección a omitida devuelve ese descuento y lo limpia. No se
+descarta esta columna en downgrade mientras haya descuentos positivos.
+Reglas de corrección manual y transacciones: [HU19](hu19-stock-automatico.md).
 
 El downgrade a 0009 se rechaza si algún medicamento tiene stock informado; no
 descarta valores para volver al esquema anterior.
