@@ -70,6 +70,9 @@ class Settings(BaseSettings):
     register_rate_window_seconds: int = Field(default=600, ge=1)
     refresh_rate_limit: int = Field(default=30, ge=1)
     refresh_rate_window_seconds: int = Field(default=60, ge=1)
+    # Photo reading is CPU-bound: a per-user cap keeps one account from hogging OCR.
+    ocr_rate_limit: int = Field(default=10, ge=1)
+    ocr_rate_window_seconds: int = Field(default=60, ge=1)
 
     # Where the person opens the app: links in the reminders point here.
     frontend_url: str = "http://localhost:5173"

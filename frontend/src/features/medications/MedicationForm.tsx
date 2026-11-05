@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, Ref } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -9,6 +9,7 @@ import { useMedicationForm } from '../../hooks/useMedicationForm';
 import type { MedicationFormValues } from '../../hooks/useMedicationForm';
 import type { MedicationPayload } from '../../types/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
+import type { ScanProposal } from '../../types/medicationScan';
 
 export interface MedicationFormProps {
   label: string;
@@ -17,6 +18,8 @@ export interface MedicationFormProps {
   initialValues?: MedicationFormValues;
   resetOnSuccess?: boolean;
   focusOnMount?: boolean;
+    /** Values read from a photo of the box. Only the fields that are not null are applied. */
+  suggestion?: ScanProposal | null;
   /**
    * Name and presentation come from the shared catalog: show them without
    * allowing changes, so only the personal stock can be edited (HU18).
@@ -34,6 +37,7 @@ export function MedicationForm({
   resetOnSuccess = false,
   focusOnMount = false,
   profileReadOnly = false,
+  suggestion,
   onSubmit,
   onCancel,
 }: MedicationFormProps) {
@@ -81,6 +85,13 @@ export function MedicationForm({
       nameRef.current?.focus();
     }
   }, [resetOnSuccess, successCount]);
+
+  // A photo proposal fills name and presentation without touching stock or threshold.
+  useEffect(() => {
+    if (!suggestion) return;
+    if (suggestion.name !== null) handleChange('name', suggestion.name);
+    if (suggestion.presentation !== null) handleChange('presentation', suggestion.presentation);
+  }, [suggestion, handleChange]);
 
   // Escape cancels an edition, like its "Cancelar" button.
   function handleKeyDown(event: KeyboardEvent<HTMLFormElement>) {
@@ -168,7 +179,7 @@ export function MedicationForm({
 
       <div aria-live="assertive" className="medication-form-feedback">
         {formError !== null ? (
-          <Alert tone="error" title={formError} focusRef={formErrorRef}>
+          <Alert tone="error" title={formError} focusRef={formErrorRef as Ref<HTMLDivElement>}>
             {requiresConsent ? <ConsentRequiredLink /> : null}
           </Alert>
         ) : null}

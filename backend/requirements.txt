@@ -19,3 +19,10 @@ apscheduler==3.11.3
 # Web Push with VAPID: encrypts the reminder for each browser and signs the request
 # to its push service. Brings requests and cryptography.
 pywebpush==2.5.0
+# OCR of medication box photos (HU32). pytesseract is only a wrapper: it needs the
+# Tesseract binary and its Spanish language data installed in the system (see the
+# Dockerfile). Pillow validates and normalises the upload before OCR.
+pytesseract==0.3.13
+pillow==12.3.0
+# Required by FastAPI to read file uploads (UploadFile / multipart/form-data).
+python-multipart==0.0.33
