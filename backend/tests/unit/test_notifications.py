@@ -2,6 +2,7 @@
 
 import json
 import smtplib
+import uuid
 from collections.abc import Iterator
 from decimal import Decimal
 from types import SimpleNamespace
@@ -13,6 +14,7 @@ from pywebpush import WebPushException
 
 from app.core.config import Settings, get_settings
 from app.services import notifications
+from app.services.caregiver_alert_service import DueAlert, build_alert_message
 from app.services.notifications import PushOutcome, PushTarget
 from app.services.reminder_service import (
     DueDose,
@@ -195,3 +197,28 @@ async def test_push_payload_carries_title_body_and_path(monkeypatch: pytest.Monk
         "tag": "meditrace-toma-7",
     }
     assert captured["subscription_info"]["endpoint"] == TARGET.endpoint
+
+
+def test_caregiver_alert_without_a_recent_connection_says_so() -> None:
+    alert = DueAlert(
+        link_id=3,
+        patient_id=uuid.uuid4(),
+        caregiver_id=uuid.uuid4(),
+        patient_name="Paciente\nDemo",
+        patient_timezone="America/Argentina/Buenos_Aires",
+        dose_id=7,
+        scheduled_at=FROZEN_NOW,
+        due_at=FROZEN_NOW,
+        medication_name="Medicamento Demo",
+        presentation="Comprimidos 500 mg",
+        quantity=Decimal("1.000"),
+    )
+
+    message = build_alert_message([alert], None)
+
+    # A name is one line: it goes in the email subject.
+    assert message.email_subject == "Una toma de Paciente Demo sigue sin registrar"
+    assert "No tenemos registro de que el MediTrace de Paciente Demo" in " ".join(
+        message.email_paragraphs
+    )
+    assert message.path == "/personas-que-cuido/3"

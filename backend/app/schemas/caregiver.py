@@ -22,6 +22,7 @@ class CaregiverPermissions(BaseModel):
                 "upcoming_doses": True,
                 "skipped_doses": False,
                 "stock": False,
+                "dose_alerts": True,
             }
         },
     )
@@ -50,6 +51,15 @@ class CaregiverPermissions(BaseModel):
         description=(
             "El stock de los medicamentos. Se guarda la elección, pero MediTrace todavía "
             "no registra stock (HU18): hasta entonces el cuidador no ve nada de esto."
+        ),
+    )
+    dose_alerts: StrictBool = Field(
+        default=False,
+        title="Alertas de tomas sin registrar",
+        description=(
+            "Un aviso al cuidador cuando una toma sigue sin registrar un tiempo después "
+            "de su horario (HU24), por las notificaciones y el correo que el cuidador "
+            "tenga activados. Nombra el medicamento y la hora de la toma."
         ),
     )
 
@@ -163,6 +173,39 @@ class SharedDose(BaseModel):
     )
 
 
+class CaregiverAlertRead(BaseModel):
+    """An alert sent to the caregiver about a dose that stayed unregistered (HU24).
+
+    The status is the current one, not the one at the time of the alert: if the
+    person registered the dose afterwards, it says so.
+    """
+
+    id: int
+    alerted_at: datetime = Field(description="Cuándo se envió la alerta.")
+    scheduled_at: datetime
+    local_date: date = Field(description="Día de la toma en la zona horaria de la persona.")
+    local_time: str = Field(description="Horario en HH:MM, en la zona horaria de la persona.")
+    postponed_to: str | None = Field(
+        default=None,
+        description="Si la había pospuesto, la hora (HH:MM) a la que la pospuso.",
+    )
+    medication_name: str
+    presentation: str
+    quantity: Decimal
+    status: DoseStatus = Field(description="Estado actual de la toma.")
+    status_label: str
+    registered_at: datetime | None = Field(
+        default=None, description="Cuándo la persona registró la toma, si ya lo hizo."
+    )
+    last_sync_at: datetime | None = Field(
+        default=None,
+        description=(
+            "Última vez que el MediTrace de la persona se conectó antes de la alerta. "
+            "Vacío si no hay registro de los últimos días."
+        ),
+    )
+
+
 class CaredPersonOverview(BaseModel):
     """What a caregiver can see of a person they care for (HU22).
 
@@ -188,4 +231,10 @@ class CaredPersonOverview(BaseModel):
     )
     skipped_doses: list[SharedDose] | None = Field(
         default=None, description="Omitidas en los últimos 30 días, la más reciente primero."
+    )
+    dose_alerts: list[CaregiverAlertRead] | None = Field(
+        default=None,
+        description=(
+            "Alertas de tomas sin registrar de los últimos 7 días, la más reciente primero."
+        ),
     )

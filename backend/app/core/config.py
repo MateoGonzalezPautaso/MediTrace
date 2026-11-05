@@ -92,6 +92,12 @@ class Settings(BaseSettings):
     # so each account can send at most this many per window.
     caregiver_invite_rate_limit: int = Field(default=10, ge=1)
     caregiver_invite_rate_window_seconds: int = Field(default=3600, ge=1)
+    # Alerts to the caregiver (HU24): a dose still unregistered
+    # ``caregiver_alert_after_minutes`` after it was due. One more than
+    # ``caregiver_alert_grace_minutes`` late (the server was down, or the patient
+    # shared the alerts just now) is not alerted any more: it would be old news.
+    caregiver_alert_after_minutes: int = Field(default=60, ge=1)
+    caregiver_alert_grace_minutes: int = Field(default=120, ge=1)
 
     # Web Push (VAPID). Without both keys the browser notifications are reported
     # as unavailable. Generate them with ``python scripts/generate_vapid_keys.py``.
