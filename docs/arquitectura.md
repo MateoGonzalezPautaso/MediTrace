@@ -66,8 +66,8 @@ frontend/src/
 ├── services/               api.ts (cliente Axios + interceptores), accessTokenStore, refreshLock,
 │                           errors.ts y un servicio por recurso
 ├── hooks/                  lógica de formularios y datos (useMedications, useTreatmentForm, …)
-├── features/               pantallas por dominio: auth, home, agenda, doses, medications, treatments, privacy, caregivers
-│                           (stock y summary, con solo `.gitkeep`, están reservadas; el registro de tomas vive en agenda)
+├── features/               pantallas por dominio: auth, home, agenda, doses, medications, treatments, privacy, caregivers,
+│                           summary (stock, con solo `.gitkeep`, está reservada; el registro de tomas vive en agenda)
 ├── components/accessibility/ reservada (.gitkeep)
 ├── components/layout/      MainLayout, ProtectedRoute
 ├── components/ui/          Button, TextField, TimeField, Alert, ConsentCheckbox
