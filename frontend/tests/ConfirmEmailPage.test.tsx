@@ -15,7 +15,7 @@ vi.mock('../src/services/reminderService', () => service);
 function renderAt(url: string, status: AuthStatus = 'unauthenticated') {
   return render(
     <StrictMode>
-      <AuthContext.Provider value={{ status, user: null, login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn() }}>
+      <AuthContext.Provider value={{ status, user: null, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
         <MemoryRouter initialEntries={[url]}>
           <Routes><Route path="/confirmar-correo" element={<ConfirmEmailPage />} /></Routes>
         </MemoryRouter>

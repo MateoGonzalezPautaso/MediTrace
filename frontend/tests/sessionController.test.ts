@@ -15,6 +15,8 @@ import { REFRESH_LOCK_NAME, withRefreshLock } from '../src/services/refreshLock'
 const refreshSessionMock = vi.hoisted(() => vi.fn());
 const loginUserMock = vi.hoisted(() => vi.fn());
 const logoutUserMock = vi.hoisted(() => vi.fn());
+const deleteAccountMock = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/userDataService', () => ({ requestAccountDeletion: deleteAccountMock }));
 
 vi.mock('../src/services/authService', () => ({
   refreshSession: refreshSessionMock,
@@ -344,5 +346,58 @@ describe('withRefreshLock', () => {
   it('runs the refresh directly when the browser has no Web Locks', async () => {
     expect('locks' in navigator).toBe(false);
     await expect(withRefreshLock(async () => 'renewed')).resolves.toBe('renewed');
+  });
+});
+
+
+describe('hard account deletion', () => {
+  const payload = { password: 'Synthetic#2026', confirmed: true, policy_version: '1.0' };
+
+  it('ends the session only after success, stops renewal and cleans browser ownership', async () => {
+    await startAuthenticated();
+    deleteAccountMock.mockResolvedValue({ completed_at: '2026-11-06T12:00:00Z' });
+    await controller.deleteAccount(payload);
+    expect(deleteAccountMock).toHaveBeenLastCalledWith(payload);
+    expect(controller.status).toBe('unauthenticated');
+    expect(getAccessToken()).toBeNull();
+    expect(snapshots.at(-1)?.accountDeleted).toBe(true);
+    expect(rememberPushOwnerMock).toHaveBeenLastCalledWith(null);
+    expect(logoutUserMock).not.toHaveBeenCalled();
+    const count = refreshSessionMock.mock.calls.length;
+    await vi.advanceTimersByTimeAsync(RENEWAL_DELAY_MS * 2);
+    expect(refreshSessionMock).toHaveBeenCalledTimes(count);
+  });
+
+  it('discards a refresh that resolves after deletion', async () => {
+    await startAuthenticated();
+    const refreshing = deferred<ReturnType<typeof session>>();
+    refreshSessionMock.mockReturnValueOnce(refreshing.promise);
+    const old = controller.refresh();
+    deleteAccountMock.mockResolvedValue({});
+    await controller.deleteAccount(payload);
+    refreshing.resolve(session('late-token'));
+    expect(await old).toEqual({ kind: 'discarded' });
+    expect(getAccessToken()).toBeNull();
+  });
+
+  it('keeps a rejected deletion recoverable without pretending the account was deleted', async () => {
+    await startAuthenticated();
+    deleteAccountMock.mockRejectedValueOnce(httpError(422));
+    await expect(controller.deleteAccount(payload)).rejects.toBeDefined();
+    expect(controller.status).toBe('authenticated');
+    expect(snapshots.at(-1)?.accountDeleted).not.toBe(true);
+    expect(getAccessToken()).toBe('token-1');
+  });
+
+  it('invalidates the local session and pending refresh on a deletion in another tab', async () => {
+    await startAuthenticated();
+    const refreshing = deferred<ReturnType<typeof session>>();
+    refreshSessionMock.mockReturnValueOnce(refreshing.promise);
+    const old = controller.refresh();
+    window.dispatchEvent(new StorageEvent('storage', { key: 'meditrace.session-ended', newValue: '1' }));
+    expect(controller.status).toBe('unauthenticated');
+    refreshing.resolve(session('late-other-tab'));
+    expect(await old).toEqual({ kind: 'discarded' });
+    expect(getAccessToken()).toBeNull();
   });
 });

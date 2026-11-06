@@ -36,6 +36,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user: snapshot.user,
       login: (payload) => controller.login(payload),
       logout: () => controller.logout(),
+      deleteAccount: (payload) => controller.deleteAccount(payload),
+      accountDeleted: snapshot.accountDeleted,
       getValidAccessToken: () => controller.ensureAccessToken(),
     }),
     [controller, snapshot],

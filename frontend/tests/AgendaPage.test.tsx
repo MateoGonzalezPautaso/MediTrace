@@ -875,7 +875,7 @@ describe('«Hoy» is the day of the account, not of the device (N3)', () => {
     getDayDoses.mockImplementation((date: string) => Promise.resolve({ date, today: '2026-10-13', timezone: ACCOUNT_ZONE, available_until: '2100-12-31', doses: [] }));
     const user = { id: 'cuenta', email: 'persona@example.invalid', full_name: 'Persona', is_active: true, created_at: '2026-10-01T00:00:00Z', timezone: ACCOUNT_ZONE };
     render(
-      <AuthContext.Provider value={{ status: 'authenticated', user, login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn() }}>
+      <AuthContext.Provider value={{ status: 'authenticated', user, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
         <MemoryRouter><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>
       </AuthContext.Provider>,
     );

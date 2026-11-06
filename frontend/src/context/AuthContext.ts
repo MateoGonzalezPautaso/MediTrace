@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 
+import type { AccountDeletionPayload } from '../types/userData';
 import type { LoginPayload, User } from '../types/user';
 
 export type AuthStatus = 'restoring' | 'authenticated' | 'unauthenticated';
@@ -9,6 +10,8 @@ export interface AuthContextValue {
   user: User | null;
   login: (payload: LoginPayload) => Promise<void>;
   logout: () => Promise<void>;
+  deleteAccount: (payload: AccountDeletionPayload) => Promise<void>;
+  accountDeleted?: boolean;
   /**
    * Same mechanism the HTTP interceptor uses: a usable token, renewed if needed.
    * Null without a session; rejects when the renewal fails for a transient cause.

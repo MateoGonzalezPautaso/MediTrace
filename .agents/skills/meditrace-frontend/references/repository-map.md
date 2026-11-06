@@ -37,7 +37,7 @@ Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pe
 
 ## Sesión y HTTP
 
-- `context/AuthProvider.tsx` expone `useAuth()` con tres estados: `restoring`, `authenticated` y `unauthenticated`. Expone además `login` y `logout`.
+- `context/AuthProvider.tsx` expone `useAuth()` con tres estados: `restoring`, `authenticated` y `unauthenticated`. Expone además `login`, `logout` y `deleteAccount` (HU31), con `accountDeleted` para mostrar el resultado confirmado en login.
 - `context/sessionController.ts` maneja fuera de React la restauración, la renovación programada, los reintentos ante fallas transitorias (red, 5xx y 429 no cierran la sesión) y una época que descarta renovaciones que terminan después de un logout.
 - `services/accessTokenStore.ts` guarda el access token solo en memoria. El refresh token viaja en una cookie httpOnly (`withCredentials`).
 - `services/api.ts`:

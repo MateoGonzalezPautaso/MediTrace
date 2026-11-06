@@ -21,7 +21,7 @@ const SUMMARY = { total: 242, counts: { taken: 180, skipped: 20, postponed: 2, n
 function renderHistory(path = '/historial') {
   return render(<MemoryRouter initialEntries={[path]}><AuthContext.Provider value={{
     status: 'authenticated', user: { id: 'synthetic', email: 'synthetic@example.invalid', full_name: 'Persona sintética', is_active: true, timezone: ZONE, created_at: '2026-10-01T00:00:00Z' },
-    login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn(),
+    login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn(),
   }}><DoseHistoryPage /></AuthContext.Provider></MemoryRouter>);
 }
 

@@ -81,7 +81,7 @@ api.interceptors.response.use(undefined, async (error: unknown) => {
   }
 
   const config = error.config;
-  if (config === undefined || config.authRetried === true || isSessionEndpoint(config.url)) {
+  if (config === undefined || config.authRetried === true || isSessionEndpoint(config.url) || config.url === '/user-data/deletion') {
     throw error;
   }
 
