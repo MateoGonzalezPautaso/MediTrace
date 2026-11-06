@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 29/10/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py` y `0017_caregiver_alerts.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 05/11/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py`, `0017_caregiver_alerts.py`, `0018_dose_stock_deduction.py` y `0019_caregiver_access_revocation.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -38,6 +38,7 @@ erDiagram
     users |o--o{ caregiver_links : "cuida"
     caregiver_links ||--o{ caregiver_alerts : "alerta"
     doses ||--o{ caregiver_alerts : "sin registrar"
+    medications ||--o{ stock_alerts : "avisa stock bajo"
 
     users {
         uuid id PK
@@ -77,6 +78,7 @@ erDiagram
         json catalog_snapshot "opcional, datos al seleccionar"
         numeric stock_quantity "12,3, opcional"
         timestamptz stock_updated_at "opcional, UTC"
+        int low_stock_threshold "opcional, tomas restantes 1-365"
         timestamptz created_at
         timestamptz deleted_at "opcional, borrado lógico"
     }
@@ -169,6 +171,18 @@ erDiagram
         timestamptz due_at
         timestamptz sent_at
         timestamptz last_sync_at "opcional"
+        int push_delivered
+        bool email_delivered
+    }
+    stock_alerts {
+        int id PK
+        uuid user_id FK
+        int medication_id FK
+        int remaining_doses
+        int threshold_doses
+        timestamptz created_at
+        timestamptz resolved_at "opcional"
+        timestamptz sent_at "opcional"
         int push_delivered
         bool email_delivered
     }
@@ -298,6 +312,16 @@ Cada alerta enviada a un cuidador por una toma que siguió sin registrar (HU24).
 - `sent_at`, `push_delivered` y `email_delivered`, como en `dose_reminders`. La fila se guarda aunque el cuidador no tenga canales: igual ve la alerta en «Lo que te comparte».
 - Índice por `dose_id`. FK a `caregiver_links` y a `doses` con `ON DELETE CASCADE`. No cambia la toma: el estado que ve el cuidador es el actual.
 
+### `stock_alerts`
+
+Cada aviso de stock bajo de un medicamento (HU20). Migración `0016_low_stock_alerts.py`, que también agrega `medications.low_stock_threshold`.
+
+- `medications.low_stock_threshold` es el umbral en tomas restantes: entero de 1 a 365 (el esquema valida el máximo; `ck_medications_low_stock_threshold_positive` exige `>= 1`) o `NULL`, sin aviso.
+- `remaining_doses` son las tomas que cubre el stock (stock dividido por la cantidad de una toma, redondeado hacia abajo; con varios tratamientos activos, la cantidad más grande) en el último chequeo, y `threshold_doses` el umbral vigente cuando se abrió. Los checks exigen `remaining_doses >= 0` y `threshold_doses >= 1`.
+- El índice único parcial `uq_stock_alerts_open_per_medication` sobre `medication_id` con `resolved_at IS NULL` deja una sola alerta abierta por medicamento, aunque dos chequeos corran a la vez. `resolved_at` se completa cuando el stock vuelve a superar el umbral, se quita el umbral o ningún tratamiento activo usa el medicamento; una nueva bajada abre otra fila.
+- `sent_at`, `push_delivered` y `email_delivered`, como en `dose_reminders`: la alerta se reclama antes de mandarla y sale una sola vez.
+- FK compuesta `(medication_id, user_id)` a `medications` con `ON DELETE CASCADE`, así el medicamento es de la misma cuenta; índice por `user_id`. La alerta solo informa: no compra nada ni cambia el stock.
+
 ### `audit_events` (solo agregado)
 
 Registro de los inicios de sesión y de las acciones relevantes sobre cada cuenta: lo que promete la categoría «Datos de acceso y auditoría» del aviso de privacidad. La persona lo consulta con `GET /auth/me/activity`.
@@ -328,7 +352,7 @@ Este modelo existe como archivo vacío (con un comentario `# Planned`) y **no ti
 |---|---|---|
 | `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
 
-El stock no tiene una tabla propia: son dos columnas de `medications` (HU18). HU19 y HU20 todavía no están implementadas; `app/services/stock_service.py` sigue siendo un placeholder.
+El stock no tiene una tabla propia: son columnas de `medications` (HU18 y el umbral de HU20). El descuento de HU19 está en `doses.stock_deducted_quantity` y las alertas de HU20 en `stock_alerts`.
 
 ## HU17 Tratamientos según necesidad
 
@@ -365,7 +389,7 @@ ajustes, y cada cambio manual deja un evento `medication_stock_updated` con el i
 del medicamento, nunca la cantidad.
 
 HU18 introdujo el valor manual. Desde HU19, una toma realizada descuenta stock;
-una omitida o pospuesta no descuenta. Las alertas de reposición corresponden a HU20.
+una omitida o pospuesta no descuenta. Cada cambio de stock recalcula las alertas de reposición de HU20 (`stock_alerts`).
 
 Migración `0018_dose_stock_deduction.py`: agrega al final de `doses` la columna
 `stock_deducted_quantity`, `numeric(12,3)` no nula con default cero. Guarda las
