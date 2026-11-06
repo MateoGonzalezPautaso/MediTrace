@@ -19,7 +19,7 @@ import logging
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.core.config import get_settings
-from app.core.database import AsyncSessionLocal
+from app.core.database import account_data_session
 from app.core.timezone import utc_now
 from app.services import caregiver_alert_service, reminder_service, stock_service
 
@@ -30,7 +30,7 @@ SYNC_STOCK_EVERY_MINUTES = 15
 
 
 async def send_due_reminders() -> None:
-    async with AsyncSessionLocal() as db:
+    async with account_data_session() as db:
         try:
             await reminder_service.dispatch_due_reminders(db)
         except Exception:
@@ -40,7 +40,7 @@ async def send_due_reminders() -> None:
 
 
 async def send_caregiver_alerts() -> None:
-    async with AsyncSessionLocal() as db:
+    async with account_data_session() as db:
         try:
             await caregiver_alert_service.dispatch_caregiver_alerts(db, utc_now())
         except Exception:
@@ -50,7 +50,7 @@ async def send_caregiver_alerts() -> None:
 
 
 async def extend_reminded_doses() -> None:
-    async with AsyncSessionLocal() as db:
+    async with account_data_session() as db:
         try:
             await reminder_service.extend_reminded_accounts(db)
         except Exception:
@@ -58,7 +58,7 @@ async def extend_reminded_doses() -> None:
             await db.rollback()
 
 async def sync_low_stock() -> None:
-    async with AsyncSessionLocal() as db:
+    async with account_data_session() as db:
         try:
             await stock_service.sync_all(db)
         except Exception:
@@ -67,7 +67,7 @@ async def sync_low_stock() -> None:
 
 
 async def send_stock_alerts() -> None:
-    async with AsyncSessionLocal() as db:
+    async with account_data_session() as db:
         try:
             await stock_service.dispatch_pending_alerts(db)
         except Exception:

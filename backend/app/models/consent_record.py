@@ -18,7 +18,8 @@ class ConsentEvent(StrEnum):
 class ConsentRecord(Base):
     """Append-only ledger of the informed consent decisions of an account.
 
-    One row per decision, never updated and never deleted. The account created
+    One row per decision, never updated; HU31 physically deletes the entire ledger.
+    The account created
     during registration writes its first ``granted`` row, a revocation writes a
     ``revoked`` row that points at the grant it cancels, and accepting newer
     conditions appends a new ``granted`` row. Nothing is overwritten, so the whole

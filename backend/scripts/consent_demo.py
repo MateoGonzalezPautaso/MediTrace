@@ -12,16 +12,18 @@ import uuid
 
 import httpx
 
+from app.core.privacy import POLICY_VERSION
+
 BASE = "http://localhost:8000/api/v1"
 EMAIL = f"demo.{uuid.uuid4().hex[:8]}@example.com"
 PASSWORD = "Synthetic#2026"
-GRANT = {"granted": True, "policy_version": "1.0"}
+GRANT = {"granted": True, "policy_version": POLICY_VERSION}
 FORGED_DATE = {**GRANT, "created_at": "1990-01-01T00:00:00Z"}
 REGISTRATION = {
     "email": EMAIL,
     "full_name": "Persona Demo",
     "password": PASSWORD,
-    "consent": {"granted": True, "policy_version": "1.0"},
+    "consent": {"granted": True, "policy_version": POLICY_VERSION},
 }
 
 ok = fail = 0
@@ -47,7 +49,11 @@ async def main() -> None:
         r = await http.get("/consent/notice")
         body = r.json()
         check("responde 200 sin token", r.status_code == 200)
-        check("dice la versión vigente", body["policy_version"] == "1.0", body["policy_version"])
+        check(
+            "dice la versión vigente",
+            body["policy_version"] == POLICY_VERSION,
+            body["policy_version"],
+        )
         check(
             "lista las categorías de datos tratadas",
             len(body["data_categories"]) >= 3,
@@ -62,7 +68,7 @@ async def main() -> None:
         check("sin el bloque consent -> 422", r.status_code == 422, str(r.status_code))
         check("mensaje en español", r.json()["detail"][0]["msg"] == "Este campo es obligatorio.")
 
-        no = {**REGISTRATION, "consent": {"granted": False, "policy_version": "1.0"}}
+        no = {**REGISTRATION, "consent": {"granted": False, "policy_version": POLICY_VERSION}}
         r = await http.post("/auth/register", json=no)
         check("consent.granted=false -> 422", r.status_code == 422, str(r.status_code))
         check("explica que hay que aceptar", "aceptar" in r.json()["detail"], r.text[:90])
@@ -83,7 +89,7 @@ async def main() -> None:
         state = r.json()
         check("estado accesible con el token", r.status_code == 200)
         check("queda otorgada", state["granted"] is True)
-        check("guarda la versión", state["policy_version"] == "1.0")
+        check("guarda la versión", state["policy_version"] == POLICY_VERSION)
         check("guarda la fecha", bool(state["granted_at"]), str(state.get("granted_at")))
         check("el cliente no puede falsear la fecha", state["granted_at"][:4] == "2026")
 
@@ -116,9 +122,9 @@ async def main() -> None:
             any("sigue activa" in c for c in body["consequences"]),
         )
         check(
-            "no promete eliminar la cuenta",
+            "ofrece eliminar la cuenta por separado",
             any(
-                o["code"] == "delete_account" and o["available"] is False
+                o["code"] == "delete_account" and o["available"] is True
                 for o in body["available_options"]
             ),
         )

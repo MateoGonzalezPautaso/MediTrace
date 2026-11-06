@@ -178,7 +178,7 @@ erDiagram
 
 ### `users`
 
-Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. `timezone` es la zona IANA en la que la persona lee sus horarios, tomada del navegador al registrarse (`America/Argentina/Buenos_Aires` por defecto y para las cuentas anteriores a la migración `0003`). Con ella se calculan las tomas y la fecha de «hoy» de la cuenta (`app/core/timezone.py`): el servidor corre en UTC. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos, tratamientos, tomas, ajustes de recordatorios y suscripciones de notificaciones, y deja sin vínculo (`SET NULL`) sus eventos de auditoría.
+Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. `timezone` es la zona IANA en la que la persona lee sus horarios, tomada del navegador al registrarse (`America/Argentina/Buenos_Aires` por defecto y para las cuentas anteriores a la migración `0003`). Con ella se calculan las tomas y la fecha de «hoy» de la cuenta (`app/core/timezone.py`): el servidor corre en UTC. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos, tratamientos, tomas, ajustes de recordatorios y suscripciones de notificaciones. El servicio de HU31 borra primero los eventos de auditoría propios y las referencias identificables cruzadas; no usa `SET NULL` como anonimización.
 
 ### `consent_records` (solo agregado)
 
@@ -315,8 +315,8 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
 
   Los valores de `action` están en `AuditAction` (`app/models/audit.py`).
 - **Qué no se guarda nunca:** contenido (nombres de medicamentos, correos, el motivo libre de una revocación), contraseñas, tokens ni direcciones IP. Solo códigos (`action`, `outcome`, `reason`) y el id del recurso afectado (`resource_type`, `resource_id`).
-- **Solo se agrega:** la app nunca edita ni borra eventos, salvo la purga por antigüedad. Los eventos de más de `AUDIT_RETENTION_DAYS` (365 por defecto) se borran en cada login, para todas las cuentas (índice por `created_at`).
-- **Sin cuenta:** `user_id` queda vacío en un login fallido con un correo no registrado (no se guarda el correo) y cuando se borra la cuenta (`ON DELETE SET NULL`). Así, HU31 deja solo un rastro anónimo hasta la purga.
+- **Solo se agrega:** la app nunca edita eventos. HU31 borra los eventos propios y referencias identificables cruzadas; las demás filas solo se borran por antigüedad. Los eventos de más de `AUDIT_RETENTION_DAYS` (365 por defecto) se borran en cada login, para todas las cuentas (índice por `created_at`).
+- **Sin cuenta:** `user_id` queda vacío en un login fallido con un correo no registrado (no se guarda el correo). El FK `ON DELETE SET NULL` sigue existiendo para mantenimiento directo, pero HU31 borra previamente los rastros identificables; no lo considera anonimización.
 - Índice compuesto `(user_id, created_at)` para la actividad de una cuenta.
 - El evento se escribe en la misma transacción que el cambio: si el cambio se revierte, el evento también.
 

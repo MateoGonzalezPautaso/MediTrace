@@ -261,10 +261,10 @@ async def test_the_activity_rejects_an_invalid_page(client: AsyncClient) -> None
         assert response.status_code == 422
 
 
-async def test_deleting_the_account_keeps_the_events_but_drops_the_link(
+async def test_raw_user_fk_deletion_detaches_events(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
-    """What HU31 relies on: the trail stays anonymous until the retention purge."""
+    """Raw FK behavior only: HU31 explicitly erases identifiable events first."""
     await _register(client)
 
     await db_session.execute(delete(User))

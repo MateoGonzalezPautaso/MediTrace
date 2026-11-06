@@ -43,6 +43,19 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 
 `revocation_consequences` es una lista de textos y `revocation_options` una lista de `{code, label, description, available}`. `available` es `false` cuando la opción todavía no está implementada. Están en el aviso público para que `/privacidad` muestre qué implica revocar **antes** de confirmar (HU03). `/consent/revoke` vuelve a devolverlas en su respuesta, como `consequences` y `available_options`.
 
+### Eliminación definitiva (`/user-data`, HU31)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| GET | `/user-data/deletion-info` | Sí | No | `200` `{policy_version, consequences}` | `401` |
+| POST | `/user-data/deletion` | Sí | No | `200` `{message, completed_at}` | `401` sin sesión · `409` consecuencias desactualizadas (`deletion_policy_changed`) · `422` confirmación/contraseña/cuerpo · `429` con `Retry-After` · `500` rollback |
+
+El POST exige `{confirmed: true, policy_version, password}`: `confirmed` es un booleano estricto sin valor por defecto; la contraseña actual respeta el límite de 72 bytes de bcrypt. No acepta ids ni campos adicionales. La identidad sale del bearer token y no exige consentimiento vigente. Límite de 5 intentos válidos de esquema por cuenta cada 300 segundos, en memoria por proceso.
+
+Borra físicamente cuenta, medicamentos (también borrados lógicamente), tratamientos, horarios, tomas y sus notas, stock, alertas, recordatorios, correos y enlaces de verificación, push, sesiones y consentimientos. Quita vínculos en ambos roles e invitaciones existentes dirigidas al correo de la cuenta. Borra auditoría propia y referencias identificables cruzadas, incluidas referencias históricas a vínculos cancelados; preserva datos y eventos no relacionados de otras cuentas y el catálogo general. No agrega un comprobante persistido ni mecanismos de recuperación.
+
+El resultado solo se devuelve tras el commit de una transacción atómica, con `completed_at` UTC, `Cache-Control: no-store` y la cookie de refresh expirada con su path original. Access y refresh existentes dejan de autorizar. El gate PostgreSQL de toda petición/job espera operaciones en curso y evita nuevos envíos después del éxito; no retira mensajes ya entregados a proveedores. Un timeout o un 401 posterior no prueban éxito: el cliente no reintenta automáticamente el POST ni muestra confirmación sin respuesta exitosa.
+
 ### Medicamentos (`/medications`)
 
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |

@@ -418,7 +418,7 @@ async def test_revoke_reports_consequences_and_options(
         assert option.description.strip()
 
 
-async def test_revoke_does_not_advertise_an_unavailable_option(
+async def test_revoke_offers_the_implemented_account_deletion(
     db_session: AsyncSession,
 ) -> None:
     user_id = await _new_user_id(db_session)
@@ -427,7 +427,7 @@ async def test_revoke_does_not_advertise_an_unavailable_option(
     result = await revoke_consent(db_session, user_id)
 
     deletion = next(o for o in result.available_options if o.code == "delete_account")
-    assert deletion.available is False
+    assert deletion.available is True
 
 
 async def test_revoke_without_reason_is_allowed(db_session: AsyncSession) -> None:

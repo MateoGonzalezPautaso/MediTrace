@@ -11,6 +11,7 @@ from app.api.v1.endpoints import (
     schedules,
     stock_alerts,
     treatments,
+    user_data,
 )
 
 api_router = APIRouter()
@@ -24,3 +25,4 @@ api_router.include_router(doses.router)
 api_router.include_router(reminders.router)
 api_router.include_router(caregivers.router)
 api_router.include_router(stock_alerts.router)
+api_router.include_router(user_data.router)

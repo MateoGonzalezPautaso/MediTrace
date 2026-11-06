@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 
 from app.api.deps import CurrentUser, DbSession, client_ip, enforce_rate_limit
+from app.api.session_cookies import clear_refresh_cookie, set_refresh_cookie
 from app.core.config import get_settings
 from app.core.rate_limit import RateLimitRule
 from app.schemas.audit import AuditEventRead
@@ -45,34 +46,6 @@ def _refresh_rule() -> RateLimitRule:
     return RateLimitRule(settings.refresh_rate_limit, settings.refresh_rate_window_seconds)
 
 
-def _set_refresh_cookie(response: Response, token: str) -> None:
-    """Store the refresh token in an httpOnly cookie.
-
-    The frontend never reads it, so an XSS cannot exfiltrate the long lived
-    credential. The path is narrowed to the auth routes because it is the only
-    place it is needed.
-    """
-    response.set_cookie(
-        key=settings.refresh_cookie_name,
-        value=token,
-        max_age=settings.refresh_token_expire_days * 24 * 60 * 60,
-        httponly=True,
-        secure=settings.refresh_cookie_secure,
-        samesite=settings.refresh_cookie_samesite,
-        path=settings.refresh_cookie_path,
-    )
-
-
-def _clear_refresh_cookie(response: Response) -> None:
-    response.delete_cookie(
-        key=settings.refresh_cookie_name,
-        path=settings.refresh_cookie_path,
-        httponly=True,
-        secure=settings.refresh_cookie_secure,
-        samesite=settings.refresh_cookie_samesite,
-    )
-
-
 @router.post(
     "/register",
     response_model=AuthResponse,
@@ -93,7 +66,7 @@ async def register(
     """
     enforce_rate_limit("register", client_ip(request), _register_rule())
     session = await register_user(db, payload)
-    _set_refresh_cookie(response, session.refresh_token)
+    set_refresh_cookie(response, session.refresh_token)
     return session.response
 
 
@@ -126,7 +99,7 @@ async def login(
     enforce_rate_limit("login-address", address, _login_ip_rule())
     enforce_rate_limit("login", f"{address}:{payload.email.lower()}", _login_rule())
     session = await authenticate_user(db, payload)
-    _set_refresh_cookie(response, session.refresh_token)
+    set_refresh_cookie(response, session.refresh_token)
     return session.response
 
 
@@ -155,7 +128,7 @@ async def refresh(
         )
 
     session = await refresh_session(db, plain_token)
-    _set_refresh_cookie(response, session.refresh_token)
+    set_refresh_cookie(response, session.refresh_token)
     return session.response
 
 
@@ -171,7 +144,7 @@ async def logout(
 ) -> LogoutResponse:
     """Revoca la sesión y borra la cookie."""
     await logout_session(db, request.cookies.get(settings.refresh_cookie_name))
-    _clear_refresh_cookie(response)
+    clear_refresh_cookie(response)
     return LogoutResponse()
 
 

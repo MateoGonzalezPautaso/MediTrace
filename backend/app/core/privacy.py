@@ -6,7 +6,7 @@ declared here. Publishing a new revision means bumping ``POLICY_VERSION`` and th
 frontend then forces the user to read and accept it again.
 
 ``PRIVACY_CONTACT_EMAIL`` is the team mailbox (confirmed by the team on 28/10/2026);
-``ACCOUNT_DELETION_AVAILABLE`` still has to be confirmed before going to production. The copy
+HU31 implements irreversible physical account deletion. The copy
 describes product behaviour only, it is not legal advice.
 """
 
@@ -16,15 +16,15 @@ from datetime import date
 # 1.1: names the reason of an omission (HU14), the reminders and the services that
 # deliver them (HU11), and the email of a caregiver invited before having an
 # account (HU21). Every account accepts it again on its next visit.
-POLICY_VERSION = "1.1"
-POLICY_EFFECTIVE_FROM = date(2026, 10, 28)
+# 1.2: HU31 physically deletes the account, consent ledger and identifiable audit traces.
+POLICY_VERSION = "1.2"
+POLICY_EFFECTIVE_FROM = date(2026, 11, 6)
 
 # The team mailbox, the same one that sends the reminder emails.
 PRIVACY_CONTACT_EMAIL = "meditrace.recordatorios@gmail.com"
 
-# Account deletion is not implemented yet. While this is False the option is not
-# advertised as available, so revoking never promises something the API cannot do.
-ACCOUNT_DELETION_AVAILABLE = False
+# HU31: deletion includes identifiable audit traces and consent records.
+ACCOUNT_DELETION_AVAILABLE = True
 
 
 @dataclass(frozen=True)
@@ -105,7 +105,8 @@ DATA_CATEGORIES: tuple[DataCategory, ...] = (
         category="Datos de acceso y auditoría",
         purpose=(
             "La fecha y hora de cada inicio de sesión y de las acciones relevantes "
-            "sobre tus datos, para detectar accesos ajenos a tu cuenta."
+            "sobre tus datos, para detectar accesos ajenos a tu cuenta. Al eliminar tu cuenta "
+            "también borramos los rastros identificables de auditoría."
         ),
         required=True,
     ),
@@ -144,8 +145,8 @@ AVAILABLE_OPTIONS: tuple[ConsentOption, ...] = (
         code="delete_account",
         label="Solicitar la eliminación de la cuenta",
         description=(
-            "Pedí que borremos tu cuenta y los datos asociados. Se atiende a "
-            "pedido, no de forma automática con la revocación."
+            "Eliminá definitivamente tu cuenta y los datos asociados, incluidos los "
+            "consentimientos y rastros identificables de auditoría. La revocación no la ejecuta."
         ),
         available=ACCOUNT_DELETION_AVAILABLE,
     ),
