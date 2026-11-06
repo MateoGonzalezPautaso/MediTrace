@@ -54,4 +54,5 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Revocación explícita del enlace compartido | Pendiente | HU28 (sin sprint asignado). |
 | Registro de accesos al resumen, no modificable por el usuario | Pendiente | HU29 (sin sprint asignado). |
 | Auditoría de inicios de sesión y acciones relevantes (prometida en el aviso de privacidad) | Implementado en backend | Trabajo técnico sin HU: `audit_events` y `GET /auth/me/activity`. Falta conectar la pantalla de actividad en el frontend. |
-| Exportar y eliminar mis datos | Pendiente | HU30–HU31 (sin sprint asignado). El aviso de revocación no la ofrece como disponible. |
+| Exportar mis datos | Pendiente | HU30. |
+| Eliminar cuenta y datos | Implementado localmente | HU31: hard delete, auditoría identificable incluida, confirmación y contraseña, sin consentimiento vigente requerido. Ver `docs/hu31-eliminar-mis-datos.md`. |
