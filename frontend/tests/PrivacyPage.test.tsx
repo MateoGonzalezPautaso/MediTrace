@@ -82,7 +82,8 @@ describe('PrivacyPage', () => {
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('aria-current', 'page');
     await user.click(screen.getByText('Leer las condiciones vigentes'));
     expect(screen.getByText('Aviso sintético.')).toBeVisible();
-    expect(screen.queryByRole('button', { name: /Solicitar exportación|Eliminar cuenta|Guardar correo|Solicitar permiso/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Eliminar mi cuenta' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Solicitar exportación|Guardar correo|Solicitar permiso/ })).not.toBeInTheDocument();
   });
 
   it('loads and retries consent independently from the current notice', async () => {

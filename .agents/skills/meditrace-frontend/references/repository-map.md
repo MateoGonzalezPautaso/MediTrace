@@ -211,3 +211,7 @@ y `.medication-product-compact`, sin cambios de tokens, endpoints o dependencias
 ## HU23: revocación de acceso
 
 `CaregiverStatus` incluye `revoked` y `Caregiver.revoked_at` guarda la fecha. `useCaregivers.revoke` integra `revokeCaregiver` y conserva el resultado real en la lista, también frente a respuestas de carga anteriores. `CaregiverItem` confirma dentro de la tarjeta, comunica el corte de acceso y nuevas alertas, conserva el vínculo revocado y permite volver a invitar sin categorías heredadas. `useRefreshOnFocus` revalida `useCaredPeople` y `useCaredPerson` al volver a la pestaña; el detalle descarta la información anterior ante un rechazo. No se cierra la sesión del cuidador ni se modifican otros vínculos. Guía: `docs/hu23-revocar-acceso-cuidador.md`.
+
+## Hard delete (HU31)
+
+`features/privacy/DeleteAccountSection.tsx` usa `services/userDataService.ts` y `types/userData.ts`. El contrato expone consecuencias versionadas y confirma eliminación con contraseña y casilla. `SessionController.deleteAccount` coordina con el candado de refresh, invalida respuestas tardías y limpia sesión/push tras éxito; `services/sessionEvents.ts` comunica el borrado entre pestañas sin persistir identificadores. El interceptor no reintenta automáticamente el POST de eliminación. Los tests de contextos incluyen `deleteAccount`; no simular persistencia de producción.
