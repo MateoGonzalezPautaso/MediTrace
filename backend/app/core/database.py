@@ -136,13 +136,48 @@ async def hold_exclusive_gate(session: AsyncSession, wait_seconds: float | None 
         await asyncio.sleep(EXCLUSIVE_POLL_SECONDS)
 
 
+# Routes that only read after authenticating and then spend long without the
+# database: their session is not pinned to a connection and holds no gate, so
+# ``release_connection`` can give the connection back meanwhile. A photo scan
+# waits for an OCR slot and reads for up to tens of seconds; holding a connection
+# all that time, a few scans used up the pool and froze every other request.
+UNPINNED_ROUTES = frozenset({"scan_medication_photo"})
+_UNPINNED = "unpinned"
+
+
+@asynccontextmanager
+async def route_session(
+    route_name: str | None, bind: AsyncEngine = engine
+) -> AsyncIterator[AsyncSession]:
+    """The session of a request to the route ``route_name`` (see ``get_db``)."""
+    if route_name in UNPINNED_ROUTES:
+        async with AsyncSession(bind=bind, expire_on_commit=False, autoflush=False) as session:
+            session.info[_UNPINNED] = True
+            yield session
+        return
+    async with account_data_session(
+        bind, exclusive=route_name == "delete_own_account"
+    ) as session:
+        yield session
+
+
+async def release_connection(session: AsyncSession) -> None:
+    """End the read transaction so the connection goes back to the pool.
+
+    Only for the sessions of ``UNPINNED_ROUTES``; the session opens a new
+    transaction if it is used again. Other sessions are left as they are.
+    """
+    if session.info.get(_UNPINNED):
+        await session.rollback()
+
+
 async def get_db(request: Request) -> AsyncGenerator[AsyncSession, None]:
     """Keep the account-data gate through the entire request, not just one commit.
 
     Account deletion opens its session without the gate and takes it exclusively
     only after checking the request and the password (``hold_exclusive_gate``).
+    The routes in ``UNPINNED_ROUTES`` get a session without the gate.
     """
     route = request.scope.get("route")
-    exclusive = getattr(route, "name", None) == "delete_own_account"
-    async with account_data_session(exclusive=exclusive) as session:
+    async with route_session(getattr(route, "name", None)) as session:
         yield session

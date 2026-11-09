@@ -10,6 +10,7 @@ from app.api.deps import (
     enforce_rate_limit,
 )
 from app.core.config import get_settings
+from app.core.database import release_connection
 from app.core.rate_limit import RateLimitRule
 from app.schemas.catalog import MedicationFromCatalog
 from app.schemas.medication import MedicationCreate, MedicationRead, MedicationUpdate
@@ -145,4 +146,6 @@ async def scan_medication_photo(
     # Read one byte past the limit so the OCR service can answer 413 without
     # loading an arbitrarily large upload in memory.
     data = await photo.read(MAX_IMAGE_BYTES + 1)
+    # The OCR can take tens of seconds: no database connection is held meanwhile.
+    await release_connection(db)
     return await medication_scan_service.scan_photo(db, data)
