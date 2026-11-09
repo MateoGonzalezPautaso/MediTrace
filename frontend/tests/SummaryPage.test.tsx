@@ -54,6 +54,7 @@ function previewFor(selection: SummarySelection): SummaryPreview {
     dose_history: categories.dose_history
       ? {
         start_date: '2026-10-06', end_date: '2026-11-04',
+        generation_limited_by_consent: false,
         medications: kept.map(({ name }) => ({ medication_name: name, presentation: 'Comprimidos', taken: 20, skipped: 1, postponed: 0, not_registered: 3 })),
       }
       : null,
@@ -145,14 +146,21 @@ describe('Preparar un resumen', () => {
     const medications = await screen.findByRole('group', { name: 'Medicamentos que incluye' });
     const sertralina = within(medications).getByRole('checkbox', { name: /Sertralina Demo/ });
     expect(sertralina).toBeChecked();
+    let resolvePreview!: (preview: SummaryPreview) => void;
+    const pendingPreview = new Promise<SummaryPreview>((resolve) => { resolvePreview = resolve; });
+    service.previewSummary.mockReturnValueOnce(pendingPreview);
 
     await user.click(sertralina);
 
-    expect(sertralina).not.toBeChecked();
-    await waitFor(() => expect(lastSelection().excluded_medication_ids).toEqual([2]));
     const region = await preview();
-    await waitFor(() => expect(within(region).queryByText('Sertralina Demo')).not.toBeInTheDocument());
-    expect(within(region).getAllByText('Enalapril Demo')).toHaveLength(2);
+    expect(sertralina).not.toBeChecked();
+    expect(sertralina).toHaveFocus();
+    expect(region).toHaveAttribute('aria-busy', 'true');
+    expect(within(region).queryByText('Sertralina Demo')).not.toBeInTheDocument();
+    await waitFor(() => expect(lastSelection().excluded_medication_ids).toEqual([2]));
+    resolvePreview(previewFor(lastSelection()));
+    expect(await within(region).findAllByText('Enalapril Demo')).toHaveLength(2);
+    expect(within(region).queryByText('Sertralina Demo')).not.toBeInTheDocument();
     expect(within(region).getByText('20 realizadas · 1 omitida · 0 pospuestas · 3 sin registrar')).toBeInTheDocument();
 
     await user.click(sertralina);
@@ -170,6 +178,22 @@ describe('Preparar un resumen', () => {
 
     expect(await screen.findByText('Con lo que elegiste, el resumen no tendría información')).toBeInTheDocument();
     expect(screen.getByText('Ningún tratamiento activo para incluir.')).toBeInTheDocument();
+  });
+
+  it('labels dose counts as potentially incomplete without current consent', async () => {
+    const user = userEvent.setup();
+    service.previewSummary.mockImplementationOnce((selection: SummarySelection) => {
+      const preview = previewFor(selection);
+      if (preview.dose_history !== null) preview.dose_history.generation_limited_by_consent = true;
+      return Promise.resolve(preview);
+    });
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Registro de tomas/ }));
+
+    const region = await preview();
+    expect(await within(region).findByText('Se muestran las tomas guardadas')).toBeInTheDocument();
+    expect(within(region).getByText(/Los recuentos pueden estar incompletos/)).toBeInTheDocument();
   });
 
   it('explains a failure and tries again', async () => {

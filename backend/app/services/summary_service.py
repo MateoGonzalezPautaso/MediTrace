@@ -169,8 +169,8 @@ async def preview(db: AsyncSession, user: User, selection: SummarySelection) -> 
     """What a summary with ``selection`` would include now, for the account only.
 
     Reads only the chosen categories and writes nothing about the summary. The
-    one exception is the dose history, which first generates the doses of days
-    nobody opened, as the history screen does, so the counts are complete.
+    dose history fills missing doses when consent is current, as the history
+    screen does. Otherwise it counts only the stored doses.
     """
     # Plain values: generating the doses may commit, which expires the user.
     user_id = user.id
@@ -181,8 +181,10 @@ async def preview(db: AsyncSession, user: User, selection: SummarySelection) -> 
     categories = selection.categories
     excluded = set(selection.excluded_medication_ids)
 
+    history_end = today - timedelta(days=1)
+    generation_limited_by_consent = False
     if categories.dose_history:
-        await dose_service.extend_doses(db, user, today - timedelta(days=1))
+        generation_limited_by_consent = not await dose_service.extend_doses(db, user, history_end)
 
     sections: dict[str, list[_Named]] = {}
     if categories.current_medications:
@@ -201,7 +203,6 @@ async def preview(db: AsyncSession, user: User, selection: SummarySelection) -> 
             newest_first=True,
         )
     history_start = today - timedelta(days=DOSE_HISTORY_DAYS)
-    history_end = today - timedelta(days=1)
     if categories.dose_history:
         sections["dose_history"] = await _dose_counts(
             db, user_id, history_start, history_end, zone_name
@@ -239,6 +240,7 @@ async def preview(db: AsyncSession, user: User, selection: SummarySelection) -> 
             SummaryDoseHistory(
                 start_date=history_start,
                 end_date=history_end,
+                generation_limited_by_consent=generation_limited_by_consent,
                 medications=kept("dose_history"),
             )
             if "dose_history" in sections

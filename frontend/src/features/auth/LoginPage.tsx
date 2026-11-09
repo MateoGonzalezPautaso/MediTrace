@@ -13,7 +13,7 @@ import { getInvitedEmail, getLoginDestination } from '../../utils/authNavigation
 import { AuthLayout } from './AuthLayout';
 
 export function LoginPage() {
-  const { status } = useAuth();
+  const { status, accountDeleted } = useAuth();
   const location = useLocation();
   const invitedEmail = getInvitedEmail(location.state);
   const {
@@ -76,6 +76,7 @@ export function LoginPage() {
       <p className="mt-2 text-sm text-muted">
         Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.
       </p>
+      {accountDeleted ? <div className="mt-6" role="status"><Alert tone="success" title="Cuenta eliminada"><p>Eliminamos tu cuenta y los datos asociados. Ya no podés iniciar sesión con esa cuenta.</p></Alert></div> : null}
       {invitedEmail !== null ? (
         <div className="mt-6">
           <Alert tone="info" title="Te invitaron a ser cuidador">

@@ -15,8 +15,7 @@ import { CATEGORIES, chosenSummary } from './categories';
  * exactly that before anything is generated. Nothing is shared from this page.
  */
 export function SummaryPage() {
-  const { selection, setCategories, setIncluded, hasCategories, preview, isLoading, error, retry } = useSummaryPreview();
-  const medications = preview?.medications ?? [];
+  const { selection, setCategories, setIncluded, hasCategories, medications, preview, isLoading, error, retry } = useSummaryPreview();
   const chosen = chosenSummary(selection.categories);
 
   return (
@@ -73,7 +72,7 @@ export function SummaryPage() {
       </div>
 
       <div role="status" aria-atomic="true" className="sr-only">
-        {hasCategories && !isLoading && error === null && preview !== null
+        {isLoading ? 'Actualizando la vista previa…' : hasCategories && error === null && preview !== null
           ? preview.is_empty
             ? 'Vista previa actualizada: con lo que elegiste, el resumen no tendría información.'
             : `Vista previa actualizada: incluye ${chosen ?? ''}.`
@@ -195,10 +194,19 @@ function PreviewContent({ preview }: { preview: SummaryPreview }) {
       {preview.dose_history !== null ? (
         <PreviewSection id="resumen-tomas" icon={History} title="Registro de tomas">
           <p className="mb-3 text-sm text-muted">
-            Del {formatEffectiveDate(preview.dose_history.start_date)} al {formatEffectiveDate(preview.dose_history.end_date)}. Son las cantidades que registraste, sin interpretación.
+            Del {formatEffectiveDate(preview.dose_history.start_date)} al {formatEffectiveDate(preview.dose_history.end_date)}. Los recuentos describen el estado de las tomas.
           </p>
+          {preview.dose_history.generation_limited_by_consent ? (
+            <Alert tone="info" title="Se muestran las tomas guardadas" className="mb-3">
+              <p>Falta un consentimiento vigente para completar las tomas. Los recuentos pueden estar incompletos.</p>
+            </Alert>
+          ) : null}
           {preview.dose_history.medications.length === 0 ? (
-            <p className="text-muted">Ninguna toma en ese período para incluir.</p>
+            <p className="text-muted">
+              {preview.dose_history.generation_limited_by_consent
+                ? 'No hay tomas guardadas para incluir con esta selección.'
+                : 'Ninguna toma en ese período para incluir.'}
+            </p>
           ) : (
             <ul className="summary-list" role="list">
               {preview.dose_history.medications.map((counts, index) => (

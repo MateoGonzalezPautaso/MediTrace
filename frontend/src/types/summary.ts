@@ -56,6 +56,7 @@ export interface SummaryDoseHistory {
   start_date: string;
   /** Yesterday, in the account's time zone: today is not closed yet. */
   end_date: string;
+  generation_limited_by_consent: boolean;
   medications: SummaryDoseCounts[];
 }
 

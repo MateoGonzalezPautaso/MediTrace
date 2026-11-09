@@ -71,7 +71,7 @@ describe('Unified agenda period picker', () => {
   const ACCOUNT = { id: 'cuenta', email: 'persona@example.invalid', full_name: 'Persona', is_active: true, created_at: '2025-03-01T00:00:00Z', timezone: 'UTC' };
   function renderWithAccount(initialDate?: string) {
     return render(
-      <AuthContext.Provider value={{ status: 'authenticated', user: ACCOUNT, login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn() }}>
+      <AuthContext.Provider value={{ status: 'authenticated', user: ACCOUNT, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
         <Picker initialDate={initialDate} />
       </AuthContext.Provider>,
     );

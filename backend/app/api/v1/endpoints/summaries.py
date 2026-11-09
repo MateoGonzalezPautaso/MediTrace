@@ -23,5 +23,6 @@ async def preview_summary(
     Solo entra lo que elegiste: una categoría que no se envía queda afuera y ni
     siquiera se lee. Quitar un medicamento quita también sus tratamientos y su
     registro de tomas. No genera, no guarda y no comparte ningún resumen.
+    Si elegiste el registro de tomas, se completan las faltantes con consentimiento vigente.
     """
     return await summary_service.preview(db, current_user, selection)

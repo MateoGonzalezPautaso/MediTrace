@@ -1,8 +1,8 @@
 """What a summary would include (HU25).
 
 The person picks the categories and can leave out medications. Nothing is
-included unless it is chosen, and the preview only reads: it does not generate
-or share a summary. HU26 generates the summary from the same selection.
+included unless it is chosen. The preview does not generate or share a summary.
+HU26 generates the summary from the same selection.
 """
 
 from datetime import date
@@ -153,6 +153,9 @@ class SummaryDoseCounts(BaseModel):
 class SummaryDoseHistory(BaseModel):
     start_date: date = Field(description="Primer día del período, en la zona de la cuenta.")
     end_date: date = Field(description="Último día del período: ayer, en la zona de la cuenta.")
+    generation_limited_by_consent: bool = Field(
+        description="Si falta consentimiento vigente, solo se cuentan las tomas guardadas."
+    )
     medications: list[SummaryDoseCounts] = Field(description="Por medicamento, por nombre.")
 
 

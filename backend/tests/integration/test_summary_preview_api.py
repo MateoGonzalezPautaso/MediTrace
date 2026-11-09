@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.audit import AuditEvent
+from app.models.dose import Dose
 from app.schemas.summary import MAX_EXCLUDED_MEDICATIONS
 from app.services import summary_service
 from tests.integration.test_dose_api import (
@@ -240,6 +241,7 @@ async def test_dose_history_counts_the_last_30_closed_days_by_medication(
     assert body["dose_history"] == {
         "start_date": "2026-09-12",
         "end_date": "2026-10-11",
+        "generation_limited_by_consent": False,
         "medications": [],
     }
     assert body["is_empty"] is True
@@ -280,7 +282,7 @@ async def test_only_the_account_own_information_appears(client: AsyncClient) -> 
     assert all(medication["included"] for medication in body["medications"])
 
 
-async def test_previewing_stores_and_audits_nothing(
+async def test_previewing_does_not_record_a_summary_audit_event(
     client: AsyncClient, db_session: AsyncSession
 ) -> None:
     headers = await register(client)
@@ -292,15 +294,23 @@ async def test_previewing_stores_and_audits_nothing(
     assert await db_session.scalar(select(func.count()).select_from(AuditEvent)) == before
 
 
-async def test_the_preview_is_readable_without_a_current_consent(client: AsyncClient) -> None:
+async def test_the_preview_is_readable_without_a_current_consent(
+    client: AsyncClient, db_session: AsyncSession, clock: SetNow
+) -> None:
     headers = await register(client)
-    await add_treatment(client, headers, name="Enalapril")
+    await add_treatment(client, headers, name="Enalapril", times=EVERY_8_HOURS)
     revoked = await client.post("/api/v1/consent/revoke", headers=headers, json={})
     assert revoked.status_code == 200
 
-    body = await preview(client, headers, {**NOTHING, "active_treatments": True})
+    before = await db_session.scalar(select(func.count()).select_from(Dose))
+    clock(FROZEN_NOW + timedelta(days=30))
+    body = await preview(
+        client, headers, {**NOTHING, "active_treatments": True, "dose_history": True}
+    )
 
     assert [item["medication_name"] for item in body["active_treatments"]] == ["Enalapril"]
+    assert body["dose_history"]["generation_limited_by_consent"] is True
+    assert await db_session.scalar(select(func.count()).select_from(Dose)) == before
 
 
 @pytest.mark.parametrize(

@@ -34,11 +34,11 @@ React 19, React Router 7, Vite 8, TypeScript estricto, Tailwind 4 con plugin de 
 
 Las rutas protegidas están bajo `ProtectedRoute`. Sin sesión, llevan a `/login` guardando el destino.
 
-Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `stock` y `components/accessibility`. Los resúmenes (HU25) viven en `features/summary/`. Los cuidadores (HU21) viven en `features/caregivers/`. El registro de tomas (HU12–HU14) vive en `features/agenda/`; su historial y dashboard de seguimiento (HU15–HU16), en `features/doses/`. El placeholder `summary` queda para resúmenes compartibles futuros. No inventes rutas ni pantallas para ellas sin la historia correspondiente.
+Las carpetas que solo tienen `.gitkeep` son lugares reservados para historias pendientes: `stock` y `components/accessibility`. Los resúmenes (HU25) viven en `features/summary/`. Los cuidadores (HU21) viven en `features/caregivers/`. El registro de tomas (HU12–HU14) vive en `features/agenda/`; su historial y dashboard de seguimiento (HU15–HU16), en `features/doses/`.
 
 ## Sesión y HTTP
 
-- `context/AuthProvider.tsx` expone `useAuth()` con tres estados: `restoring`, `authenticated` y `unauthenticated`. Expone además `login` y `logout`.
+- `context/AuthProvider.tsx` expone `useAuth()` con tres estados: `restoring`, `authenticated` y `unauthenticated`. Expone además `login`, `logout` y `deleteAccount` (HU31), con `accountDeleted` para mostrar el resultado confirmado en login.
 - `context/sessionController.ts` maneja fuera de React la restauración, la renovación programada, los reintentos ante fallas transitorias (red, 5xx y 429 no cierran la sesión) y una época que descarta renovaciones que terminan después de un logout.
 - `services/accessTokenStore.ts` guarda el access token solo en memoria. El refresh token viaja en una cookie httpOnly (`withCredentials`).
 - `services/api.ts`:
@@ -212,3 +212,7 @@ y `.medication-product-compact`, sin cambios de tokens, endpoints o dependencias
 ## HU23: revocación de acceso
 
 `CaregiverStatus` incluye `revoked` y `Caregiver.revoked_at` guarda la fecha. `useCaregivers.revoke` integra `revokeCaregiver` y conserva el resultado real en la lista, también frente a respuestas de carga anteriores. `CaregiverItem` confirma dentro de la tarjeta, comunica el corte de acceso y nuevas alertas, conserva el vínculo revocado y permite volver a invitar sin categorías heredadas. `useRefreshOnFocus` revalida `useCaredPeople` y `useCaredPerson` al volver a la pestaña; el detalle descarta la información anterior ante un rechazo. No se cierra la sesión del cuidador ni se modifican otros vínculos. Guía: `docs/hu23-revocar-acceso-cuidador.md`.
+
+## Hard delete (HU31)
+
+`features/privacy/DeleteAccountSection.tsx` usa `services/userDataService.ts` y `types/userData.ts`. El contrato expone consecuencias versionadas y confirma eliminación con contraseña y casilla. `SessionController.deleteAccount` coordina con el candado de refresh, invalida respuestas tardías y limpia sesión/push tras éxito; `services/sessionEvents.ts` comunica el borrado entre pestañas sin persistir identificadores. El interceptor no reintenta automáticamente el POST de eliminación. Los tests de contextos incluyen `deleteAccount`; no simular persistencia de producción.

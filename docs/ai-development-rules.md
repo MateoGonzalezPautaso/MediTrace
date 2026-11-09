@@ -49,9 +49,10 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Generación automática de tomas a partir de los horarios | Implementado | HU08 (Sprint 2). `app/services/dose_service.py`, en la zona horaria de cada cuenta. |
 | Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Parcial | HU11 (Sprint 2): recordatorios de tomas por Web Push y correo, con APScheduler en `app/tasks/scheduler.py`. Las tomas pospuestas (HU13) se recuerdan a la nueva hora. Alertas al cuidador por tomas sin registrar (HU24) y alertas de stock bajo (HU20) en el mismo scheduler. |
 | Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Implementado | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13, `POST /doses/{id}/postpone`. |
-| Resúmenes compartibles sin PDF en el servidor | Parcial | HU25 (Sprint 4): elegir qué incluir y ver la vista previa (`POST /summaries/preview`, solo lectura). Generarlo es HU26; hoy no se genera ningún PDF. |
+| Resúmenes compartibles sin PDF en el servidor | Parcial | HU25 (Sprint 4): elegir qué incluir y ver la vista previa (`POST /summaries/preview`). Generarlo es HU26; hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |
 | Revocación explícita del enlace compartido | Pendiente | HU28 (Sprint 4). |
 | Registro de accesos al resumen, no modificable por el usuario | Pendiente | HU29 (Sprint 4). |
 | Auditoría de inicios de sesión y acciones relevantes (prometida en el aviso de privacidad) | Implementado en backend | Trabajo técnico sin HU: `audit_events` y `GET /auth/me/activity`. Falta conectar la pantalla de actividad en el frontend. |
-| Exportar y eliminar mis datos | Pendiente | HU30–HU31 (Sprint 4). El aviso de revocación no la ofrece como disponible. |
+| Exportar mis datos | Pendiente | HU30 (Sprint 4). |
+| Eliminar cuenta y datos | Implementado | HU31 (Sprint 4, PR #52): hard delete, auditoría identificable incluida, confirmación y contraseña, sin consentimiento vigente requerido. Ver `docs/hu31-eliminar-mis-datos.md`. |

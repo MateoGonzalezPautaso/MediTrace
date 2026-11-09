@@ -131,3 +131,11 @@ describe('response interceptor', () => {
     expect(handlers.refreshAfterUnauthorized).not.toHaveBeenCalled();
   });
 });
+
+
+it('does not refresh or replay an account deletion after a 401', async () => {
+  api.defaults.adapter = respondWith([401, 200]);
+  await expect(api.post('/user-data/deletion', {})).rejects.toMatchObject({ response: { status: 401 } });
+  expect(handlers.refreshAfterUnauthorized).not.toHaveBeenCalled();
+  expect(sentHeaders).toEqual(['Bearer valid-token']);
+});

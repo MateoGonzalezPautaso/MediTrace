@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
-import { Download, ShieldCheck, Trash2 } from 'lucide-react';
+import { Download, ShieldCheck } from 'lucide-react';
 
+import { DeleteAccountSection } from './DeleteAccountSection';
 import { PrivacyNotice } from './PrivacyNotice';
 import { ReadingPreferences } from './ReadingPreferences';
 import { ReminderSettings } from './ReminderSettings';
@@ -557,12 +558,7 @@ export function PrivacyPage() {
             <p className="privacy-pending mt-4"><Download size={18} aria-hidden="true" /> En progreso</p>
             <p className="mt-3 text-sm text-muted">La exportación de tu información todavía no está disponible. Desde esta pantalla no se generan ni se descargan archivos de tu cuenta.</p>
           </section>
-          <section className="privacy-card privacy-danger" aria-labelledby="delete-title">
-            <h3 id="delete-title" className="privacy-card-title">Eliminar cuenta y datos</h3>
-            <p className="privacy-pending mt-4"><Trash2 size={18} aria-hidden="true" /> En progreso</p>
-            <p className="mt-3 text-sm">La eliminación de la cuenta todavía no está disponible desde la aplicación.</p>
-            <p className="mt-3 text-sm font-semibold">Revocar el consentimiento no elimina tu cuenta ni tus registros.</p>
-          </section>
+          <DeleteAccountSection />
         </div>
       </section>
 

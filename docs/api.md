@@ -43,6 +43,19 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 
 `revocation_consequences` es una lista de textos y `revocation_options` una lista de `{code, label, description, available}`. `available` es `false` cuando la opción todavía no está implementada. Están en el aviso público para que `/privacidad` muestre qué implica revocar **antes** de confirmar (HU03). `/consent/revoke` vuelve a devolverlas en su respuesta, como `consequences` y `available_options`.
 
+### Eliminación definitiva (`/user-data`, HU31)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| GET | `/user-data/deletion-info` | Sí | No | `200` `{policy_version, consequences}` | `401` |
+| POST | `/user-data/deletion` | Sí | No | `200` `{message, completed_at}` | `401` sin sesión · `409` consecuencias desactualizadas (`deletion_policy_changed`) · `422` confirmación/contraseña/cuerpo · `429` con `Retry-After` · `500` rollback |
+
+El POST exige `{confirmed: true, policy_version, password}`: `confirmed` es un booleano estricto sin valor por defecto; la contraseña actual respeta el límite de 72 bytes de bcrypt. No acepta ids ni campos adicionales. La identidad sale del bearer token y no exige consentimiento vigente. Límite de 5 intentos válidos de esquema por cuenta cada 300 segundos, en memoria por proceso.
+
+Borra físicamente cuenta, medicamentos (también borrados lógicamente), tratamientos, horarios, tomas y sus notas, stock, alertas, recordatorios, correos y enlaces de verificación, push, sesiones y consentimientos. Quita vínculos en ambos roles e invitaciones existentes dirigidas al correo de la cuenta. Borra auditoría propia y referencias identificables cruzadas, incluidas referencias históricas a vínculos cancelados; preserva datos y eventos no relacionados de otras cuentas y el catálogo general. No agrega un comprobante persistido ni mecanismos de recuperación.
+
+El resultado solo se devuelve tras el commit de una transacción atómica, con `completed_at` UTC, `Cache-Control: no-store` y la cookie de refresh expirada con su path original. Access y refresh existentes dejan de autorizar. El gate PostgreSQL de toda petición/job espera operaciones en curso y evita nuevos envíos después del éxito; no retira mensajes ya entregados a proveedores. Un timeout o un 401 posterior no prueban éxito: el cliente no reintenta automáticamente el POST ni muestra confirmación sin respuesta exitosa.
+
 ### Medicamentos (`/medications`)
 
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
@@ -260,7 +273,7 @@ Invitar cuidador (HU21), elegir qué ve (HU22) y avisarle de las tomas sin regis
 
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
-| POST | `/summaries/preview` | Sí | No | `200` `SummaryPreview`: lo que incluiría un resumen con esa selección (HU25). No guarda, no audita y no comparte nada | `422` una categoría desconocida, un valor que no es `true`/`false`, un id no positivo o más de 200 ids |
+| POST | `/summaries/preview` | Sí | No | `200` `SummaryPreview`: lo que incluiría un resumen con esa selección (HU25). No guarda ni comparte el resumen ni registra un evento de resumen | `422` una categoría desconocida, un valor que no es `true`/`false`, un id no positivo o más de 200 ids |
 
 - **Selección** (`SummarySelection`, el body): `{categories: {personal_data, current_medications, active_treatments, recent_treatments, dose_history}, excluded_medication_ids}`. Todo empieza en `false` y lo que no se envía queda afuera; `{}` es una selección vacía. `excluded_medication_ids` son medicamentos que no se incluyen: se quitan también sus tratamientos y su registro de tomas. Los ids de otra cuenta se ignoran. HU26 va a generar el resumen con la misma selección.
 - **Respuesta:** `{today, timezone, selection, medications, personal_data, current_medications, active_treatments, recent_treatments, dose_history, is_empty}`. Una sección es `null` si su categoría no se eligió, y el servidor ni la consulta. `selection` vuelve con los ids quitados sin repetir y ordenados.
@@ -268,7 +281,7 @@ Invitar cuidador (HU21), elegir qué ve (HU22) y avisarle de las tomas sin regis
   - `personal_data`: `{full_name}`. El correo no se incluye.
   - `current_medications`: `{name, presentation}` de cada medicamento del catálogo que no se eliminó.
   - `active_treatments` y `recent_treatments`: `{medication_name, presentation, quantity, schedule_type, frequency_hours, times, start_date, end_date, is_continuous}`, sin ids. Los recientes son los que terminaron en los últimos 90 días, el más reciente primero.
-  - `dose_history`: `{start_date, end_date, medications}` de los últimos 30 días cerrados (hasta ayer, en la zona de la cuenta). Cada medicamento trae `{medication_name, presentation, taken, skipped, postponed, not_registered}`: solo recuentos, sin motivos de omisión. Como el historial, primero genera las tomas de días que nadie abrió (si hay consentimiento vigente).
+  - `dose_history`: `{start_date, end_date, generation_limited_by_consent, medications}` de los últimos 30 días cerrados (hasta ayer, en la zona de la cuenta). Cada medicamento trae `{medication_name, presentation, taken, skipped, postponed, not_registered}`: solo recuentos, sin motivos de omisión. Como el historial, completa las tomas faltantes con consentimiento vigente. Si falta, `generation_limited_by_consent` vale `true` y solo se cuentan las tomas guardadas.
   - `is_empty`: con esa selección el resumen no incluiría ninguna información.
 - Cada sección muestra hasta 100 filas.
 

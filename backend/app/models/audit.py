@@ -55,20 +55,19 @@ class AuditEvent(Base):
 
     It backs the "Datos de acceso y auditoría" category of the privacy notice: the
     date and time of each login and of each change to the account's data, so the
-    person can spot access that was not theirs. The app only ever inserts rows;
-    nothing updates them, and only the retention purge deletes them
+    person can spot access that was not theirs. Normal operations only insert rows;
+    nothing updates them; retention and HU31 hard deletion may delete them
     (``app.tasks.expiration_cleaner.purge_expired_audit_events``).
 
     A row never carries content: no medication names, emails, passwords, tokens or
     IP addresses. ``resource_type`` and ``resource_id`` point at the affected row
     and ``reason`` is a short code such as ``invalid_credentials``.
 
-    ``user_id`` is ``SET NULL`` on delete: when an account is deleted (HU31) its
-    events lose the link to the person and only an anonymous trail is left until
-    the retention purge removes it. It is also empty for a failed login with an
-    email that has no account. ``created_at`` is set by the application for the
-    same reason as in ``ConsentRecord``: several events of one transaction must
-    not share the transaction start time.
+    ``user_id`` is ``SET NULL`` for raw maintenance deletes. HU31 explicitly erases
+    the account's events and identifiable references (including peer-side events)
+    before deleting the account; it never relies on SET NULL for anonymisation.
+    ``created_at`` is set by the application so events do not all inherit the
+    transaction start time.
     """
 
     __tablename__ = "audit_events"

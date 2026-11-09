@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { extractErrorMessage } from '../services/errors';
 import { previewSummary } from '../services/summaryService';
-import type { SummaryCategories, SummaryPreview, SummarySelection } from '../types/summary';
+import type { SummaryCategories, SummaryMedicationChoice, SummaryPreview, SummarySelection } from '../types/summary';
 
 /** Waits this long after the last change, so ticking several boxes asks the server once. */
 export const PREVIEW_DELAY_MS = 250;
@@ -18,6 +18,7 @@ export const NO_CATEGORIES: SummaryCategories = {
 interface PreviewResult {
   /** The selection the preview was asked for: a preview of another one is stale. */
   for: SummarySelection;
+  attempt: number;
   preview: SummaryPreview | null;
   error: string | null;
 }
@@ -27,7 +28,7 @@ export interface UseSummaryPreviewResult {
   setCategories: (categories: SummaryCategories) => void;
   setIncluded: (medicationId: number, included: boolean) => void;
   hasCategories: boolean;
-  /** The last preview received. While `isLoading` it may belong to the previous selection. */
+  medications: SummaryMedicationChoice[];
   preview: SummaryPreview | null;
   isLoading: boolean;
   error: string | null;
@@ -50,10 +51,17 @@ export function useSummaryPreview(): UseSummaryPreviewResult {
     const timer = window.setTimeout(() => {
       previewSummary(selection)
         .then((preview) => {
-          if (!cancelled) setResult({ for: selection, preview, error: null });
+          if (!cancelled) setResult({ for: selection, attempt, preview, error: null });
         })
         .catch((error: unknown) => {
-          if (!cancelled) setResult({ for: selection, preview: null, error: extractErrorMessage(error) });
+          if (!cancelled) {
+            setResult((previous) => ({
+              for: selection,
+              attempt,
+              preview: previous?.preview ?? null,
+              error: extractErrorMessage(error),
+            }));
+          }
         });
     }, PREVIEW_DELAY_MS);
     return () => {
@@ -74,17 +82,17 @@ export function useSummaryPreview(): UseSummaryPreviewResult {
   }, []);
 
   const retry = useCallback(() => {
-    setResult(null);
     setAttempt((current) => current + 1);
   }, []);
 
-  const isCurrent = result !== null && result.for === selection;
+  const isCurrent = result !== null && result.for === selection && result.attempt === attempt;
   return {
     selection,
     setCategories,
     setIncluded,
     hasCategories,
-    preview: hasCategories ? result?.preview ?? null : null,
+    medications: hasCategories ? result?.preview?.medications ?? [] : [],
+    preview: isCurrent && result.error === null ? result.preview : null,
     isLoading: hasCategories && !isCurrent,
     error: hasCategories && isCurrent ? result.error : null,
     retry,
