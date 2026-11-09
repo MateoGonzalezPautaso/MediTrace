@@ -362,9 +362,9 @@ async def test_notice_states_the_revocation_consequences_before_revoking(
     for option in body["revocation_options"]:
         assert set(option) == {"code", "label", "description", "available"}
         assert option["label"].strip() and option["description"].strip()
-    # Account deletion is not implemented: it must not be offered as available.
+    # HU31 is available independently from revoking consent.
     deletion = next(o for o in body["revocation_options"] if o["code"] == "delete_account")
-    assert deletion["available"] is False
+    assert deletion["available"] is True
 
 
 async def test_notice_and_revocation_promise_the_same_consequences(

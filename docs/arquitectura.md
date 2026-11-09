@@ -150,3 +150,7 @@ Contrato y decisiones: [HU19](hu19-stock-automatico.md).
 ## Guarda de entorno
 
 `Settings.check_environment_safety()` (`app/core/config.py`) se ejecuta al cargar la configuración. Si `ENVIRONMENT` no es `development` y `SECRET_KEY` sigue siendo la de ejemplo, `REFRESH_COOKIE_SECURE` es `false` o hay `SMTP_HOST` con `SMTP_SECURITY=none`, el backend no arranca. El mensaje nombra las variables, nunca sus valores.
+
+## Eliminación de cuenta (HU31)
+
+`user_data_service.delete_account` elimina el grafo personal y la auditoría identificable dentro de una transacción. `get_db` fija la conexión y mantiene un advisory lock PostgreSQL compartido durante toda la petición; `delete_own_account` toma el exclusivo. El scheduler usa el mismo `account_data_session`, de modo que los commits de reclamo no liberan la protección durante los envíos. La cuenta desaparece físicamente: bearer y refresh dejan de autorizar. El frontend descarta renovaciones tardías, limpia la sesión/push local y notifica otras pestañas sin persistir identificadores. Ver [HU31](hu31-eliminar-mis-datos.md).

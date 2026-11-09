@@ -294,7 +294,7 @@ describe('ReminderSettings', () => {
     browser.subscribeThisBrowser.mockResolvedValue(SUBSCRIPTION);
     service.addPushSubscription.mockResolvedValue(settings({ push_subscriptions: 1 }));
     render(
-      <AuthContext.Provider value={{ status: 'authenticated', user: { id: 'cuenta-1' } as never, login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn() }}>
+      <AuthContext.Provider value={{ status: 'authenticated', user: { id: 'cuenta-1' } as never, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
         <ReminderSettings />
       </AuthContext.Provider>,
     );

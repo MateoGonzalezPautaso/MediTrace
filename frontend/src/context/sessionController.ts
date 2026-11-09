@@ -1,5 +1,9 @@
 import axios from 'axios';
 
+import { requestAccountDeletion } from '../services/userDataService';
+import { announceAccountDeletion, listenForAccountDeletion } from '../services/sessionEvents';
+import type { AccountDeletionPayload } from '../types/userData';
+
 import {
   clearAccessToken,
   getAccessToken,
@@ -45,6 +49,7 @@ async function forgetThisBrowser(): Promise<void> {
 export interface SessionSnapshot {
   status: AuthStatus;
   user: User | null;
+  accountDeleted?: boolean;
 }
 
 export type RefreshResult =
@@ -87,6 +92,8 @@ export class SessionController {
   private retryTimer: Timer | null = null;
   private retryAttempt = 0;
   private active = false;
+  private deleting = false;
+  private stopDeletionListener: (() => void) | null = null;
 
   constructor(onChange: (snapshot: SessionSnapshot) => void) {
     this.onChange = onChange;
@@ -99,6 +106,12 @@ export class SessionController {
   /** Starts (or resumes, under StrictMode) the restoration and the scheduled renewals. */
   start(): void {
     this.active = true;
+    this.stopDeletionListener ??= listenForAccountDeletion((userId) => {
+      if (userId !== null && userId !== this.snapshot.user?.id) return;
+      this.beginEpoch();
+      this.endSession(true);
+      void this.cleanDeletedBrowser();
+    });
     if (this.snapshot.status === 'restoring') {
       void this.refresh();
     } else if (this.snapshot.status === 'authenticated') {
@@ -109,10 +122,13 @@ export class SessionController {
   /** Stops timers. It does not cancel an in-flight refresh, so a remount reuses it. */
   stop(): void {
     this.active = false;
+    this.stopDeletionListener?.();
+    this.stopDeletionListener = null;
     this.clearTimers();
   }
 
   refresh(): Promise<RefreshResult> {
+    if (this.deleting) return Promise.resolve({ kind: 'discarded' });
     if (this.inFlight !== null) {
       return this.inFlight;
     }
@@ -129,6 +145,7 @@ export class SessionController {
   }
 
   async ensureAccessToken(): Promise<string | null> {
+    if (this.deleting) return getAccessToken();
     if (isAccessTokenUsable()) {
       return getAccessToken();
     }
@@ -166,6 +183,37 @@ export class SessionController {
       // seria peor que ignorar el error del servidor.
     }
     this.endSession();
+  }
+
+  async deleteAccount(payload: AccountDeletionPayload): Promise<void> {
+    if (this.deleting) throw new Error('Ya hay una eliminación en curso.');
+    await this.ensureAccessToken();
+    if (this.deleting) throw new Error('Ya hay una eliminación en curso.');
+    const userId = this.snapshot.user?.id;
+    if (userId === undefined) throw new Error('Necesitás iniciar sesión.');
+    this.beginEpoch();
+    this.deleting = true;
+    try {
+      await withRefreshLock(() => requestAccountDeletion(payload));
+      this.beginEpoch();
+      this.endSession(true);
+      announceAccountDeletion(userId);
+      void this.cleanDeletedBrowser();
+    } finally {
+      this.deleting = false;
+      if (this.snapshot.status === 'authenticated') this.scheduleRenewal();
+    }
+  }
+
+  private async cleanDeletedBrowser(): Promise<void> {
+    rememberPushEndpoint(null);
+    rememberPushOwner(null);
+    try {
+      await unsubscribeThisBrowser();
+      const worker = await navigator.serviceWorker?.getRegistration('/sw.js');
+      const notifications = await worker?.getNotifications();
+      notifications?.forEach((notification) => notification.close());
+    } catch { /* Local cleanup cannot undo a confirmed server deletion. */ }
   }
 
   private async runRefresh(epoch: number): Promise<RefreshResult> {
@@ -234,11 +282,13 @@ export class SessionController {
     void releaseBrowserForAccount(response.user.id);
   }
 
-  private endSession(): void {
+  private endSession(accountDeleted = false): void {
     clearAccessToken();
     this.clearTimers();
     this.retryAttempt = 0;
-    this.setSnapshot({ status: 'unauthenticated', user: null });
+    this.setSnapshot(accountDeleted
+      ? { status: 'unauthenticated', user: null, accountDeleted: true }
+      : { status: 'unauthenticated', user: null });
   }
 
   private beginEpoch(): void {

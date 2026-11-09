@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.config import get_settings
@@ -289,7 +289,8 @@ async def dispatch_caregiver_alerts(db: AsyncSession, now: datetime) -> int:
         # the bounded external delivery. NO KEY UPDATE permits the claim's FK
         # key-share lock, while conflicting with revocation/permission changes.
         # Database locks coordinate every worker, not just this Python process.
-        async with AsyncSession(bind=db.bind, expire_on_commit=False) as guard:
+        bind = db.bind.engine if isinstance(db.bind, AsyncConnection) else db.bind
+        async with AsyncSession(bind=bind, expire_on_commit=False) as guard:
             async with guard.begin():
                 link = await guard.scalar(
                     select(CaregiverLink).where(CaregiverLink.id == first.link_id)

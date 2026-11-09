@@ -22,7 +22,7 @@
 | Sprint 3 | 22/10 – 05/11 | HU18–HU24 | Cerrado |
 | Sprint 4 | — | — | Planificado |
 
-HU25–HU31 todavía no tienen sprint asignado. HU32 está fuera de los sprints del MVP (ver las notas de historias sin sprint).
+HU25–HU30 todavía no tienen sprint asignado; HU31 corresponde al Sprint 4. HU32 está fuera de los sprints del MVP (ver las notas de historias sin sprint).
 
 ## Historias
 
@@ -60,7 +60,7 @@ Rutas relativas a `backend/` (B) y `frontend/` (F).
 | HU28 | Revocar resumen compartido | Resúmenes | — | Por hacer | — |
 | HU29 | Consultar accesos al resumen | Resúmenes | — | Por hacer | — |
 | HU30 | Exportar mis datos | Privacidad y datos | — | Por hacer | Placeholder: `app/api/v1/endpoints/user_data.py`. |
-| HU31 | Eliminar mis datos | Privacidad y datos | — | Por hacer | Placeholder: `app/api/v1/endpoints/user_data.py`. `app/core/privacy.py` marca la eliminación como no disponible. Tiene que borrar de verdad todos los datos, incluidos los que hoy se conservan por borrado lógico: ver las notas de historias sin sprint. |
+| HU31 | Eliminar mis datos | Privacidad y datos | 4 | Implementada localmente; pendiente de revisión | Hard delete atómico de cuenta y grafo completo, incluidos consentimientos, sesiones, invitaciones por correo y auditoría identificable. Confirmación explícita y contraseña en Privacidad. Gate PostgreSQL para API/jobs concurrentes. Alcance y validación en [HU31](hu31-eliminar-mis-datos.md). |
 
 ## Notas de Sprint 1
 
@@ -87,4 +87,4 @@ Brechas conocidas de historias finalizadas:
 ## Notas de historias sin sprint
 
 - **HU32 (foto del envase):** fuera de los sprints del MVP («Could have»). Se mergeó en el PR #48: `POST /medications/scan-photo` lee la foto con Tesseract en el servidor, propone nombre y presentación y busca candidatos en el catálogo compartido, sin guardar la foto ni definir la cantidad por toma. F: `src/features/medications/MedicationPhotoScan.tsx` dentro de la carga manual. Pendientes que declara su PR: afinar el matching con fotos reales y el foco del botón «Sacar foto» al abrir la cámara; los ítems de accesibilidad de teclado, contraste, zoom y objetivos táctiles quedaron sin marcar.
-- **HU31 (borrado real):** desde HU04, eliminar un medicamento que aparece en tratamientos finalizados no borra la fila: la marca con `deleted_at` para que el historial lo siga mostrando. Eso está bien mientras la cuenta existe, pero cuando la persona pide eliminar sus datos, HU31 tiene que borrar o anonimizar **todo** lo de su cuenta: medicamentos, incluidos los marcados con `deleted_at`, tratamientos, horarios, tomas, historial, recordatorios (preferencias con el correo de aviso, suscripciones push y envíos), consentimientos y sesiones. No alcanza con ocultarlos. Es el derecho de supresión de la Ley 25.326 (art. 16). Los tests de HU31 tienen que verificar que no quede ninguna fila asociada a la cuenta. Los eventos de auditoría ya quedan sin vínculo con la persona al borrar la cuenta (`user_id` pasa a `NULL`) y se purgan a los `AUDIT_RETENTION_DAYS`.
+- **HU31 (borrado real):** desde HU04, eliminar un medicamento que aparece en tratamientos finalizados no borra la fila: la marca con `deleted_at` para que el historial lo siga mostrando. Eso está bien mientras la cuenta existe, pero cuando la persona pide eliminar sus datos, HU31 tiene que borrar o anonimizar **todo** lo de su cuenta: medicamentos, incluidos los marcados con `deleted_at`, tratamientos, horarios, tomas, historial, recordatorios (preferencias con el correo de aviso, suscripciones push y envíos), consentimientos y sesiones. No alcanza con ocultarlos. Es el derecho de supresión de la Ley 25.326 (art. 16). Los tests de HU31 tienen que verificar que no quede ninguna fila asociada a la cuenta. HU31 borra físicamente los eventos propios y las referencias identificables a recursos y vínculos, incluso en eventos de otras cuentas. `SET NULL` no se considera anonimización. No se conserva un comprobante identificable ni se incorpora recuperación.

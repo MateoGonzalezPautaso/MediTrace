@@ -21,15 +21,20 @@ Aplicar el `AGENTS.md` raíz y leer `../docs/ai-development-rules.md`. Inspeccio
 
 - `DbSession`: sesión async por request.
 - `CurrentUser`: cuenta autenticada por el bearer token. La identidad sale siempre del token, nunca del body ni de la query.
-- `ConsentedUser`: igual que `CurrentUser`, pero además exige consentimiento vigente y de la versión actual. Usarla en **todo endpoint que cree, modifique o borre datos de salud**. La lectura queda abierta con `CurrentUser` aunque el consentimiento esté revocado.
+- `ConsentedUser`: igual que `CurrentUser`, pero además exige consentimiento vigente y de la versión actual. Usarla en **todo endpoint que cree, modifique o borre datos de salud**. La lectura queda abierta con `CurrentUser` aunque el consentimiento esté revocado. **Excepción HU31:** eliminar la cuenta y todos sus datos usa `CurrentUser`, sin exigir reaceptar el consentimiento.
 - `enforce_rate_limit(scope, key, rule)`: límite en memoria por proceso; responde 429 con `Retry-After`.
 - Un recurso de otra cuenta responde 404, igual que uno inexistente, para no revelar que existe.
 
 ## Auditoría
 
-- Toda acción que cree, modifique o borre datos de la cuenta registra un evento con `record_audit(db, AuditAction.X, user_id=..., resource_type=..., resource_id=...)` de `app/services/audit_service.py`, **antes** del `commit` y dentro de la misma transacción. Las historias nuevas (cuidadores, resúmenes, exportación) agregan su acción a `AuditAction` y su texto a `ACTION_LABELS` (`app/schemas/audit.py`); un test falla si falta el texto.
+- Toda acción que cree, modifique o borre datos de la cuenta registra un evento con `record_audit(db, AuditAction.X, user_id=..., resource_type=..., resource_id=...)` de `app/services/audit_service.py`, **antes** del `commit` y dentro de la misma transacción. **Excepción HU31:** el borrado total no deja un evento identificable de eliminación; devuelve su resultado tras el commit. Las historias nuevas (cuidadores, resúmenes, exportación) agregan su acción a `AuditAction` y su texto a `ACTION_LABELS` (`app/schemas/audit.py`); un test falla si falta el texto.
 - Solo códigos e ids: nunca nombres de medicamentos, correos, texto libre, contraseñas, tokens ni IP.
-- Los eventos no se editan ni se borran desde la app; solo los purga `purge_expired_audit_events` por antigüedad.
+- Los eventos no se editan ni se borran desde la app; los purga `purge_expired_audit_events` por antigüedad. **Excepción HU31:** `user_data_service.delete_account` borra físicamente los eventos propios y referencias identificables a sus recursos/vínculos, también en eventos de otras cuentas; conserva sus eventos no relacionados.
+
+## Coordinación del borrado de cuenta
+
+- Toda petición a la API usa `get_db` y los trabajos del scheduler usan `account_data_session`. PostgreSQL mantiene un advisory lock compartido en una conexión fija durante toda la operación, incluso entre commits y envíos. HU31 toma el bloqueo exclusivo. No agregar procesos que accedan a datos de cuenta o envíen avisos sin participar del mismo bloqueo.
+- El gate es global para cubrir vínculos, invitaciones por correo y referencias cruzadas; la eliminación puede esperar operaciones en curso y frena brevemente las otras peticiones. No promete retirar mensajes ya entregados a proveedores.
 
 ## Fechas y zona horaria
 

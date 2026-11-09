@@ -18,7 +18,7 @@ function renderRoute(status: AuthStatus) {
     status,
     user: null,
     login: vi.fn(),
-    logout: vi.fn(),
+    logout: vi.fn(), deleteAccount: vi.fn(),
     getValidAccessToken: vi.fn(),
   };
   return render(
