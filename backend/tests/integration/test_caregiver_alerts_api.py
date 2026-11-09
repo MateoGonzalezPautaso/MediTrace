@@ -18,7 +18,7 @@ from tests.integration.test_caregiver_permissions_api import (
     permissions_url,
 )
 from tests.integration.test_caregiver_revocation_api import revoke_url
-from tests.integration.test_caregivers_api import CAREGIVER_EMAIL, INVITE_URL
+from tests.integration.test_caregivers_api import CAREGIVER_EMAIL, INVITE_URL, accept
 from tests.integration.test_dose_api import (  # noqa: F401  set_now is a fixture
     FROZEN_NOW,
     add_treatment,
@@ -115,19 +115,16 @@ async def test_a_selected_batch_is_discarded_if_its_grant_was_revoked(
         assert selected
         assert (await client.post(revoke_url(link_id), headers=owner)).status_code == 200
         if reinvite:
-            assert (
-                await client.post(
-                    INVITE_URL,
-                    headers=owner,
-                    json={
-                        "email": CAREGIVER_EMAIL,
-                        "permissions": ALERTS,
-                    },
-                )
-            ).status_code == 201
-            assert (
-                await client.post(f"{INVITE_URL}/{link_id}/accept", headers=caregiver)
-            ).status_code == 200
+            invitation = await client.post(
+                INVITE_URL,
+                headers=owner,
+                json={
+                    "email": CAREGIVER_EMAIL,
+                    "permissions": ALERTS,
+                },
+            )
+            assert invitation.status_code == 201
+            assert (await accept(client, caregiver, invitation.json())).status_code == 200
         sent.emails.clear()
         return selected
 
@@ -145,10 +142,10 @@ async def test_a_new_invitation_does_not_expose_old_alerts_or_send_catch_up_aler
     owner, caregiver, link_id = await link(client, sent)
     assert await dispatch(db_session) == 1
     await client.post(revoke_url(link_id), headers=owner)
-    await client.post(
+    invitation = await client.post(
         INVITE_URL, headers=owner, json={"email": CAREGIVER_EMAIL, "permissions": ALERTS}
     )
-    await client.post(f"{INVITE_URL}/{link_id}/accept", headers=caregiver)
+    await accept(client, caregiver, invitation.json())
     assert (await overview(client, caregiver, link_id))["dose_alerts"] == []
     assert await dispatch(db_session) == 0
     assert await alerts_sent(db_session) == 1

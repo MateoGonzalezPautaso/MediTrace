@@ -10,7 +10,7 @@ Dos pantallas protegidas, con el mismo encuadre y composición que Medicamentos.
 - Rechazada: «Volver a invitar» (reabre la misma invitación y manda el correo otra vez) y «Quitar de la lista».
 - Aceptada: «Elegir qué puede ver». «Revocar acceso» (HU23) abre una confirmación; al guardar, conserva el vínculo como «Acceso revocado» con fecha. «Volver a invitar» requiere una nueva aceptación y empieza sin categorías.
 - Qué ve cada cuidador (HU22): el formulario de invitación trae las cuatro categorías sin marcar (`CaregiverPermissionsFields.tsx`, textos en `permissions.ts`). Una invitación pendiente o un cuidador aceptado tienen «Elegir qué puede ver», que abre la misma lista en la tarjeta; guardar llama a `PUT /caregivers/{id}/permissions` y el aviso dice qué ve ahora y que se aplica desde su próxima consulta. Un `consent_required` (agregar sin consentimiento) deja la lista abierta con `ConsentRequiredLink`. Volver a invitar usa lo elegido antes.
-- Si el servidor no pudo mandar el correo (`email_sent: false`), el aviso lo dice y explica que la persona igual ve la invitación si entra con ese correo.
+- Después de invitar, el aviso muestra el enlace de la invitación con «Copiar enlace». Si el servidor no pudo mandar el correo (`email_sent: false`), el aviso lo dice y pide pasárselo a la persona: el enlace lleva el código que se pide para aceptar.
 
 ## «Personas que cuido» (`/personas-que-cuido`)
 
@@ -32,7 +32,7 @@ Dos pantallas protegidas, con el mismo encuadre y composición que Medicamentos.
 
 ## Enlace del correo de invitación (`/invitacion-cuidador`)
 
-- `CaregiverInvitationRoute.tsx`. El enlace trae el correo invitado después de `#correo=`, que el navegador no manda al servidor.
+- `CaregiverInvitationRoute.tsx`. El enlace trae la invitación, su código y el correo invitado después de `#` (`#invitacion=…&codigo=…&correo=…`), que el navegador no manda al servidor. El código queda en el `sessionStorage` de la pestaña (`invitationCodes.ts`) hasta que se responde la invitación; sin él, «Aceptar» queda deshabilitado y pide abrir el enlace.
 - Si el navegador tiene abierta otra cuenta (por ejemplo, la de quien invitó), cierra esa sesión. Sin sesión, abre `/login` con el correo precargado y el aviso «Te invitaron a ser cuidador»; «Crear cuenta» también lo precarga. Después de entrar vuelve a `/personas-que-cuido`.
 - Con la cuenta invitada ya abierta, o con un enlace sin correo válido, va directo a `/personas-que-cuido`.
 - Tests: `tests/CaregiverInvitationRoute.test.tsx`.

@@ -53,6 +53,7 @@ function renderAt(path: string) {
 }
 
 beforeEach(() => {
+  window.sessionStorage.clear();
   clearAccessToken();
   refreshSessionMock.mockReset().mockRejectedValue(new Error('No cookie'));
   loginUserMock.mockReset().mockResolvedValue(CAREGIVER);
@@ -100,6 +101,19 @@ describe('El enlace del correo de invitación (HU21)', () => {
     await user.click(await screen.findByRole('link', { name: 'Crear cuenta' }));
 
     expect(await screen.findByLabelText(/^Correo electrónico/)).toHaveValue(CAREGIVER_EMAIL);
+  });
+
+  it('keeps the code of the link for accepting after signing in', async () => {
+    const user = userEvent.setup();
+    renderAt(`/invitacion-cuidador#invitacion=12&codigo=codigo-sintetico&correo=${CAREGIVER_EMAIL}`);
+
+    await user.type(await screen.findByLabelText(/^Contraseña/), 'Synthetic#2026');
+    await user.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/personas-que-cuido'));
+    expect(JSON.parse(window.sessionStorage.getItem('meditrace.invitation-codes') ?? '{}')).toEqual({
+      12: 'codigo-sintetico',
+    });
   });
 
   it('treats a link without a valid email like «Personas que cuido»', async () => {

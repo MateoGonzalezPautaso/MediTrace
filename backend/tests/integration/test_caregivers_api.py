@@ -1,6 +1,7 @@
 """Caregiver invitations (HU21): invite, cancel, accept and decline."""
 
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from httpx import AsyncClient
@@ -12,7 +13,7 @@ from app.core.privacy import POLICY_VERSION
 from app.models.audit import AuditEvent
 from app.models.caregiver import CaregiverLink
 from app.services import notifications
-from app.services.caregiver_service import build_invitation_message
+from app.services.caregiver_service import build_invitation_message, invitation_path
 from app.services.notifications import ReminderMessage
 
 CAREGIVERS_URL = "/api/v1/caregivers"
@@ -45,6 +46,20 @@ async def patient(client: AsyncClient) -> dict[str, str]:
 
 async def invite(client: AsyncClient, headers: dict[str, str], email: str = CAREGIVER_EMAIL) -> Any:
     return await client.post(INVITE_URL, headers=headers, json={"email": email})
+
+
+def code_of(invitation: dict[str, Any]) -> str:
+    """The code in the link of an invitation just sent."""
+    return parse_qs(urlsplit(invitation["invitation_link"]).fragment)["codigo"][0]
+
+
+async def accept(client: AsyncClient, headers: dict[str, str], invitation: dict[str, Any]) -> Any:
+    """Accept ``invitation`` (the body of the invite response) with the code of its link."""
+    return await client.post(
+        f"{INVITE_URL}/{invitation['id']}/accept",
+        headers=headers,
+        json={"code": code_of(invitation)},
+    )
 
 
 async def actions(db_session: AsyncSession) -> list[tuple[str, str | None]]:
@@ -118,8 +133,13 @@ async def test_the_invitation_email_names_who_invites(client: AsyncClient, outbo
     assert recipient == CAREGIVER_EMAIL
     assert "Paciente Demo" in message.email_subject
     assert PATIENT_EMAIL in message.email_paragraphs[0]
-    # The link says which account the invitation is for, after "#".
-    assert message.path == f"/invitacion-cuidador#correo={CAREGIVER_EMAIL}"
+    # The link carries the invitation, its code and the account it is for, after "#".
+    invitation = response.json()
+    assert message.path == (
+        f"/invitacion-cuidador#invitacion={invitation['id']}&codigo={code_of(invitation)}"
+        f"&correo={CAREGIVER_EMAIL}"
+    )
+    assert invitation["invitation_link"] == f"http://localhost:5173{message.path}"
 
 
 async def test_the_answer_does_not_tell_whether_the_email_has_an_account(
@@ -131,7 +151,7 @@ async def test_the_answer_does_not_tell_whether_the_email_has_an_account(
     with_account = (await invite(client, headers, CAREGIVER_EMAIL)).json()
     without_account = (await invite(client, headers, "sin.cuenta@example.com")).json()
 
-    ignored = {"id", "email", "invited_at"}
+    ignored = {"id", "email", "invited_at", "invitation_link"}
     assert {k: v for k, v in with_account.items() if k not in ignored} == {
         k: v for k, v in without_account.items() if k not in ignored
     }
@@ -157,7 +177,8 @@ async def test_a_name_with_line_breaks_stays_on_one_line_in_the_subject() -> Non
         full_name = "Paciente\r\nBcc: otra@example.com"
         email = PATIENT_EMAIL
 
-    message = build_invitation_message(Inviter(), CAREGIVER_EMAIL)  # type: ignore[arg-type]
+    path = invitation_path(1, "codigo", CAREGIVER_EMAIL)
+    message = build_invitation_message(Inviter(), CAREGIVER_EMAIL, path)  # type: ignore[arg-type]
 
     assert "\n" not in message.email_subject and "\r" not in message.email_subject
 
@@ -248,9 +269,9 @@ async def test_accepting_links_the_caregiver_to_who_invited(
 ) -> None:
     caregiver = await register(client, CAREGIVER_EMAIL, "Cuidador Demo")
     headers = await patient(client)
-    invitation_id = (await invite(client, headers)).json()["id"]
+    invitation = (await invite(client, headers)).json()
 
-    response = await client.post(f"{INVITE_URL}/{invitation_id}/accept", headers=caregiver)
+    response = await accept(client, caregiver, invitation)
 
     assert response.status_code == 200
     body = response.json()
@@ -285,22 +306,85 @@ async def test_accepting_links_the_caregiver_to_who_invited(
 async def test_only_the_invited_email_can_accept(client: AsyncClient) -> None:
     stranger = await register(client, "otra.cuenta@example.com")
     headers = await patient(client)
-    invitation_id = (await invite(client, headers)).json()["id"]
+    invitation = (await invite(client, headers)).json()
+    invitation_id = invitation["id"]
 
     for account in (stranger, headers):
-        response = await client.post(f"{INVITE_URL}/{invitation_id}/accept", headers=account)
+        response = await accept(client, account, invitation)
         assert response.status_code == 404
         response = await client.post(f"{INVITE_URL}/{invitation_id}/decline", headers=account)
         assert response.status_code == 404
 
 
+async def test_an_account_with_the_invited_email_needs_the_code_of_the_link(
+    client: AsyncClient,
+) -> None:
+    """Account emails are not verified: whoever signs up first with the invited email
+    must not get the patient's data without the link the invitation sent."""
+    headers = await patient(client)
+    everything = dict.fromkeys(
+        ("active_treatments", "upcoming_doses", "skipped_doses", "stock"), True
+    )
+    invitation = (
+        await client.post(
+            INVITE_URL, headers=headers, json={"email": CAREGIVER_EMAIL, "permissions": everything}
+        )
+    ).json()
+    signed_up_first = await register(client, CAREGIVER_EMAIL, "Otra persona")
+    url = f"{INVITE_URL}/{invitation['id']}/accept"
+
+    for body in ({"code": "adivinado"}, {"code": code_of(invitation)[:-1]}):
+        response = await client.post(url, headers=signed_up_first, json=body)
+        assert response.status_code == 403
+        assert response.json()["code"] == "invitation_code_invalid"
+    assert (await client.post(url, headers=signed_up_first)).status_code == 422
+
+    [still_pending] = (await client.get(CAREGIVERS_URL, headers=headers)).json()
+    assert still_pending["status"] == "pending"
+    cared = await client.get(f"{CARED_URL}/{invitation['id']}", headers=signed_up_first)
+    assert cared.status_code == 404
+
+
+async def test_the_code_is_stored_hashed_and_used_once(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    caregiver = await register(client, CAREGIVER_EMAIL)
+    headers = await patient(client)
+    invitation = (await invite(client, headers)).json()
+    link = await db_session.scalar(select(CaregiverLink))
+    assert link is not None
+    assert link.invitation_code_hash is not None
+    assert code_of(invitation) not in link.invitation_code_hash
+
+    assert (await accept(client, caregiver, invitation)).status_code == 200
+
+    await db_session.refresh(link)
+    assert link.invitation_code_hash is None
+
+
+async def test_inviting_again_sends_a_new_code(client: AsyncClient) -> None:
+    caregiver = await register(client, CAREGIVER_EMAIL)
+    headers = await patient(client)
+    first = (await invite(client, headers)).json()
+    await client.post(f"{INVITE_URL}/{first['id']}/decline", headers=caregiver)
+
+    second = (await invite(client, headers)).json()
+
+    assert second["id"] == first["id"]
+    assert code_of(second) != code_of(first)
+    old = await accept(client, caregiver, first)
+    assert old.status_code == 403
+    assert (await accept(client, caregiver, second)).status_code == 200
+
+
 async def test_an_answered_invitation_cannot_be_answered_again(client: AsyncClient) -> None:
     caregiver = await register(client, CAREGIVER_EMAIL)
     headers = await patient(client)
-    invitation_id = (await invite(client, headers)).json()["id"]
-    await client.post(f"{INVITE_URL}/{invitation_id}/accept", headers=caregiver)
+    invitation = (await invite(client, headers)).json()
+    invitation_id = invitation["id"]
+    await accept(client, caregiver, invitation)
 
-    again = await client.post(f"{INVITE_URL}/{invitation_id}/accept", headers=caregiver)
+    again = await accept(client, caregiver, invitation)
     decline = await client.post(f"{INVITE_URL}/{invitation_id}/decline", headers=caregiver)
 
     assert again.status_code == 409
@@ -310,8 +394,7 @@ async def test_an_answered_invitation_cannot_be_answered_again(client: AsyncClie
 async def test_an_accepted_caregiver_cannot_be_invited_again(client: AsyncClient) -> None:
     caregiver = await register(client, CAREGIVER_EMAIL)
     headers = await patient(client)
-    invitation_id = (await invite(client, headers)).json()["id"]
-    await client.post(f"{INVITE_URL}/{invitation_id}/accept", headers=caregiver)
+    await accept(client, caregiver, (await invite(client, headers)).json())
 
     response = await invite(client, headers)
 
@@ -356,14 +439,15 @@ async def test_cancelling_a_pending_invitation_removes_it(
 ) -> None:
     caregiver = await register(client, CAREGIVER_EMAIL)
     headers = await patient(client)
-    invitation_id = (await invite(client, headers)).json()["id"]
+    invitation = (await invite(client, headers)).json()
+    invitation_id = invitation["id"]
 
     response = await client.delete(f"{INVITE_URL}/{invitation_id}", headers=headers)
 
     assert response.status_code == 204
     assert (await client.get(CAREGIVERS_URL, headers=headers)).json() == []
     assert (await client.get(CARED_URL, headers=caregiver)).json() == []
-    late = await client.post(f"{INVITE_URL}/{invitation_id}/accept", headers=caregiver)
+    late = await accept(client, caregiver, invitation)
     assert late.status_code == 404
     assert ("caregiver_invitation_cancelled", "caregiver_link") in await actions(db_session)
     # The same email can be invited again after cancelling.
@@ -385,8 +469,9 @@ async def test_a_declined_invitation_can_be_removed_from_the_list(client: AsyncC
 async def test_an_accepted_invitation_cannot_be_cancelled(client: AsyncClient) -> None:
     caregiver = await register(client, CAREGIVER_EMAIL)
     headers = await patient(client)
-    invitation_id = (await invite(client, headers)).json()["id"]
-    await client.post(f"{INVITE_URL}/{invitation_id}/accept", headers=caregiver)
+    invitation = (await invite(client, headers)).json()
+    invitation_id = invitation["id"]
+    await accept(client, caregiver, invitation)
 
     response = await client.delete(f"{INVITE_URL}/{invitation_id}", headers=headers)
 
@@ -409,14 +494,15 @@ async def test_only_the_patient_can_cancel(client: AsyncClient) -> None:
 async def test_inviting_and_accepting_need_a_current_consent(client: AsyncClient) -> None:
     caregiver = await register(client, CAREGIVER_EMAIL)
     headers = await patient(client)
-    invitation_id = (await invite(client, headers, CAREGIVER_EMAIL)).json()["id"]
+    invitation = (await invite(client, headers, CAREGIVER_EMAIL)).json()
+    invitation_id = invitation["id"]
     other_id = (await invite(client, headers, "otra.persona@example.com")).json()["id"]
 
     await client.post("/api/v1/consent/revoke", headers=headers)
     await client.post("/api/v1/consent/revoke", headers=caregiver)
 
     refused_invite = await invite(client, headers, "tercera@example.com")
-    refused_accept = await client.post(f"{INVITE_URL}/{invitation_id}/accept", headers=caregiver)
+    refused_accept = await accept(client, caregiver, invitation)
     assert refused_invite.status_code == 403
     assert refused_invite.json()["code"] == "consent_required"
     assert refused_accept.status_code == 403

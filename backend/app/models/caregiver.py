@@ -63,6 +63,12 @@ class CaregiverLink(Base):
     when inviting or later. They are read on every access of the caregiver, so a
     change applies from the next one.
 
+    ``invitation_code_hash`` is the SHA-256 of the code in the invitation link,
+    never the code itself. Account emails are not verified, so having an account
+    with the invited email is not enough to accept: the code proves that whoever
+    accepts got the link (from the email, or from the patient). It is new on every
+    invitation and cleared once the invitation is answered.
+
     A cancelled invitation is deleted (nothing was shared yet). Both foreign keys
     cascade: deleting either account (HU31) removes the link.
     """
@@ -136,6 +142,8 @@ class CaregiverLink(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # A new invitation never inherits queued work or alerts from an earlier grant.
     generation: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    # SHA-256 of the code in the invitation link (see the class docstring).
+    invitation_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     def shares(self, permission: CaregiverPermission) -> bool:
         return bool(getattr(self, f"share_{permission.value}"))

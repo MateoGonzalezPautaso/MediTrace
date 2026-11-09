@@ -4,6 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { EMAIL_PATTERN } from '../../utils/credentials';
 import { AuthLayout } from '../auth/AuthLayout';
+import { invitationCodeFrom, rememberInvitationCode } from './invitationCodes';
 
 const CARED_PEOPLE_PATH = '/personas-que-cuido';
 
@@ -29,6 +30,9 @@ export function CaregiverInvitationRoute() {
   const { status, user, logout } = useAuth();
   const { hash } = useLocation();
   const invitedEmail = invitedEmailFrom(hash);
+  // Kept before any redirect: the login and the registration drop the hash.
+  const invitation = invitationCodeFrom(hash);
+  if (invitation !== null && invitedEmail !== null) rememberInvitationCode(invitation.id, invitation.code);
   const otherAccount = status === 'authenticated' && invitedEmail !== null && user !== null
     && user.email.toLowerCase() !== invitedEmail;
   const signingOut = useRef(false);
