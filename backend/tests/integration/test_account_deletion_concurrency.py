@@ -11,7 +11,7 @@ from httpx import AsyncClient
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.core.database import account_data_session, get_db
+from app.core.database import account_data_session, get_db, hold_exclusive_gate
 from app.main import app
 from app.models.caregiver import CaregiverAlert
 from app.models.dose import Dose
@@ -122,7 +122,7 @@ async def test_refresh_writes_and_second_delete_cannot_outlive_the_exclusive_del
     db_session: AsyncSession,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.api.v1.endpoints import user_data
+    from app.services import user_data_service
 
     owner, headers = await register(client)
     bind = db_session.bind
@@ -130,14 +130,15 @@ async def test_refresh_writes_and_second_delete_cannot_outlive_the_exclusive_del
     await db_session.commit()
     use_production_gate(bind)
     entered, release = asyncio.Event(), asyncio.Event()
-    original = user_data.delete_account
+    original = user_data_service._erase
 
-    async def paused(db, user, payload):
+    async def paused(db, user_id, email):
+        # The gate is already held: the checks passed.
         entered.set()
         await release.wait()
-        return await original(db, user, payload)
+        return await original(db, user_id, email)
 
-    monkeypatch.setattr(user_data, "delete_account", paused)
+    monkeypatch.setattr(user_data_service, "_erase", paused)
     first = asyncio.create_task(client.post(URL, headers=headers, json=PAYLOAD))
     tasks = []
     try:
@@ -190,7 +191,7 @@ async def test_an_in_flight_invitation_is_finished_before_its_email_and_audit_ar
     use_production_gate(bind)
     entered, release = asyncio.Event(), asyncio.Event()
 
-    async def paused(_patient, _email) -> bool:
+    async def paused(_patient, _email, _path) -> bool:
         entered.set()
         await release.wait()
         return False
@@ -287,7 +288,8 @@ async def test_cancelling_a_waiter_does_not_leave_a_session_lock_in_the_pool(
         async with account_data_session(bind) as db:
             await db.execute(select(User.id))
 
-    async with account_data_session(bind, exclusive=True):
+    async with account_data_session(bind, exclusive=True) as writer:
+        await hold_exclusive_gate(writer)
         blocked = asyncio.create_task(reader())
         await asyncio.sleep(0.15)
         assert not blocked.done()
@@ -297,6 +299,74 @@ async def test_cancelling_a_waiter_does_not_leave_a_session_lock_in_the_pool(
 
     async def next_writer():
         async with account_data_session(bind, exclusive=True) as db:
+            await hold_exclusive_gate(db)
             await db.execute(select(User.id))
 
     await asyncio.wait_for(next_writer(), 5)
+
+
+async def hold_shared_gate(bind: AsyncEngine, release: asyncio.Event, held: asyncio.Event) -> None:
+    """A request or job in flight: it keeps the shared gate until ``release``."""
+    async with account_data_session(bind):
+        held.set()
+        await release.wait()
+
+
+async def test_a_rejected_deletion_never_makes_other_requests_wait(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    """Audit 09/11: a deletion with a wrong password took the gate before checking it,
+    and while it waited for a slow request every other account waited behind it."""
+    _owner, headers = await register(client)
+    _peer, peer_headers = await register(client, "peer@example.com")
+    bind = db_session.bind
+    assert isinstance(bind, AsyncEngine)
+    await db_session.commit()
+    use_production_gate(bind)
+    held, release = asyncio.Event(), asyncio.Event()
+    in_flight = asyncio.create_task(hold_shared_gate(bind, release, held))
+    try:
+        await asyncio.wait_for(held.wait(), 5)
+        wrong = {**PAYLOAD, "password": "Contraseña#Equivocada1"}
+        rejected = await asyncio.wait_for(client.post(URL, headers=headers, json=wrong), 2)
+        assert rejected.status_code == 422
+
+        # A real deletion waits for the request in flight without blocking new ones.
+        deleting = asyncio.create_task(client.post(URL, headers=headers, json=PAYLOAD))
+        await asyncio.sleep(0.2)
+        assert not deleting.done()
+        other = await asyncio.wait_for(client.get("/api/v1/auth/me", headers=peer_headers), 2)
+        assert other.status_code == 200
+        release.set()
+        assert (await asyncio.wait_for(deleting, 8)).status_code == 200
+    finally:
+        release.set()
+        await asyncio.gather(in_flight, return_exceptions=True)
+
+
+async def test_a_deletion_that_cannot_take_the_gate_gives_up(
+    client: AsyncClient,
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.core import database
+
+    owner, headers = await register(client)
+    bind = db_session.bind
+    assert isinstance(bind, AsyncEngine)
+    await db_session.commit()
+    use_production_gate(bind)
+    monkeypatch.setattr(database, "EXCLUSIVE_WAIT_SECONDS", 0.3)
+    held, release = asyncio.Event(), asyncio.Event()
+    in_flight = asyncio.create_task(hold_shared_gate(bind, release, held))
+    try:
+        await asyncio.wait_for(held.wait(), 5)
+        response = await asyncio.wait_for(client.post(URL, headers=headers, json=PAYLOAD), 5)
+        assert response.status_code == 503
+        assert response.json()["code"] == "account_deletion_busy"
+    finally:
+        release.set()
+        await asyncio.gather(in_flight, return_exceptions=True)
+    async with account_data_session(bind) as db:
+        assert await db.get(User, owner) is not None

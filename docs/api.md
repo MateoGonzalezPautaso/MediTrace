@@ -48,7 +48,7 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | Método | Ruta | Auth | Consent. | Éxito | Errores principales |
 |---|---|---|---|---|---|
 | GET | `/user-data/deletion-info` | Sí | No | `200` `{policy_version, consequences}` | `401` |
-| POST | `/user-data/deletion` | Sí | No | `200` `{message, completed_at}` | `401` sin sesión · `409` consecuencias desactualizadas (`deletion_policy_changed`) · `422` confirmación/contraseña/cuerpo · `429` con `Retry-After` · `500` rollback |
+| POST | `/user-data/deletion` | Sí | No | `200` `{message, completed_at}` | `401` sin sesión · `409` consecuencias desactualizadas (`deletion_policy_changed`) · `422` confirmación/contraseña/cuerpo · `429` con `Retry-After` · `500` rollback · `503` `account_deletion_busy` otras operaciones no terminaron en 15 s |
 
 El POST exige `{confirmed: true, policy_version, password}`: `confirmed` es un booleano estricto sin valor por defecto; la contraseña actual respeta el límite de 72 bytes de bcrypt. No acepta ids ni campos adicionales. La identidad sale del bearer token y no exige consentimiento vigente. Límite de 5 intentos válidos de esquema por cuenta cada 300 segundos, en memoria por proceso.
 
