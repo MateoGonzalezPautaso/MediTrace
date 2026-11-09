@@ -1,0 +1,223 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import axios from 'axios';
+import { axe } from 'jest-axe';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { App } from '../src/App';
+import type * as AuthServiceModule from '../src/services/authService';
+import type { SummaryCategories, SummaryPreview, SummarySelection } from '../src/types/summary';
+
+const refreshSession = vi.hoisted(() => vi.fn());
+const service = vi.hoisted(() => ({ previewSummary: vi.fn() }));
+
+vi.mock('../src/services/authService', async (importOriginal) => ({
+  ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
+}));
+vi.mock('../src/services/summaryService', () => service);
+
+const SESSION = {
+  user: { id: 'synthetic-user', full_name: 'Persona Sintética', email: 'persona@example.invalid',
+    is_active: true, created_at: '2026-10-07T00:00:00Z' },
+  token: { access_token: 'synthetic-token', token_type: 'bearer', expires_in: 900 },
+};
+
+const NOTHING: SummaryCategories = {
+  personal_data: false, current_medications: false, active_treatments: false, recent_treatments: false, dose_history: false,
+};
+
+const ENALAPRIL = { id: 1, name: 'Enalapril Demo', presentation: 'Comprimidos' };
+const SERTRALINA = { id: 2, name: 'Sertralina Demo', presentation: 'Comprimidos' };
+
+function treatment(name: string) {
+  return {
+    medication_name: name, presentation: 'Comprimidos', quantity: '1.000', schedule_type: 'fixed' as const,
+    frequency_hours: 12, times: ['08:00', '20:00'], start_date: '2026-10-01', end_date: null, is_continuous: true,
+  };
+}
+
+/** What the server would answer: the chosen sections, without the excluded medications. */
+function previewFor(selection: SummarySelection): SummaryPreview {
+  const { categories, excluded_medication_ids: excluded } = selection;
+  const mentioned = categories.active_treatments || categories.dose_history ? [ENALAPRIL, SERTRALINA] : [];
+  const kept = mentioned.filter(({ id }) => !excluded.includes(id));
+  const preview: SummaryPreview = {
+    today: '2026-11-05',
+    timezone: 'America/Argentina/Buenos_Aires',
+    selection,
+    medications: mentioned.map((medication) => ({ ...medication, included: !excluded.includes(medication.id) })),
+    personal_data: categories.personal_data ? { full_name: 'Persona Sintética' } : null,
+    current_medications: categories.current_medications ? [] : null,
+    active_treatments: categories.active_treatments ? kept.map(({ name }) => treatment(name)) : null,
+    recent_treatments: categories.recent_treatments ? [] : null,
+    dose_history: categories.dose_history
+      ? {
+        start_date: '2026-10-06', end_date: '2026-11-04',
+        generation_limited_by_consent: false,
+        medications: kept.map(({ name }) => ({ medication_name: name, presentation: 'Comprimidos', taken: 20, skipped: 1, postponed: 0, not_registered: 3 })),
+      }
+      : null,
+    is_empty: true,
+  };
+  preview.is_empty = preview.personal_data === null && kept.length === 0;
+  return preview;
+}
+
+function httpError(status: number, body: unknown): Error {
+  return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
+    data: body, status, statusText: '', headers: {}, config: { headers: {} },
+  } as never);
+}
+
+function renderAt(path: string) {
+  return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+}
+
+function lastSelection(): SummarySelection {
+  const calls = service.previewSummary.mock.calls;
+  return calls[calls.length - 1]?.[0] as SummarySelection;
+}
+
+async function preview(): Promise<HTMLElement> {
+  return screen.findByRole('region', { name: 'Vista previa' });
+}
+
+beforeEach(() => {
+  refreshSession.mockReset().mockResolvedValue(SESSION);
+  service.previewSummary.mockReset().mockImplementation((selection: SummarySelection) => Promise.resolve(previewFor(selection)));
+});
+
+describe('Preparar un resumen', () => {
+  it('is in the navigation and starts with nothing chosen and nothing asked', async () => {
+    renderAt('/resumenes');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Preparar un resumen' })).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: 'Compartir resumen' });
+    expect(link).toHaveAttribute('href', '/resumenes');
+    expect(link).toHaveAttribute('aria-current', 'page');
+    await waitFor(() => expect(document.title).toBe('Preparar un resumen | MediTrace'));
+    const categories = screen.getByRole('group', { name: 'Categorías' });
+    expect(within(categories).getAllByRole('checkbox')).toHaveLength(5);
+    for (const box of within(categories).getAllByRole('checkbox')) expect(box).not.toBeChecked();
+    expect(within(await preview()).getByText('Todavía no elegiste nada')).toBeInTheDocument();
+    expect(screen.getByText(/Esta pantalla no genera ni comparte ningún resumen/)).toBeInTheDocument();
+    expect(service.previewSummary).not.toHaveBeenCalled();
+  });
+
+  it('shows exactly the chosen categories before generating anything', async () => {
+    const user = userEvent.setup();
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Tu nombre/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Tratamientos activos/ }));
+
+    const region = await preview();
+    expect(await within(region).findByRole('heading', { name: 'Tratamientos activos' })).toBeInTheDocument();
+    expect(within(region).getByRole('heading', { name: 'Tu nombre' })).toBeInTheDocument();
+    expect(within(region).getByText('Persona Sintética')).toBeInTheDocument();
+    expect(within(region).getByText('Enalapril Demo')).toBeInTheDocument();
+    expect(within(region).getAllByText(/1 por toma · Cada 12 horas · 08:00, 20:00/)).toHaveLength(2);
+    expect(within(region).queryByRole('heading', { name: 'Registro de tomas' })).not.toBeInTheDocument();
+    expect(lastSelection()).toEqual({
+      categories: { ...NOTHING, personal_data: true, active_treatments: true }, excluded_medication_ids: [],
+    });
+    expect(await screen.findByText('Vista previa actualizada: incluye Tu nombre y Tratamientos activos.')).toHaveAttribute('role', 'status');
+  });
+
+  it('asks once for several quick changes', async () => {
+    const user = userEvent.setup();
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Tu nombre/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Medicamentos actuales/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Registro de tomas/ }));
+
+    expect(await within(await preview()).findByRole('heading', { name: 'Registro de tomas' })).toBeInTheDocument();
+    expect(service.previewSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a medication out with its treatments and doses', async () => {
+    const user = userEvent.setup();
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Tratamientos activos/ }));
+    await user.click(screen.getByRole('checkbox', { name: /^Registro de tomas/ }));
+    const medications = await screen.findByRole('group', { name: 'Medicamentos que incluye' });
+    const sertralina = within(medications).getByRole('checkbox', { name: /Sertralina Demo/ });
+    expect(sertralina).toBeChecked();
+    let resolvePreview!: (preview: SummaryPreview) => void;
+    const pendingPreview = new Promise<SummaryPreview>((resolve) => { resolvePreview = resolve; });
+    service.previewSummary.mockReturnValueOnce(pendingPreview);
+
+    await user.click(sertralina);
+
+    const region = await preview();
+    expect(sertralina).not.toBeChecked();
+    expect(sertralina).toHaveFocus();
+    expect(region).toHaveAttribute('aria-busy', 'true');
+    expect(within(region).queryByText('Sertralina Demo')).not.toBeInTheDocument();
+    await waitFor(() => expect(lastSelection().excluded_medication_ids).toEqual([2]));
+    resolvePreview(previewFor(lastSelection()));
+    expect(await within(region).findAllByText('Enalapril Demo')).toHaveLength(2);
+    expect(within(region).queryByText('Sertralina Demo')).not.toBeInTheDocument();
+    expect(within(region).getByText('20 realizadas · 1 omitida · 0 pospuestas · 3 sin registrar')).toBeInTheDocument();
+
+    await user.click(sertralina);
+    await waitFor(() => expect(lastSelection().excluded_medication_ids).toEqual([]));
+    expect(await within(region).findAllByText('Sertralina Demo')).toHaveLength(2);
+  });
+
+  it('says when the selection would leave the summary empty', async () => {
+    const user = userEvent.setup();
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Tratamientos activos/ }));
+    const medications = await screen.findByRole('group', { name: 'Medicamentos que incluye' });
+    for (const box of within(medications).getAllByRole('checkbox')) await user.click(box);
+
+    expect(await screen.findByText('Con lo que elegiste, el resumen no tendría información')).toBeInTheDocument();
+    expect(screen.getByText('Ningún tratamiento activo para incluir.')).toBeInTheDocument();
+  });
+
+  it('labels dose counts as potentially incomplete without current consent', async () => {
+    const user = userEvent.setup();
+    service.previewSummary.mockImplementationOnce((selection: SummarySelection) => {
+      const preview = previewFor(selection);
+      if (preview.dose_history !== null) preview.dose_history.generation_limited_by_consent = true;
+      return Promise.resolve(preview);
+    });
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Registro de tomas/ }));
+
+    const region = await preview();
+    expect(await within(region).findByText('Se muestran las tomas guardadas')).toBeInTheDocument();
+    expect(within(region).getByText(/Los recuentos pueden estar incompletos/)).toBeInTheDocument();
+  });
+
+  it('explains a failure and tries again', async () => {
+    const user = userEvent.setup();
+    service.previewSummary.mockRejectedValueOnce(httpError(500, { detail: 'Error interno del servidor.' }));
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Tu nombre/ }));
+
+    expect(await screen.findByText('No pudimos armar la vista previa')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await within(await preview()).findByText('Persona Sintética')).toBeInTheDocument();
+    expect(service.previewSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it('has no accessibility violations with a full preview', async () => {
+    const user = userEvent.setup();
+    const { container } = renderAt('/resumenes');
+
+    for (const name of [/^Tu nombre/, /^Medicamentos actuales/, /^Tratamientos activos/, /^Tratamientos finalizados/, /^Registro de tomas/]) {
+      await user.click(await screen.findByRole('checkbox', { name }));
+    }
+    await within(await preview()).findByRole('heading', { name: 'Registro de tomas' });
+
+    expect((await axe(container)).violations).toEqual([]);
+  });
+});

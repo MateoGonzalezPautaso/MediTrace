@@ -607,7 +607,7 @@ de Git.
 `AgendaShell` muestra siempre los íconos Lucide de Agenda, Tratamientos,
 Medicamentos, Historial y Privacidad, independientemente de la sección actual.
 Stock, Cuidadores y Compartir resumen también tienen ícono junto a su etiqueta
-y conservan el estado «En progreso». El resaltado y `aria-current="page"`
+y conservan el estado «En progreso» (**Compartir resumen reemplazado por** «Preparar un resumen (HU25)»: ahora es un enlace). El resaltado y `aria-current="page"`
 siguen identificando la sección activa; no cambian enlaces, permisos ni rutas.
 
 Se reutilizan los íconos de 20 px con `aria-hidden="true"`, conservando los
@@ -648,6 +648,16 @@ Capturas y reporte en `/tmp/meditrace-navigation-icons/`, fuera de Git.
 - La confirmación vive dentro de la tarjeta y explica el corte de consultas y nuevas alertas, junto con la necesidad de otra invitación y aceptación para compartir nuevamente. El foco empieza en «No, mantener el acceso»; Escape cancela. Los controles se deshabilitan durante el envío y un error recibe foco.
 - Tras guardar se muestra «Acceso revocado» con ícono, fecha y confirmación anunciada. Se conserva la tarjeta; la acción disponible pasa a «Volver a invitar», donde se devuelve el foco. Una revocación no se presenta como cancelación de invitación.
 - Las vistas Personas que cuido y Lo que te comparte revalidan al volver a la pestaña. Ante un rechazo se retira la información previa y se muestra un mensaje compatible con vínculo inexistente o acceso no disponible.
+
+### Preparar un resumen (HU25) — 5 de noviembre de 2026
+
+- **Sin wireframe:** `/resumenes` sigue la composición de Mis cuidadores: un panel «Qué incluir» y un panel «Vista previa» al lado desde 52 rem de contenido (la vista previa algo más ancha, con el borde superior de 3 px en `--color-focus`), apilados en celular, primero lo que se elige.
+- **Navegación:** el rótulo «Compartir resumen · En progreso» pasa a enlace real (sección `summary` de `AgendaShell`). El título de la pantalla es «Preparar un resumen», porque todavía no genera ni comparte nada.
+- **Elegir:** las cinco categorías son casillas en un `fieldset` con leyenda y una línea debajo de cada una que dice qué incluye, como los permisos del cuidador. Empiezan sin marcar. Cuando una categoría nombra medicamentos aparece «Medicamentos que incluye», con todos marcados, para quitar los que no se quieran compartir.
+- **Vista previa en vivo:** se pide al servidor 250 ms después del último cambio, así marcar varias casillas hace un solo pedido. Mientras se actualiza, el panel tiene `aria-busy`, dice «Actualizando…» y oculta el resultado anterior para que se vea únicamente la selección vigente. La región `status` anuncia la actualización y las casillas conservan el foco. Sin categorías no se pide nada y el panel dice que el resumen no tendría información. Si falla, un aviso con «Reintentar».
+- **Honestidad:** el panel termina con «Esta pantalla no genera ni comparte ningún resumen. Nada sale de MediTrace sin que lo confirmes.» El registro de tomas son recuentos sin interpretación ni motivos de omisión.
+- **Verificación:** axe sin infracciones en la vista previa completa (`tests/SummaryPage.test.tsx`); en Chromium con backend local y datos sintéticos, escritorio 1366 px y celular (iPhone 13) sin desplazamiento horizontal, y el foco se conserva en la casilla al actualizarse la vista previa. Capturas fuera de Git.
+- **Verificación tras integrar HU31:** Chromium con la API local y una cuenta sintética. Se probó exclusión con teclado, foco durante la actualización, reintento después de un error de red y aviso de tomas guardadas con consentimiento revocado. Escritorio a 1440 px, celular a 390 px y reflujo a 320 px con tamaño de texto del 200 % y movimiento reducido. Capturas fuera de Git.
 
 ### Eliminación definitiva de cuenta (HU31) — 6 de noviembre de 2026
 

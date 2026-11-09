@@ -269,6 +269,22 @@ Invitar cuidador (HU21), elegir qué ve (HU22) y avisarle de las tomas sin regis
 - En `GET /caregivers/cared-people/{id}`, `dose_alerts` son las alertas de los últimos 7 días, de la más nueva a la más vieja: `{id, alerted_at, scheduled_at, local_date, local_time, postponed_to, medication_name, presentation, quantity, status, status_label, registered_at, last_sync_at}`. `status` es el estado actual de la toma: si la persona la registra después, la alerta lo muestra.
 - **Auditoría:** `caregiver_invited`, `caregiver_invitation_cancelled`, `caregiver_access_revoked` y `caregiver_permissions_updated` (solo si algo cambió) en la cuenta que invita; `caregiver_invitation_accepted` y `caregiver_invitation_declined` en la cuenta invitada; al aceptar, también `caregiver_added` en la cuenta que invitó. Cada consulta del cuidador que muestra al menos una sección deja `caregiver_data_viewed` en la cuenta de la persona cuidada, y cada alerta enviada deja `caregiver_alert_sent`. Sin correos ni nombres.
 
+### Resúmenes (`/summaries`)
+
+| Método | Ruta | Auth | Consent. | Éxito | Errores principales |
+|---|---|---|---|---|---|
+| POST | `/summaries/preview` | Sí | No | `200` `SummaryPreview`: lo que incluiría un resumen con esa selección (HU25). No guarda ni comparte el resumen ni registra un evento de resumen | `422` una categoría desconocida, un valor que no es `true`/`false`, un id no positivo o más de 200 ids |
+
+- **Selección** (`SummarySelection`, el body): `{categories: {personal_data, current_medications, active_treatments, recent_treatments, dose_history}, excluded_medication_ids}`. Todo empieza en `false` y lo que no se envía queda afuera; `{}` es una selección vacía. `excluded_medication_ids` son medicamentos que no se incluyen: se quitan también sus tratamientos y su registro de tomas. Los ids de otra cuenta se ignoran. HU26 va a generar el resumen con la misma selección.
+- **Respuesta:** `{today, timezone, selection, medications, personal_data, current_medications, active_treatments, recent_treatments, dose_history, is_empty}`. Una sección es `null` si su categoría no se eligió, y el servidor ni la consulta. `selection` vuelve con los ids quitados sin repetir y ordenados.
+  - `medications`: los medicamentos que nombran las categorías elegidas, por nombre, con `{id, name, presentation, included}`; sirven para elegir cuáles quitar.
+  - `personal_data`: `{full_name}`. El correo no se incluye.
+  - `current_medications`: `{name, presentation}` de cada medicamento del catálogo que no se eliminó.
+  - `active_treatments` y `recent_treatments`: `{medication_name, presentation, quantity, schedule_type, frequency_hours, times, start_date, end_date, is_continuous}`, sin ids. Los recientes son los que terminaron en los últimos 90 días, el más reciente primero.
+  - `dose_history`: `{start_date, end_date, generation_limited_by_consent, medications}` de los últimos 30 días cerrados (hasta ayer, en la zona de la cuenta). Cada medicamento trae `{medication_name, presentation, taken, skipped, postponed, not_registered}`: solo recuentos, sin motivos de omisión. Como el historial, completa las tomas faltantes con consentimiento vigente. Si falta, `generation_limited_by_consent` vale `true` y solo se cuentan las tomas guardadas.
+  - `is_empty`: con esa selección el resumen no incluiría ninguna información.
+- Cada sección muestra hasta 100 filas.
+
 ## Formatos de error
 
 ### 403 `consent_required`
