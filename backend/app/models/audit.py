@@ -43,6 +43,7 @@ class AuditAction(StrEnum):
     CAREGIVER_ACCESS_REVOKED = "caregiver_access_revoked"
     CAREGIVER_DATA_VIEWED = "caregiver_data_viewed"
     CAREGIVER_ALERT_SENT = "caregiver_alert_sent"
+    DATA_EXPORTED = "data_exported"
 
 
 class AuditOutcome(StrEnum):
