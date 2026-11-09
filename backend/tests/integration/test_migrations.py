@@ -285,3 +285,44 @@ async def test_a_downgrade_with_data_does_not_block_the_next_upgrade_on_postgres
     finally:
         await _run(engine, _downgrade)
         await engine.dispose()
+
+
+def _move_a_dose_to_another_account(connection: Connection) -> None:
+    """A dose saved under another account than its treatment, which 0021 forbids."""
+    other_id = "fedcba9876543210fedcba9876543210"
+    connection.execute(text(
+        "INSERT INTO users (id, email, full_name, hashed_password, is_active) "
+        "VALUES (:id, 'otra.cuenta@example.com', 'Otra Persona Sintética', 'x', true)"
+    ), {"id": other_id})
+    connection.execute(text("UPDATE doses SET user_id = :id WHERE id = 1"), {"id": other_id})
+
+
+async def _upgrade_stops_on_a_crossed_dose(engine: AsyncEngine) -> None:
+    await _run(engine, lambda connection: _upgrade(connection, "0007"))
+    await _run(engine, _load_doses_in_every_state)
+    await _run(engine, _move_a_dose_to_another_account)
+    await _run(engine, lambda connection: _upgrade(connection, "0020"))
+
+    with pytest.raises(RuntimeError, match="another account than their treatment"):
+        await _run(engine, _upgrade)
+    # Nothing was changed or deleted: the dose is still there, to be fixed by hand.
+    assert await _run(engine, _current_revision) == "0020"
+    assert 1 in await _run(engine, _dose_states)
+
+
+async def test_the_dose_account_migration_stops_on_a_crossed_dose(
+    sqlite_engine: AsyncEngine,
+) -> None:
+    await _upgrade_stops_on_a_crossed_dose(sqlite_engine)
+
+
+@pytest.mark.skipif(POSTGRES_URL is None, reason="Necesita PostgreSQL (TEST_DATABASE_URL).")
+async def test_the_dose_account_migration_stops_on_a_crossed_dose_on_postgres() -> None:
+    assert POSTGRES_URL is not None
+    engine = create_async_engine(POSTGRES_URL)
+    try:
+        await _run(engine, _downgrade)
+        await _upgrade_stops_on_a_crossed_dose(engine)
+    finally:
+        await _run(engine, _downgrade)
+        await engine.dispose()

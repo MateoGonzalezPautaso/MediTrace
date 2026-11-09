@@ -49,8 +49,9 @@ export async function getCaredPerson(id: number): Promise<CaredPersonOverview> {
   return response.data;
 }
 
-export async function acceptInvitation(id: number): Promise<CaredPerson> {
-  const response = await api.post<CaredPerson>(`/caregivers/invitations/${id}/accept`);
+/** Accepting needs the code of the invitation link (see features/caregivers/invitationCodes). */
+export async function acceptInvitation(id: number, code: string): Promise<CaredPerson> {
+  const response = await api.post<CaredPerson>(`/caregivers/invitations/${id}/accept`, { code });
   return response.data;
 }
 

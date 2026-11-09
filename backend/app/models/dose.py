@@ -119,13 +119,21 @@ class Dose(Base):
             ondelete="RESTRICT",
             name="fk_doses_medication_same_user",
         ),
+        # The dose belongs to the account of its treatment: ``user_id`` is a copy kept
+        # for the agenda index, and the database refuses one that differs.
+        ForeignKeyConstraint(
+            ["treatment_id", "user_id"],
+            ["treatments.id", "treatments.user_id"],
+            ondelete="CASCADE",
+            name="fk_doses_treatment_same_user",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE")
     )
-    treatment_id: Mapped[int] = mapped_column(ForeignKey("treatments.id", ondelete="CASCADE"))
+    treatment_id: Mapped[int] = mapped_column()
     scheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(
         String(16), default=DoseStatus.NOT_REGISTERED.value,

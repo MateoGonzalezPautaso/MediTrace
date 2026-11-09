@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Numeric,
+    UniqueConstraint,
     Uuid,
     func,
     or_,
@@ -44,6 +45,8 @@ class Treatment(Base):
             ondelete="RESTRICT",
             name="fk_treatments_medication_same_user",
         ),
+        # Target of the composite foreign key of ``doses``.
+        UniqueConstraint("id", "user_id", name="uq_treatments_id_user"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)

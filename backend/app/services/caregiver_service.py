@@ -4,7 +4,9 @@ The patient invites an email address. The response is the same whether that
 email has an account or not, so inviting cannot be used to find out who uses
 MediTrace. The invited person sees the invitation in «Personas que cuido» when
 they sign in with that email, and gets an email with a link when the server can
-send mail. Only the account with the invited email can accept it.
+send mail. Only the account with the invited email can accept it, and only
+with the code of the invitation link: account emails are not verified, so the
+code is what shows that whoever accepts got the link.
 
 Accepting links the two accounts. The patient chooses which categories the
 caregiver sees (``CaregiverPermission``) when inviting and changes them at any
@@ -12,6 +14,7 @@ time. They are read on every access, so a change applies from the next one, and
 the server only reads the categories that are shared.
 """
 
+import secrets
 import uuid
 from collections import defaultdict
 from collections.abc import Sequence
@@ -28,6 +31,7 @@ from sqlalchemy.orm import aliased
 
 from app.api.errors import CodedHTTPException, validation_error
 from app.core.config import get_settings
+from app.core.security import hash_refresh_token as hash_code
 from app.core.timezone import account_zone, as_utc, local_today, utc_now
 from app.models.audit import AuditAction
 from app.models.caregiver import CaregiverLink, CaregiverLinkStatus, CaregiverPermission
@@ -66,6 +70,11 @@ CANNOT_CANCEL_ACCEPTED_DETAIL = (
     "Esa persona ya aceptó la invitación, así que no se puede cancelar."
 )
 ALREADY_ANSWERED_DETAIL = "Ya respondiste esta invitación."
+INVALID_CODE_CODE = "invitation_code_invalid"
+INVALID_CODE_DETAIL = (
+    "Para aceptar la invitación, abrí el enlace del último correo de invitación o el "
+    "que te pasó la persona que te invitó."
+)
 DECLINED_PERMISSIONS_DETAIL = (
     "Esa persona no aceptó la invitación. Invitala de nuevo para elegir qué puede ver."
 )
@@ -138,37 +147,58 @@ def _cared_person_read(link: CaregiverLink, patient: User) -> CaredPersonRead:
     )
 
 
-def build_invitation_message(patient: User, invited_email: str) -> ReminderMessage:
-    """The email of an invitation. It names who invites; it carries no health data."""
+def invitation_path(link_id: int, code: str, invited_email: str) -> str:
+    """The path of the invitation link, with its code.
+
+    Everything goes after "#": the browser never sends it to a server, so neither
+    the code nor the email end up in an access log.
+    """
+    return (
+        f"{INVITATION_PATH}#invitacion={link_id}&codigo={quote(code, safe='')}"
+        f"&correo={quote(invited_email, safe='@')}"
+    )
+
+
+INVITATION_SUBJECT = "Te invitaron a ser cuidador en MediTrace"
+
+
+def build_invitation_message(patient: User, invited_email: str, path: str) -> ReminderMessage:
+    """The email of an invitation. It names who invites; it carries no health data.
+
+    The name is whatever the patient wrote in their account, and it goes to any
+    address: it never goes in the subject or the notification, which the reader
+    sees before opening anything, only in the body, quoted and said to be theirs.
+    """
     name = _one_line(patient.full_name)
     return ReminderMessage(
-        title=f"{name} te invitó a ser su cuidador en MediTrace",
-        body=f"{name} te invitó a ser su cuidador.",
-        # The email goes after "#": the browser never sends it to a server, so it
-        # stays out of every access log.
-        path=f"{INVITATION_PATH}#correo={quote(invited_email, safe='@')}",
+        title=INVITATION_SUBJECT,
+        body="Abrí MediTrace para ver quién te invitó.",
+        path=path,
         tag="meditrace-invitacion-cuidador",
-        email_subject=f"{name} te invitó a ser su cuidador en MediTrace",
+        email_subject=INVITATION_SUBJECT,
         email_paragraphs=(
-            f"{name} ({patient.email}) te invitó a ser su cuidador en MediTrace, para "
-            "acompañar el seguimiento de su tratamiento.",
-            "La invitación no te da acceso a nada hasta que la aceptes. Para verla, "
-            f"entrá a MediTrace con este correo ({invited_email}). Si todavía no tenés "
-            "cuenta, creala con este mismo correo y después aceptá la invitación.",
+            f"La cuenta «{name}» ({patient.email}) te invitó a ser su cuidador en "
+            "MediTrace, para acompañar el seguimiento de su tratamiento. El nombre y el "
+            "correo los escribió esa persona al crear su cuenta.",
+            "La invitación no te da acceso a nada hasta que la aceptes. Para aceptarla, "
+            "abrí el enlace de este correo y entrá a MediTrace con esta dirección "
+            f"({invited_email}). Si todavía no tenés cuenta, creala con esta misma "
+            "dirección. El enlace es personal: no lo reenvíes.",
         ),
         email_link_text="Ver la invitación",
         email_footer=(
-            f"Recibís este correo porque {name} escribió tu dirección en MediTrace. "
-            "Si no conocés a esa persona, ignoralo: sin tu aceptación no se comparte nada."
+            "Recibís este correo porque alguien escribió tu dirección en MediTrace. Si no "
+            "conocés a esa persona, ignoralo: sin tu aceptación no se comparte nada. "
+            "MediTrace nunca te pide contraseñas, datos bancarios ni llamadas por correo."
         ),
     )
 
 
-async def _send_invitation_email(patient: User, invited_email: str) -> bool:
+async def _send_invitation_email(patient: User, invited_email: str, path: str) -> bool:
     if not get_settings().email_configured:
         return False
     return await notifications.send_email(
-        invited_email, build_invitation_message(patient, invited_email)
+        invited_email, build_invitation_message(patient, invited_email, path)
     )
 
 
@@ -181,7 +211,7 @@ async def invite(
     """Invite ``email`` to be the caregiver of ``patient``, sharing ``permissions``.
 
     Inviting again an email that declined sends the invitation again, with the
-    categories chosen this time.
+    categories chosen this time and a new link: the old one stops working.
 
     Raises:
         BusinessValidationError: 422 at ``email`` when it is the patient's own email.
@@ -228,6 +258,8 @@ async def invite(
         link.revoked_at = None
         link.generation += 1
     _apply_permissions(link, permissions or CaregiverPermissions())
+    code = secrets.token_urlsafe(32)
+    link.invitation_code_hash = hash_code(code)
 
     record_audit(
         db,
@@ -239,9 +271,12 @@ async def invite(
     await db.commit()
 
     # After the commit: a slow or broken mail server must not undo the invitation.
-    email_sent = await _send_invitation_email(patient, invited_email)
+    path = invitation_path(link.id, code, invited_email)
+    email_sent = await _send_invitation_email(patient, invited_email, path)
     return CaregiverInvitationRead(
-        **_caregiver_read(link, None).model_dump(), email_sent=email_sent
+        **_caregiver_read(link, None).model_dump(),
+        email_sent=email_sent,
+        invitation_link=notifications.app_link(path),
     )
 
 
@@ -372,13 +407,28 @@ async def _received_invitation(
     return link, inviter
 
 
-async def accept(db: AsyncSession, user: User, link_id: int) -> CaredPersonRead:
+async def accept(db: AsyncSession, user: User, link_id: int, code: str) -> CaredPersonRead:
     """Accept an invitation: ``user`` becomes a caregiver of whoever invited them.
 
-    The event goes to both accounts' activity: the patient can see that someone
-    now has a link to their data.
+    ``code`` is the one of the invitation link. The email of an account is not
+    verified, so without it anyone who signs up first with the invited email could
+    take the patient's data. The event goes to both accounts' activity: the
+    patient can see that someone now has a link to their data.
+
+    Raises:
+        CodedHTTPException: 403 (``invitation_code_invalid``) when the code is not
+            the one of the current link.
     """
     link, patient = await _received_invitation(db, user, link_id)
+    if link.invitation_code_hash is None or not secrets.compare_digest(
+        link.invitation_code_hash, hash_code(code)
+    ):
+        raise CodedHTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=INVALID_CODE_DETAIL,
+            code=INVALID_CODE_CODE,
+        )
+    link.invitation_code_hash = None
     link.status = CaregiverLinkStatus.ACCEPTED.value
     link.caregiver_id = user.id
     link.responded_at = utc_now()
@@ -403,6 +453,7 @@ async def accept(db: AsyncSession, user: User, link_id: int) -> CaredPersonRead:
 async def decline(db: AsyncSession, user: User, link_id: int) -> None:
     """Decline an invitation. The patient sees it as not accepted and may invite again."""
     link, _ = await _received_invitation(db, user, link_id)
+    link.invitation_code_hash = None
     link.status = CaregiverLinkStatus.DECLINED.value
     link.responded_at = utc_now()
     record_audit(

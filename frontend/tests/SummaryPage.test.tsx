@@ -58,6 +58,7 @@ function previewFor(selection: SummarySelection): SummaryPreview {
         medications: kept.map(({ name }) => ({ medication_name: name, presentation: 'Comprimidos', taken: 20, skipped: 1, postponed: 0, not_registered: 3 })),
       }
       : null,
+    truncated_sections: [],
     is_empty: true,
   };
   preview.is_empty = preview.personal_data === null && kept.length === 0;
@@ -194,6 +195,20 @@ describe('Preparar un resumen', () => {
     const region = await preview();
     expect(await within(region).findByText('Se muestran las tomas guardadas')).toBeInTheDocument();
     expect(within(region).getByText(/Los recuentos pueden estar incompletos/)).toBeInTheDocument();
+  });
+
+  it('says when a section shows only its first 100', async () => {
+    const user = userEvent.setup();
+    service.previewSummary.mockImplementationOnce((selection: SummarySelection) => (
+      Promise.resolve({ ...previewFor(selection), truncated_sections: ['active_treatments'] })
+    ));
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Tratamientos activos/ }));
+
+    const region = await preview();
+    const section = await within(region).findByRole('region', { name: 'Tratamientos activos' });
+    expect(within(section).getByText('Hay más de 100: se muestran los primeros 100.')).toBeInTheDocument();
   });
 
   it('explains a failure and tries again', async () => {

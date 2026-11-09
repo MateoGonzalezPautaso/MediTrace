@@ -10,7 +10,7 @@ export interface UseCaredPeopleResult {
   isLoading: boolean;
   loadError: string | null;
   reload: () => void;
-  accept: (id: number) => Promise<CaredPerson>;
+  accept: (id: number, code: string) => Promise<CaredPerson>;
   decline: (id: number) => Promise<void>;
 }
 
@@ -48,8 +48,8 @@ export function useCaredPeople(): UseCaredPeopleResult {
 
   useRefreshOnFocus(reload);
 
-  const accept = useCallback(async (id: number) => {
-    const accepted = await caregiverService.acceptInvitation(id);
+  const accept = useCallback(async (id: number, code: string) => {
+    const accepted = await caregiverService.acceptInvitation(id, code);
     setPeople((current) => current.map((item) => (item.id === id ? accepted : item)));
     return accepted;
   }, []);

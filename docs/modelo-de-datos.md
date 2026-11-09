@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 05/11/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py`, `0017_caregiver_alerts.py`, `0018_dose_stock_deduction.py` y `0019_caregiver_access_revocation.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 09/11/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py`, `0017_caregiver_alerts.py`, `0018_dose_stock_deduction.py`, `0019_caregiver_access_revocation.py`, `0020_caregiver_invitation_code.py` y `0021_dose_treatment_same_user.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -238,6 +238,7 @@ actualiza copias personales ni vínculos de registros existentes.
 Tratamiento indicado por un profesional para un medicamento.
 
 - **FK compuesta** `fk_treatments_medication_same_user`: `(medication_id, user_id)` → `medications (id, user_id)` con `ON DELETE RESTRICT`. La base rechaza un tratamiento que apunte al medicamento de otra cuenta, y no se puede borrar físicamente un medicamento con tratamientos.
+- `UNIQUE (id, user_id)` (`uq_treatments_id_user`): destino de la FK compuesta de `doses`.
 - `ck_treatment_quantity_positive`: `quantity > 0`.
 - `ck_treatment_frequency_range`: `0 < frequency_hours <= 720`.
 - `ck_treatment_duration`: continuo sin `end_date`, o no continuo con `end_date >= start_date`.
@@ -252,6 +253,7 @@ Horarios del día de un tratamiento, en hora local de la persona y sin zona hora
 
 Tomas generadas a partir de la frecuencia, los horarios y el período de un tratamiento (HU08, `app/services/dose_service.py` y `app/tasks/dose_calculator.py`).
 
+- **FK compuesta** `fk_doses_treatment_same_user`: `(treatment_id, user_id)` → `treatments (id, user_id)` con `ON DELETE CASCADE` (migración `0021_dose_treatment_same_user.py`). `user_id` repite la cuenta del tratamiento para el índice de la agenda, y la base rechaza una toma guardada con otra cuenta. La migración se detiene, sin cambiar datos, si encuentra una toma así.
 - `scheduled_at` es un instante exacto en UTC, calculado con la zona de la cuenta. Así los recordatorios (HU11) pueden salir con la página cerrada.
 - **Cómo se lee la frecuencia:** si divide 24 h, una toma por horario todos los días. Si es un número entero de días (24, 48, 72 h), una toma cada esa cantidad de días desde la fecha de inicio, a la misma hora local aunque cambie el horario de verano. Si no (cada 5 o 36 h), la primera es el día de inicio al horario cargado y las siguientes suman la frecuencia.
 - **Ventana:** al guardar los horarios se generan hoy y 14 días más; al consultar la agenda se extiende hasta ese día (máximo 90 días adelante), desde donde había quedado. No se generan tomas de días anteriores a la carga de los horarios.

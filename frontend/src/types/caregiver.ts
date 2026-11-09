@@ -30,8 +30,10 @@ export interface Caregiver {
 
 /** The invitation just sent. */
 export interface CaregiverInvitation extends Caregiver {
-  /** False when the server could not send the email; the person still sees it when signing in. */
+  /** False when the server could not send the email: then the patient passes on `invitation_link`. */
   email_sent: boolean;
+  /** The link of the invitation, with the code that accepting needs. Returned only here. */
+  invitation_link: string;
 }
 
 /** A person who invited the account to be their caregiver («Personas que cuido»). */

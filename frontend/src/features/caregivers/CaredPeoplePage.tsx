@@ -10,15 +10,18 @@ import { extractErrorMessage, isConsentRequiredError } from '../../services/erro
 import type { CaredPerson } from '../../types/caregiver';
 import { formatDay } from '../../utils/date';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
+import { forgetInvitationCode, invitationCodeFor } from './invitationCodes';
 import { sharedSummary } from './permissions';
 
 interface InvitationItemProps {
   person: CaredPerson;
-  onAccept: (person: CaredPerson) => Promise<void>;
+  /** The code of the invitation link opened in this tab, or null. Accepting needs it. */
+  code: string | null;
+  onAccept: (person: CaredPerson, code: string) => Promise<void>;
   onDecline: (person: CaredPerson) => Promise<void>;
 }
 
-function InvitationItem({ person, onAccept, onDecline }: InvitationItemProps) {
+function InvitationItem({ person, code, onAccept, onDecline }: InvitationItemProps) {
   const [working, setWorking] = useState<'accept' | 'decline' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [requiresConsent, setRequiresConsent] = useState(false);
@@ -56,6 +59,11 @@ function InvitationItem({ person, onAccept, onDecline }: InvitationItemProps) {
               ? 'Por ahora no te compartiría ninguna información.'
               : `Por ahora te compartiría: ${sharedSummary(person.permissions)}.`}
           </p>
+          {code === null ? (
+            <p className="mt-2 text-sm" id={`invitacion-${person.id}-enlace`}>
+              Para aceptarla, abrí el enlace del correo de invitación o el que te pasó {person.full_name}.
+            </p>
+          ) : null}
         </div>
       </div>
 
@@ -70,9 +78,10 @@ function InvitationItem({ person, onAccept, onDecline }: InvitationItemProps) {
       <div className="caregiver-item-actions">
         <Button
           appearance="brand"
-          disabled={working !== null}
+          disabled={working !== null || code === null}
           aria-label={`Aceptar la invitación de ${person.full_name}`}
-          onClick={() => void run('accept', () => onAccept(person))}
+          aria-describedby={code === null ? `invitacion-${person.id}-enlace` : undefined}
+          onClick={() => { if (code !== null) void run('accept', () => onAccept(person, code)); }}
         >
           {working === 'accept' ? 'Aceptando…' : 'Aceptar'}
         </Button>
@@ -100,9 +109,10 @@ export function CaredPeoplePage() {
   const invitations = people.filter((person) => person.status === 'pending');
   const cared = people.filter((person) => person.status === 'accepted');
 
-  async function handleAccept(person: CaredPerson): Promise<void> {
+  async function handleAccept(person: CaredPerson, code: string): Promise<void> {
     setNotice(null);
-    await accept(person.id);
+    await accept(person.id, code);
+    forgetInvitationCode(person.id);
     setNotice(`Aceptaste la invitación. Ahora sos cuidador de ${person.full_name}.`);
     caredHeadingRef.current?.focus();
   }
@@ -110,6 +120,7 @@ export function CaredPeoplePage() {
   async function handleDecline(person: CaredPerson): Promise<void> {
     setNotice(null);
     await decline(person.id);
+    forgetInvitationCode(person.id);
     setNotice(`Rechazaste la invitación de ${person.full_name}.`);
     invitationsHeadingRef.current?.focus();
   }
@@ -159,7 +170,13 @@ export function CaredPeoplePage() {
             ) : (
               <ul className="caregiver-list" role="list">
                 {invitations.map((person) => (
-                  <InvitationItem key={person.id} person={person} onAccept={handleAccept} onDecline={handleDecline} />
+                  <InvitationItem
+                    key={person.id}
+                    person={person}
+                    code={invitationCodeFor(person.id)}
+                    onAccept={handleAccept}
+                    onDecline={handleDecline}
+                  />
                 ))}
               </ul>
             )}

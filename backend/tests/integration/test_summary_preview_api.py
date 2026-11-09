@@ -338,3 +338,23 @@ async def test_the_preview_needs_a_session(client: AsyncClient) -> None:
     response = await client.post(URL, json={})
 
     assert response.status_code == 401
+
+
+async def test_excluded_medications_do_not_use_up_the_row_limit(client: AsyncClient) -> None:
+    """Audit 09/11: the 100-row limit was applied before the exclusion, so a
+    medication past the first 100 never showed, not even after excluding others."""
+    headers = await register(client)
+    ids = [await add_medication(client, headers, f"Med {number:03d}") for number in range(105)]
+
+    full = await preview(client, headers, EVERYTHING)
+    assert len(full["current_medications"]) == 100
+    assert full["truncated_sections"] == ["current_medications"]
+
+    without_first = await preview(client, headers, EVERYTHING, excluded=ids[:10])
+    names = [medication["name"] for medication in without_first["current_medications"]]
+    assert names == [f"Med {number:03d}" for number in range(10, 105)]
+    assert without_first["truncated_sections"] == []
+    # The excluded ones are still offered, to include them again.
+    choices = {choice["id"]: choice["included"] for choice in without_first["medications"]}
+    assert len(choices) == 105
+    assert [choices[medication_id] for medication_id in ids[:10]] == [False] * 10

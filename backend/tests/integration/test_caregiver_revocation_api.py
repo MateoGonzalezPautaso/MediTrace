@@ -18,6 +18,7 @@ from tests.integration.test_caregivers_api import (
     CAREGIVER_EMAIL,
     CAREGIVERS_URL,
     INVITE_URL,
+    accept,
     no_email,  # noqa: F401
     patient,
     register,
@@ -110,7 +111,9 @@ async def test_a_revoked_link_cannot_be_reenabled_by_old_forms_or_deleted_as_an_
     ).status_code == 409
     assert (await client.delete(f"{INVITE_URL}/{link_id}", headers=owner)).status_code == 409
     assert (
-        await client.post(f"{INVITE_URL}/{link_id}/accept", headers=caregiver)
+        await client.post(
+            f"{INVITE_URL}/{link_id}/accept", headers=caregiver, json={"code": "antiguo"}
+        )
     ).status_code == 409
     assert (await client.get(f"{CARED_URL}/{link_id}", headers=caregiver)).status_code == 404
 
@@ -138,9 +141,7 @@ async def test_inviting_again_requires_acceptance_and_only_restores_the_new_choi
     link = await db_session.get(CaregiverLink, link_id, populate_existing=True)
     assert link is not None and link.generation == 2 and link.caregiver_id is None
     assert (await client.get(f"{CARED_URL}/{link_id}", headers=caregiver)).status_code == 404
-    assert (
-        await client.post(f"{INVITE_URL}/{link_id}/accept", headers=caregiver)
-    ).status_code == 200
+    assert (await accept(client, caregiver, response.json())).status_code == 200
     body = (await client.get(f"{CARED_URL}/{link_id}", headers=caregiver)).json()
     assert body["permissions"] == chosen
     assert body["stock"] is not None
@@ -160,7 +161,7 @@ async def test_revoking_one_relationship_preserves_the_other_ones(client: AsyncC
         },
     )
     other_link = invitation.json()["id"]
-    await client.post(f"{INVITE_URL}/{other_link}/accept", headers=caregiver)
+    await accept(client, caregiver, invitation.json())
     invitation = await client.post(
         INVITE_URL,
         headers=owner,
@@ -170,7 +171,7 @@ async def test_revoking_one_relationship_preserves_the_other_ones(client: AsyncC
         },
     )
     other_caregiver_link = invitation.json()["id"]
-    await client.post(f"{INVITE_URL}/{other_caregiver_link}/accept", headers=second_caregiver)
+    await accept(client, second_caregiver, invitation.json())
     await client.post(revoke_url(link_id), headers=owner)
     assert (await client.get(f"{CARED_URL}/{other_link}", headers=caregiver)).status_code == 200
     assert (

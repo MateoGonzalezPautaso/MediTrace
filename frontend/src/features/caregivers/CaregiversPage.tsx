@@ -7,20 +7,29 @@ import { useCaregivers } from '../../hooks/useCaregivers';
 import type { Caregiver, CaregiverInvitation, CaregiverPermissions } from '../../types/caregiver';
 import { CaregiverInviteForm } from './CaregiverInviteForm';
 import { CaregiverItem } from './CaregiverItem';
+import { InvitationLink } from './InvitationLink';
 import { sharedSummary } from './permissions';
 
 interface Notice {
   title: string;
   detail?: string;
   tone?: 'success' | 'info';
+  /** The link of an invitation just sent, to pass it on by hand. */
+  link?: string;
 }
 
 function invitationNotice(invitation: CaregiverInvitation): Notice {
   return invitation.email_sent
-    ? { title: `Le enviamos la invitación a ${invitation.email}.` }
+    ? {
+        title: `Le enviamos la invitación a ${invitation.email}.`,
+        detail: 'Si no le llega, pasale este enlace. Es personal: con él se acepta la invitación.',
+        tone: 'success',
+        link: invitation.invitation_link,
+      }
     : {
         title: `Guardamos la invitación a ${invitation.email}.`,
-        detail: 'No pudimos enviarle el correo. Avisale que entre a MediTrace con ese correo (o que cree su cuenta con él) para ver la invitación.',
+        detail: 'No pudimos enviarle el correo. Pasale este enlace por un medio de confianza: con él entra con ese correo (o crea su cuenta) y acepta la invitación.',
+        link: invitation.invitation_link,
       };
 }
 
@@ -105,6 +114,7 @@ export function CaregiversPage() {
         {notice !== null ? (
           <Alert tone={notice.tone ?? (notice.detail === undefined ? 'success' : 'info')} title={notice.title}>
             {notice.detail !== undefined ? <p>{notice.detail}</p> : null}
+            {notice.link !== undefined ? <InvitationLink link={notice.link} /> : null}
           </Alert>
         ) : null}
       </div>

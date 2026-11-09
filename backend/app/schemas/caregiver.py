@@ -118,9 +118,32 @@ class CaregiverInvitationRead(CaregiverRead):
     email_sent: bool = Field(
         description=(
             "Si salió el correo con la invitación. Es `false` cuando el servidor no "
-            "tiene configurado el envío de correos o falló: la persona igual ve la "
-            "invitación si entra a MediTrace con ese correo."
+            "tiene configurado el envío de correos o falló: en ese caso hay que pasarle "
+            "a la persona `invitation_link`."
         )
+    )
+    invitation_link: str = Field(
+        description=(
+            "El enlace de la invitación, el mismo del correo. Lleva el código que se "
+            "pide para aceptarla, así que es personal. Solo se devuelve acá: si se "
+            "pierde, se cancela la invitación y se invita de nuevo."
+        )
+    )
+
+
+MAX_INVITATION_CODE_LENGTH = 128
+
+
+class CaregiverInvitationAccept(BaseModel):
+    """The code of the invitation link: it proves the link reached whoever accepts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(
+        min_length=1,
+        max_length=MAX_INVITATION_CODE_LENGTH,
+        title="Código de la invitación",
+        description="El valor de `codigo` en el enlace de la invitación.",
     )
 
 
