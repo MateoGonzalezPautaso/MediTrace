@@ -159,18 +159,27 @@ def invitation_path(link_id: int, code: str, invited_email: str) -> str:
     )
 
 
+INVITATION_SUBJECT = "Te invitaron a ser cuidador en MediTrace"
+
+
 def build_invitation_message(patient: User, invited_email: str, path: str) -> ReminderMessage:
-    """The email of an invitation. It names who invites; it carries no health data."""
+    """The email of an invitation. It names who invites; it carries no health data.
+
+    The name is whatever the patient wrote in their account, and it goes to any
+    address: it never goes in the subject or the notification, which the reader
+    sees before opening anything, only in the body, quoted and said to be theirs.
+    """
     name = _one_line(patient.full_name)
     return ReminderMessage(
-        title=f"{name} te invitó a ser su cuidador en MediTrace",
-        body=f"{name} te invitó a ser su cuidador.",
+        title=INVITATION_SUBJECT,
+        body="Abrí MediTrace para ver quién te invitó.",
         path=path,
         tag="meditrace-invitacion-cuidador",
-        email_subject=f"{name} te invitó a ser su cuidador en MediTrace",
+        email_subject=INVITATION_SUBJECT,
         email_paragraphs=(
-            f"{name} ({patient.email}) te invitó a ser su cuidador en MediTrace, para "
-            "acompañar el seguimiento de su tratamiento.",
+            f"La cuenta «{name}» ({patient.email}) te invitó a ser su cuidador en "
+            "MediTrace, para acompañar el seguimiento de su tratamiento. El nombre y el "
+            "correo los escribió esa persona al crear su cuenta.",
             "La invitación no te da acceso a nada hasta que la aceptes. Para aceptarla, "
             "abrí el enlace de este correo y entrá a MediTrace con esta dirección "
             f"({invited_email}). Si todavía no tenés cuenta, creala con esta misma "
@@ -178,8 +187,9 @@ def build_invitation_message(patient: User, invited_email: str, path: str) -> Re
         ),
         email_link_text="Ver la invitación",
         email_footer=(
-            f"Recibís este correo porque {name} escribió tu dirección en MediTrace. "
-            "Si no conocés a esa persona, ignoralo: sin tu aceptación no se comparte nada."
+            "Recibís este correo porque alguien escribió tu dirección en MediTrace. Si no "
+            "conocés a esa persona, ignoralo: sin tu aceptación no se comparte nada. "
+            "MediTrace nunca te pide contraseñas, datos bancarios ni llamadas por correo."
         ),
     )
 

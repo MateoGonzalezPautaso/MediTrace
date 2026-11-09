@@ -131,7 +131,8 @@ async def test_the_invitation_email_names_who_invites(client: AsyncClient, outbo
     assert response.json()["email_sent"] is True
     [(recipient, message)] = outbox.emails
     assert recipient == CAREGIVER_EMAIL
-    assert "Paciente Demo" in message.email_subject
+    assert message.email_subject == "Te invitaron a ser cuidador en MediTrace"
+    assert "«Paciente Demo»" in message.email_paragraphs[0]
     assert PATIENT_EMAIL in message.email_paragraphs[0]
     # The link carries the invitation, its code and the account it is for, after "#".
     invitation = response.json()
@@ -172,15 +173,22 @@ async def test_a_failed_email_keeps_the_invitation(client: AsyncClient, outbox: 
     assert len((await client.get(CAREGIVERS_URL, headers=headers)).json()) == 1
 
 
-async def test_a_name_with_line_breaks_stays_on_one_line_in_the_subject() -> None:
+async def test_the_name_chosen_by_who_invites_stays_out_of_the_subject() -> None:
+    """Audit 09/11: the subject carried the account name, any text up to 120
+    characters, to any address, from the team's mailbox."""
+
     class Inviter:
-        full_name = "Paciente\r\nBcc: otra@example.com"
+        full_name = "Banco Ejemplo: tu cuenta se bloqueó, llamá al 0800\r\nBcc: otra@example.com"
         email = PATIENT_EMAIL
 
     path = invitation_path(1, "codigo", CAREGIVER_EMAIL)
     message = build_invitation_message(Inviter(), CAREGIVER_EMAIL, path)  # type: ignore[arg-type]
 
-    assert "\n" not in message.email_subject and "\r" not in message.email_subject
+    for seen_first in (message.email_subject, message.title, message.body):
+        assert "Banco" not in seen_first and "\n" not in seen_first and "\r" not in seen_first
+    assert "«Banco Ejemplo: tu cuenta se bloqueó, llamá al 0800 Bcc: otra@example.com»" in (
+        message.email_paragraphs[0]
+    )
 
 
 async def test_inviting_the_own_email_is_rejected(client: AsyncClient) -> None:
