@@ -284,7 +284,7 @@ Invitar cuidador (HU21), elegir qué ve (HU22) y avisarle de las tomas sin regis
   - `active_treatments` y `recent_treatments`: `{medication_name, presentation, quantity, schedule_type, frequency_hours, times, start_date, end_date, is_continuous}`, sin ids. Los recientes son los que terminaron en los últimos 90 días, el más reciente primero.
   - `dose_history`: `{start_date, end_date, generation_limited_by_consent, medications}` de los últimos 30 días cerrados (hasta ayer, en la zona de la cuenta). Cada medicamento trae `{medication_name, presentation, taken, skipped, postponed, not_registered}`: solo recuentos, sin motivos de omisión. Como el historial, completa las tomas faltantes con consentimiento vigente. Si falta, `generation_limited_by_consent` vale `true` y solo se cuentan las tomas guardadas.
   - `is_empty`: con esa selección el resumen no incluiría ninguna información.
-- Cada sección muestra hasta 100 filas.
+- Cada sección muestra hasta 100 filas. Los medicamentos quitados se descartan antes de ese límite, así que nunca ocupan el lugar de uno que queda; `truncated_sections` dice qué secciones tenían más y muestran solo las primeras 100.
 
 ## Formatos de error
 

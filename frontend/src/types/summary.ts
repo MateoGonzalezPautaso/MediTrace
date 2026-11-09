@@ -74,5 +74,7 @@ export interface SummaryPreview {
   active_treatments: SummaryTreatment[] | null;
   recent_treatments: SummaryTreatment[] | null;
   dose_history: SummaryDoseHistory | null;
+  /** Sections that had more than 100 rows: they show the first 100. */
+  truncated_sections: SummaryCategory[];
   is_empty: boolean;
 }
