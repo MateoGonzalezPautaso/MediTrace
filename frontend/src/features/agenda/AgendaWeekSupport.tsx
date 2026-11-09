@@ -30,8 +30,8 @@ export function AgendaWeekSupport({ today, nextReminder, onAsNeededRegistered, .
           <AgendaNextReminder compact today={today} next={nextReminder.next} isLoading={nextReminder.isLoading} error={nextReminder.error} onRetry={nextReminder.reload} />
           <section className="agenda-week-tool" aria-labelledby="agenda-week-stock-title">
             <h3 id="agenda-week-stock-title"><Package size={20} aria-hidden="true" /> Stock y reposición</h3>
-            <p id="agenda-week-stock-help">La cantidad disponible se indica en Medicamentos. Los avisos de stock y la gestión de reposición todavía no están disponibles.</p>
-            <Button appearance="brand" variant="secondary" disabled aria-describedby="agenda-week-stock-help">Gestionar reposición</Button>
+            <p id="agenda-week-stock-help">La cantidad disponible se descuenta al registrar cada toma realizada. Si definís un umbral, te avisamos cuando queden pocas tomas.</p>
+            <Button asChild appearance="brand" variant="secondary"><Link to="/medicamentos" aria-describedby="agenda-week-stock-help">Ver stock en Medicamentos</Link></Button>
           </section>
           <AsNeededSection ready={props.day !== null} timeZone={props.day?.timezone ?? browserTimeZone() ?? 'UTC'} onRegistered={onAsNeededRegistered} />
         </div>

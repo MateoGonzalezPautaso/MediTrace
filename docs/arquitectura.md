@@ -1,6 +1,6 @@
 # Arquitectura de MediTrace
 
-Estado al 22/10/2026 (Sprint 2 cerrado, Sprint 3 en curso). Describe el código actual; lo planificado se marca como tal.
+Estado al 05/11/2026 (Sprint 3 cerrado). Describe el código actual; lo planificado se marca como tal.
 
 ## Contenedores
 
@@ -53,6 +53,8 @@ flowchart TB
 - **Tareas:** `app/tasks/expiration_cleaner.py` purga los refresh tokens vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` y los eventos de auditoría de más de `AUDIT_RETENTION_DAYS`. Se ejecuta de forma oportunista en cada login.
 - **Recordatorios (HU11):** `app/tasks/scheduler.py` arranca un APScheduler dentro del proceso de la API (ciclo de vida de `app/main.py`; `REMINDERS_ENABLED=false` lo apaga). Cada `REMINDER_CHECK_SECONDS` (30) `reminder_service.dispatch_due_reminders` busca las tomas que llegaron a su horario o a la hora a la que se pospusieron (HU13), reclama cada una en `dose_reminders` y la envía por `app/services/notifications.py`: Web Push con `pywebpush` (claves VAPID) y correo por SMTP. Cada hora genera las tomas que vienen de las cuentas con recordatorios, para que sigan llegando aunque la persona no abra la app. En el frontend, `public/sw.js` muestra la notificación y al tocarla abre `/agenda?fecha=…&toma=…`.
 - **Alertas al cuidador (HU24):** el mismo scheduler corre `caregiver_alert_service.dispatch_caregiver_alerts` cada `REMINDER_CHECK_SECONDS`. Busca las tomas que siguen sin registrar `CAREGIVER_ALERT_AFTER_MINUTES` (60) después de su horario o de la hora pospuesta, de las personas que comparten las alertas con un cuidador; reclama cada una en `caregiver_alerts` y la manda por los canales de recordatorios del cuidador. La notificación abre `/personas-que-cuido/{id}`.
+- **Alertas de stock bajo (HU20):** cada 15 minutos `stock_service.sync_all` recalcula las alertas de todas las cuentas (también se recalculan dentro de la transacción al cambiar el stock o el umbral y al registrar una toma). Cada `REMINDER_CHECK_SECONDS`, `stock_service.dispatch_pending_alerts` reclama cada alerta nueva en `stock_alerts` y la manda una vez por los canales de recordatorios de la persona. Solo informa: no compra nada ni cambia el stock.
+- **Foto del envase (HU32):** `POST /medications/scan-photo` lee la foto con Tesseract (`spa+eng`) dentro del backend, en un hilo aparte y con hasta 2 lecturas a la vez (`app/services/ocr_service.py`), y busca candidatos en el catálogo compartido (`catalog_match_service.py`). La foto no se guarda ni sale del servidor. La imagen del backend instala `tesseract-ocr` con español e inglés; sin el binario, el endpoint responde `503`.
 
 ## Frontend
 

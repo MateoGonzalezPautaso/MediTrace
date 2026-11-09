@@ -12,7 +12,6 @@ from pytesseract import TesseractNotFoundError
 from app.services import ocr_service
 from tests.image_helpers import blank, encode, render_label, tesseract_has_spanish
 
-
 Word = tuple[str, object, int, int, int]
 
 
