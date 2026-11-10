@@ -41,3 +41,4 @@ postgres_data/
 
 # docs
 /clases_pdf
+.cache/

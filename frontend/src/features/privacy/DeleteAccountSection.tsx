@@ -224,7 +224,7 @@ export function DeleteAccountSection() {
           <p role="status" className="text-sm">
             {isSubmitting
               ? 'Esperá la confirmación del servidor. No cierres esta pantalla.'
-              : 'La exportación de datos todavía no está disponible en la aplicación.'}
+              : 'Si querés conservar una copia de tus datos, exportala antes de eliminar tu cuenta.'}
           </p>
         </form>
       )}

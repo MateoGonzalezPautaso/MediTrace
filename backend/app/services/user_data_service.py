@@ -3,12 +3,13 @@ que la pide) y HU31, borrado físico atómico incluidas las referencias de audit
 
 import logging
 from collections import defaultdict
-from datetime import time
+from datetime import time, datetime
 
 from fastapi import HTTPException
 from sqlalchemy import String, cast, delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from starlette.concurrency import run_in_threadpool
 
 from app.api.errors import CodedHTTPException, validation_error
 from app.api.http import SERVER_ERROR_DETAIL
@@ -44,6 +45,7 @@ from app.schemas.user_data import (
 )
 from app.services.audit_service import record_audit
 from app.services.reminder_service import email_confirmed
+from app.services.export_pdf_service import render_export_pdf
 
 logger = logging.getLogger(__name__)
 
@@ -294,8 +296,21 @@ async def export_user_data(
         ],
         activity_log=[AuditEventRead.model_validate(row) for row in activity],
     )
-
-    # Sin contenido: solo que la persona pidió su copia (la ve en su actividad).
-    record_audit(db, AuditAction.DATA_EXPORTED, user_id=user_id, resource_type="account")
-    await db.commit()
     return export
+
+async def export_user_data_pdf(
+    db: AsyncSession,
+    user: User,
+    payload: DataExportRequest,
+) -> tuple[bytes, datetime]:
+    """La copia de los datos de la cuenta como PDF accesible, y cuándo se generó.
+
+    La exportación se registra en la auditoría recién cuando el PDF está listo: si
+    falla el armado, la persona no ve en su actividad una exportación que no recibió.
+    """
+    export = await export_user_data(db, user, payload)
+    # Armar el PDF usa CPU un buen rato: en un hilo, para no frenar al resto de la API.
+    pdf = await run_in_threadpool(render_export_pdf, export)
+    record_audit(db, AuditAction.DATA_EXPORTED, user_id=user.id, resource_type="account")
+    await db.commit()
+    return pdf, export.generated_at
