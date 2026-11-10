@@ -1,12 +1,16 @@
-"""HU31: atomic physical deletion, including identifiable audit references."""
+"""Derechos sobre los datos personales: exportación de una copia (solo de la cuenta
+que la pide) y HU31, borrado físico atómico incluidas las referencias de auditoría."""
 
 import logging
 import uuid
+from collections import defaultdict
+from datetime import datetime, time
 
 from fastapi import HTTPException, status
-from sqlalchemy import String, cast, delete, or_, select, tuple_
+from sqlalchemy import String, cast, delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import UNAUTHORIZED_DETAIL
 from app.api.errors import CodedHTTPException, validation_error
@@ -14,20 +18,43 @@ from app.api.http import SERVER_ERROR_DETAIL
 from app.core.database import AccountDataBusyError, hold_exclusive_gate
 from app.core.security import verify_password
 from app.core.timezone import utc_now
-from app.models.audit import AuditEvent
+from app.models.audit import AuditAction, AuditEvent
 from app.models.caregiver import CaregiverLink
 from app.models.consent_record import ConsentRecord
 from app.models.dose import Dose
 from app.models.medication import Medication
 from app.models.refresh_token import RefreshToken
 from app.models.reminder import PushSubscription, ReminderPreference
+from app.models.stock_alert import StockAlert
 from app.models.treatment import Treatment
+from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
-from app.schemas.user_data import AccountDeletionInfo, AccountDeletionRequest, AccountDeletionResult
+from app.schemas.audit import AuditEventRead
+from app.schemas.medication import MedicationRead
+from app.schemas.user_data import (
+    AccountDeletionInfo,
+    AccountDeletionRequest,
+    AccountDeletionResult,
+    DataExportRequest,
+    ExportAccount,
+    ExportCaregiverInvitation,
+    ExportConsentRecord,
+    ExportDose,
+    ExportPushSubscription,
+    ExportReminderSettings,
+    ExportStockAlert,
+    ExportTreatment,
+    UserDataExport,
+)
+from app.services.audit_service import record_audit
+from app.services.export_pdf_service import render_export_pdf
+from app.services.reminder_service import email_confirmed
 
 logger = logging.getLogger(__name__)
 
 DELETION_POLICY_VERSION = "1.0"
+EXPORT_FORMAT_VERSION = "1.0"
+
 BUSY_CODE = "account_deletion_busy"
 BUSY_DETAIL = "Ahora hay otras operaciones en curso. Probá de nuevo en un momento."
 DELETION_CONSEQUENCES = (
@@ -160,3 +187,157 @@ async def _erase(db: AsyncSession, user_id: uuid.UUID, email: str) -> None:
     except BaseException:
         await db.rollback()
         raise
+
+async def export_user_data(
+    db: AsyncSession,
+    user: User,
+    payload: DataExportRequest,
+) -> UserDataExport:
+    """Reúne una copia de los datos de la cuenta ``user``, y solo de ella.
+
+    Cada consulta filtra por ``user.id``, que sale del token y nunca del pedido. No
+    incluye secretos (contraseña, tokens, claves de notificaciones) ni datos de otras
+    personas: los vínculos en los que la cuenta es la cuidadora, y todo lo que cuenta
+    la otra parte de un vínculo, quedan afuera. Registra la exportación en la
+    auditoría, sin contenido.
+
+    Raises:
+        HTTPException: 422 si la contraseña no es la de la cuenta.
+    """
+    if not verify_password(payload.password, user.hashed_password):
+        raise validation_error(("password",), "La contraseña no es correcta.")
+
+    user_id = user.id
+
+    medications = await db.scalars(
+        select(Medication).where(Medication.user_id == user_id).order_by(Medication.id)
+    )
+    treatments = list(
+        await db.scalars(
+            select(Treatment).where(Treatment.user_id == user_id).order_by(Treatment.id)
+        )
+    )
+    times: dict[int, list[time]] = defaultdict(list)
+    schedule_rows = await db.execute(
+        select(TreatmentSchedule.treatment_id, TreatmentSchedule.time_of_day)
+        .join(Treatment, Treatment.id == TreatmentSchedule.treatment_id)
+        .where(Treatment.user_id == user_id)
+        .order_by(TreatmentSchedule.treatment_id, TreatmentSchedule.time_of_day)
+    )
+    for treatment_id, at in schedule_rows:
+        times[treatment_id].append(at)
+    doses = await db.scalars(
+        select(Dose)
+        .where(Dose.user_id == user_id)
+        .order_by(func.coalesce(Dose.scheduled_at, Dose.occurred_at), Dose.id)
+    )
+    stock_alerts = await db.scalars(
+        select(StockAlert).where(StockAlert.user_id == user_id).order_by(StockAlert.id)
+    )
+    reminders = await db.get(ReminderPreference, user_id)
+    push_subscriptions = await db.scalars(
+        select(PushSubscription)
+        .where(PushSubscription.user_id == user_id)
+        .order_by(PushSubscription.created_at, PushSubscription.id)
+    )
+    invitations = await db.scalars(
+        select(CaregiverLink)
+        .where(CaregiverLink.patient_id == user_id)
+        .order_by(CaregiverLink.id)
+    )
+    consents = await db.scalars(
+        select(ConsentRecord)
+        .where(ConsentRecord.user_id == user_id)
+        .order_by(ConsentRecord.created_at)
+    )
+    activity = await db.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.user_id == user_id)
+        .order_by(AuditEvent.created_at, AuditEvent.id)
+    )
+
+    treatment_by_id = {treatment.id: treatment for treatment in treatments}
+    export = UserDataExport(
+        format_version=EXPORT_FORMAT_VERSION,
+        generated_at=utc_now(),
+        account=ExportAccount.model_validate(user),
+        consent_history=[ExportConsentRecord.model_validate(row) for row in consents],
+        medications=[MedicationRead.model_validate(row) for row in medications],
+        treatments=[
+            ExportTreatment(
+                id=treatment.id,
+                medication_id=treatment.medication_id,
+                quantity=treatment.quantity,
+                schedule_type=treatment.schedule_type,
+                frequency_hours=treatment.frequency_hours,
+                start_date=treatment.start_date,
+                end_date=treatment.end_date,
+                is_continuous=treatment.is_continuous,
+                times=times[treatment.id],
+                created_at=treatment.created_at,
+            )
+            for treatment in treatments
+        ],
+        doses=[
+            ExportDose(
+                id=dose.id,
+                treatment_id=dose.treatment_id,
+                # Una toma sin medicamento propio sigue al tratamiento (ver ``Dose``).
+                medication_id=(
+                    dose.medication_id
+                    if dose.medication_id is not None
+                    else treatment_by_id[dose.treatment_id].medication_id
+                ),
+                quantity=(
+                    dose.quantity
+                    if dose.quantity is not None
+                    else treatment_by_id[dose.treatment_id].quantity
+                ),
+                status=dose.status,
+                scheduled_at=dose.scheduled_at,
+                occurred_at=dose.occurred_at,
+                registered_at=dose.registered_at,
+                postponed_until=dose.postponed_until,
+                skip_reason=dose.skip_reason,
+                skip_note=dose.skip_note,
+                stock_deducted_quantity=dose.stock_deducted_quantity,
+            )
+            for dose in doses
+        ],
+        stock_alerts=[ExportStockAlert.model_validate(row) for row in stock_alerts],
+        reminder_settings=(
+            None
+            if reminders is None
+            else ExportReminderSettings(
+                email_enabled=reminders.email_enabled,
+                email=reminders.email,
+                email_verified=email_confirmed(reminders),
+                updated_at=reminders.updated_at,
+            )
+        ),
+        push_subscriptions=[
+            ExportPushSubscription.model_validate(row) for row in push_subscriptions
+        ],
+        caregiver_invitations=[
+            ExportCaregiverInvitation.model_validate(row) for row in invitations
+        ],
+        activity_log=[AuditEventRead.model_validate(row) for row in activity],
+    )
+    return export
+
+async def export_user_data_pdf(
+    db: AsyncSession,
+    user: User,
+    payload: DataExportRequest,
+) -> tuple[bytes, datetime]:
+    """La copia de los datos de la cuenta como PDF accesible, y cuándo se generó.
+
+    La exportación se registra en la auditoría recién cuando el PDF está listo: si
+    falla el armado, la persona no ve en su actividad una exportación que no recibió.
+    """
+    export = await export_user_data(db, user, payload)
+    # Armar el PDF usa CPU un buen rato: en un hilo, para no frenar al resto de la API.
+    pdf = await run_in_threadpool(render_export_pdf, export)
+    record_audit(db, AuditAction.DATA_EXPORTED, user_id=user.id, resource_type="account")
+    await db.commit()
+    return pdf, export.generated_at
