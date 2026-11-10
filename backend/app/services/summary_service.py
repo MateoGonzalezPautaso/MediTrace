@@ -1,9 +1,11 @@
-"""What a summary would include (HU25).
+"""What a summary would include (HU25) and how a generated version is stored (HU26).
 
 The person chooses categories (``SummaryCategories``) and can leave medications
 out. The preview reads only the chosen categories and drops every row of an
 excluded medication: its treatments and its dose counts too. It never writes
-anything about the summary and shares nothing; generating one is HU26.
+anything about the summary and shares nothing. Generation stores the resolved
+content as an immutable version and never changes the account's treatments or
+dose history; sharing it is HU27.
 """
 
 import uuid
@@ -14,16 +16,29 @@ from datetime import date, time, timedelta
 from functools import partial
 from typing import Any
 
+from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, and_, case, func, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.timezone import account_zone, end_of_day, local_today, start_of_day, utc_now
+from app.api.errors import validation_error
+from app.core.timezone import (
+    account_zone,
+    as_utc,
+    end_of_day,
+    local_today,
+    start_of_day,
+    utc_now,
+)
+from app.models.audit import AuditAction
 from app.models.dose import Dose, DoseStatus
 from app.models.medication import Medication
+from app.models.summary import SUMMARY_FORMAT_VERSION, GeneratedSummary
 from app.models.treatment import Treatment, active_treatment_clause
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
 from app.schemas.summary import (
+    GeneratedSummaryListItem,
+    GeneratedSummaryRead,
     SummaryCategory,
     SummaryDoseCounts,
     SummaryDoseHistory,
@@ -32,9 +47,11 @@ from app.schemas.summary import (
     SummaryPerson,
     SummaryPreview,
     SummarySelection,
+    SummarySnapshot,
     SummaryTreatment,
 )
 from app.services import dose_service
+from app.services.audit_service import record_audit
 from app.services.dose_service import DOSE_INSTANT, DOSE_MEDICATION_ID
 
 # «Tratamientos finalizados recientes»: the ones that ended within these days.
@@ -185,12 +202,19 @@ async def _dose_counts(
     ]
 
 
-async def preview(db: AsyncSession, user: User, selection: SummarySelection) -> SummaryPreview:
+async def preview(
+    db: AsyncSession,
+    user: User,
+    selection: SummarySelection,
+    *,
+    complete_doses: bool = True,
+) -> SummaryPreview:
     """What a summary with ``selection`` would include now, for the account only.
 
-    Reads only the chosen categories and writes nothing about the summary. The
-    dose history fills missing doses when consent is current, as the history
-    screen does. Otherwise it counts only the stored doses.
+    Reads only the chosen categories and writes nothing about the summary. With
+    ``complete_doses``, the dose history fills missing doses when consent is
+    current, as the history screen does; otherwise it counts only the stored doses,
+    which is what generation does to leave the history untouched.
     """
     # Plain values: generating the doses may commit, which expires the user.
     user_id = user.id
@@ -203,7 +227,7 @@ async def preview(db: AsyncSession, user: User, selection: SummarySelection) -> 
 
     history_end = today - timedelta(days=1)
     generation_limited_by_consent = False
-    if categories.dose_history:
+    if categories.dose_history and complete_doses:
         generation_limited_by_consent = not await dose_service.extend_doses(db, user, history_end)
 
     history_start = today - timedelta(days=DOSE_HISTORY_DAYS)
@@ -292,3 +316,126 @@ async def preview(db: AsyncSession, user: User, selection: SummarySelection) -> 
         )
     )
     return result
+
+
+def _snapshot(result: SummaryPreview) -> SummarySnapshot:
+    """The preview's sections, without the selection or the medication choices."""
+    return SummarySnapshot(
+        today=result.today,
+        timezone=result.timezone,
+        personal_data=result.personal_data,
+        current_medications=result.current_medications,
+        active_treatments=result.active_treatments,
+        recent_treatments=result.recent_treatments,
+        dose_history=result.dose_history,
+        truncated_sections=result.truncated_sections,
+    )
+
+
+def _read(summary: GeneratedSummary) -> GeneratedSummaryRead:
+    """A stored version as the API returns it."""
+    content = SummarySnapshot.model_validate(summary.content)
+    return GeneratedSummaryRead(
+        id=summary.id,
+        version=summary.version,
+        format_version=summary.format_version,
+        generated_at=as_utc(summary.generated_at),
+        selection=SummarySelection.model_validate(summary.selection),
+        **content.model_dump(),
+    )
+
+
+async def generate(
+    db: AsyncSession, user: User, selection: SummarySelection
+) -> GeneratedSummaryRead:
+    """Store an immutable version of the summary with ``selection``.
+
+    Generation is read-only with respect to the account's health data: it does not
+    complete missing doses and never touches treatments or registered doses. The
+    only writes are the new version and its audit event, committed together.
+
+    Raises:
+        HTTPException: 422 when the selection would produce an empty summary.
+    """
+    user_id = user.id
+    result = await preview(db, user, selection, complete_doses=False)
+    if result.is_empty:
+        raise validation_error(
+            ("categories",),
+            "Con esta selección el resumen no tendría información. Elegí al menos una "
+            "categoría con datos o incluí algún medicamento.",
+        )
+
+    # Serialize the next version of this account; the unique constraint is the
+    # last line of defence if two requests ever race past the row lock.
+    await db.execute(select(User.id).where(User.id == user_id).with_for_update())
+    latest = await db.scalar(
+        select(func.coalesce(func.max(GeneratedSummary.version), 0)).where(
+            GeneratedSummary.user_id == user_id
+        )
+    )
+    summary = GeneratedSummary(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        version=(latest or 0) + 1,
+        format_version=SUMMARY_FORMAT_VERSION,
+        generated_at=utc_now(),
+        selection=selection.model_dump(mode="json"),
+        content=_snapshot(result).model_dump(mode="json"),
+    )
+    db.add(summary)
+    record_audit(
+        db,
+        AuditAction.SUMMARY_GENERATED,
+        user_id=user_id,
+        resource_type="summary",
+        resource_id=summary.id,
+    )
+    await db.commit()
+    return _read(summary)
+
+
+async def list_summaries(
+    db: AsyncSession,
+    user_id: uuid.UUID,
+    *,
+    limit: int | None = None,
+    offset: int = 0,
+) -> list[GeneratedSummaryListItem]:
+    """The account's generated versions, newest first. ``limit`` None returns all."""
+    query = (
+        select(GeneratedSummary)
+        .where(GeneratedSummary.user_id == user_id)
+        .order_by(GeneratedSummary.version.desc())
+        .offset(offset)
+    )
+    if limit is not None:
+        query = query.limit(limit)
+    summaries = await db.scalars(query)
+    return [
+        GeneratedSummaryListItem(
+            id=summary.id,
+            version=summary.version,
+            generated_at=as_utc(summary.generated_at),
+            categories=SummarySelection.model_validate(summary.selection).categories.chosen(),
+        )
+        for summary in summaries
+    ]
+
+
+async def get_owned_summary(
+    db: AsyncSession, user_id: uuid.UUID, summary_id: uuid.UUID
+) -> GeneratedSummaryRead:
+    """One generated version of the account, or 404 as if it did not exist."""
+    summary = await db.scalar(
+        select(GeneratedSummary).where(
+            GeneratedSummary.id == summary_id,
+            GeneratedSummary.user_id == user_id,
+        )
+    )
+    if summary is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Resumen no encontrado.",
+        )
+    return _read(summary)

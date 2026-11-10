@@ -74,7 +74,7 @@ class UploadLimitMiddleware:
         if length is not None and (not length.isdigit() or int(length) > limit):
             response = JSONResponse(
                 {"detail": TOO_LARGE_DETAIL},
-                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             )
             await response(scope, receive, send)
             return
@@ -89,7 +89,7 @@ class UploadLimitMiddleware:
                 if received > limit:
                     # FastAPI lets an HTTPException from reading the body through.
                     raise HTTPException(
-                        status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, TOO_LARGE_DETAIL
+                        status.HTTP_413_CONTENT_TOO_LARGE, TOO_LARGE_DETAIL
                     )
             return message
 

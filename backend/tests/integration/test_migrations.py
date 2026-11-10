@@ -267,6 +267,7 @@ async def _round_trip_with_data(engine: AsyncEngine) -> None:
     }
 
 
+@skip_expression_index_warnings
 async def test_a_downgrade_with_data_does_not_block_the_next_upgrade(
     sqlite_engine: AsyncEngine,
 ) -> None:
@@ -310,6 +311,7 @@ async def _upgrade_stops_on_a_crossed_dose(engine: AsyncEngine) -> None:
     assert 1 in await _run(engine, _dose_states)
 
 
+@skip_expression_index_warnings
 async def test_the_dose_account_migration_stops_on_a_crossed_dose(
     sqlite_engine: AsyncEngine,
 ) -> None:

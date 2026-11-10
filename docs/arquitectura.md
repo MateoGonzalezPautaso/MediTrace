@@ -48,7 +48,7 @@ flowchart TB
 
 - **Endpoints** validan con schemas, resuelven dependencias y delegan en servicios. No hay repositorios: los servicios usan la sesión async directamente.
 - **Propiedad de los datos:** cada consulta filtra por `user_id` de la cuenta autenticada. Un recurso ajeno responde 404, igual que uno inexistente.
-- **Resúmenes:** HU25 agrega `POST /summaries/preview`. La generación, los enlaces y los accesos (HU26–HU29) y la exportación (HU30) siguen pendientes. Ver [`estado-historias.md`](estado-historias.md).
+- **Resúmenes:** HU25 agrega `POST /summaries/preview`. HU26 agrega `POST /summaries`, `GET /summaries` y `GET /summaries/{id}`, que guardan y consultan versiones inmutables en `generated_summaries`; la generación no modifica tratamientos ni historial y no completa tomas faltantes. Los enlaces y los accesos (HU27–HU29) y la exportación (HU30) siguen pendientes. Ver [`estado-historias.md`](estado-historias.md).
 - **Auditoría:** los servicios llaman a `record_audit` (`app/services/audit_service.py`) en cada inicio de sesión y en cada cambio de datos de la cuenta. El evento entra en la misma transacción que el cambio. Ver la tabla `audit_events` en [`modelo-de-datos.md`](modelo-de-datos.md).
 - **Tareas:** `app/tasks/expiration_cleaner.py` purga los refresh tokens vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` y los eventos de auditoría de más de `AUDIT_RETENTION_DAYS`. Se ejecuta de forma oportunista en cada login.
 - **Recordatorios (HU11):** `app/tasks/scheduler.py` arranca un APScheduler dentro del proceso de la API (ciclo de vida de `app/main.py`; `REMINDERS_ENABLED=false` lo apaga). Cada `REMINDER_CHECK_SECONDS` (30) `reminder_service.dispatch_due_reminders` busca las tomas que llegaron a su horario o a la hora a la que se pospusieron (HU13), reclama cada una en `dose_reminders` y la envía por `app/services/notifications.py`: Web Push con `pywebpush` (claves VAPID) y correo por SMTP. Cada hora genera las tomas que vienen de las cuentas con recordatorios, para que sigan llegando aunque la persona no abra la app. En el frontend, `public/sw.js` muestra la notificación y al tocarla abre `/agenda?fecha=…&toma=…`.
@@ -67,7 +67,7 @@ frontend/src/
 │                           errors.ts y un servicio por recurso
 ├── hooks/                  lógica de formularios y datos (useMedications, useTreatmentForm, …)
 ├── features/               pantallas por dominio: auth, home, agenda, doses, medications, treatments, privacy, caregivers,
-│                           summary (stock, con solo `.gitkeep`, está reservada; el registro de tomas vive en agenda)
+│                           summary (selección y vista previa de resúmenes, HU25; el registro de tomas vive en agenda)
 ├── components/accessibility/ reservada (.gitkeep)
 ├── components/layout/      MainLayout, ProtectedRoute
 ├── components/ui/          Button, TextField, TimeField, Alert, ConsentCheckbox
