@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useSummaryPreview } from '../../hooks/useSummaryPreview';
-import type { SummaryCategories, SummaryDoseCounts, SummaryMedicationChoice, SummaryPreview, SummaryTreatment } from '../../types/summary';
+import type { SummaryCategories, SummaryCategory, SummaryDoseCounts, SummaryMedicationChoice, SummaryPreview, SummaryTreatment } from '../../types/summary';
 import { formatEffectiveDate } from '../../utils/date';
 import { formatFrequency, formatPeriod, formatQuantity } from '../../utils/treatment';
 import { CATEGORIES, chosenSummary } from './categories';
@@ -152,6 +152,7 @@ function MedicationsFields({ medications, excluded, onChange }: {
 }
 
 function PreviewContent({ preview }: { preview: SummaryPreview }) {
+  const truncated = (category: SummaryCategory) => preview.truncated_sections.includes(category);
   return (
     <div className="summary-sections">
       {preview.is_empty ? (
@@ -165,7 +166,7 @@ function PreviewContent({ preview }: { preview: SummaryPreview }) {
         </PreviewSection>
       ) : null}
       {preview.current_medications !== null ? (
-        <PreviewSection id="resumen-medicamentos" icon={Pill} title="Medicamentos actuales">
+        <PreviewSection id="resumen-medicamentos" icon={Pill} title="Medicamentos actuales" truncated={truncated('current_medications')}>
           {preview.current_medications.length === 0 ? (
             <p className="text-muted">Ningún medicamento para incluir.</p>
           ) : (
@@ -181,18 +182,18 @@ function PreviewContent({ preview }: { preview: SummaryPreview }) {
         </PreviewSection>
       ) : null}
       {preview.active_treatments !== null ? (
-        <PreviewSection id="resumen-activos" icon={ClipboardList} title="Tratamientos activos">
+        <PreviewSection id="resumen-activos" icon={ClipboardList} title="Tratamientos activos" truncated={truncated('active_treatments')}>
           <TreatmentList treatments={preview.active_treatments} empty="Ningún tratamiento activo para incluir." />
         </PreviewSection>
       ) : null}
       {preview.recent_treatments !== null ? (
-        <PreviewSection id="resumen-finalizados" icon={CircleCheck} title="Tratamientos finalizados recientes">
+        <PreviewSection id="resumen-finalizados" icon={CircleCheck} title="Tratamientos finalizados recientes" truncated={truncated('recent_treatments')}>
           <p className="mb-3 text-sm text-muted">Los que terminaron en los últimos 90 días.</p>
           <TreatmentList treatments={preview.recent_treatments} empty="Ningún tratamiento finalizado en los últimos 90 días para incluir." />
         </PreviewSection>
       ) : null}
       {preview.dose_history !== null ? (
-        <PreviewSection id="resumen-tomas" icon={History} title="Registro de tomas">
+        <PreviewSection id="resumen-tomas" icon={History} title="Registro de tomas" truncated={truncated('dose_history')}>
           <p className="mb-3 text-sm text-muted">
             Del {formatEffectiveDate(preview.dose_history.start_date)} al {formatEffectiveDate(preview.dose_history.end_date)}. Los recuentos describen el estado de las tomas.
           </p>
@@ -252,14 +253,19 @@ function TreatmentList({ treatments, empty }: { treatments: SummaryTreatment[]; 
   );
 }
 
-function PreviewSection({ id, icon: Icon, title, children }: { id: string; icon: LucideIcon; title: string; children: ReactNode }) {
+function PreviewSection({ id, icon: Icon, title, truncated = false, children }: {
+  id: string; icon: LucideIcon; title: string; truncated?: boolean; children: ReactNode;
+}) {
   return (
     <section aria-labelledby={id} className="summary-section">
       <h3 id={id} className="flex items-center gap-3 text-lg font-semibold">
         <span className="summary-section-icon"><Icon className="size-5 shrink-0" aria-hidden="true" /></span>
         {title}
       </h3>
-      <div className="mt-3">{children}</div>
+      <div className="mt-3">
+        {truncated ? <p className="mb-3 text-sm font-medium">Hay más de 100: se muestran los primeros 100.</p> : null}
+        {children}
+      </div>
     </section>
   );
 }

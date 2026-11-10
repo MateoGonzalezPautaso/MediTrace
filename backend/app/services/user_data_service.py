@@ -5,14 +5,18 @@ import logging
 from collections import defaultdict
 from datetime import datetime, time
 
-from fastapi import HTTPException
 from sqlalchemy import String, cast, delete, func, or_, select, tuple_
+import uuid
+
+from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from starlette.concurrency import run_in_threadpool
 
+from app.api.deps import UNAUTHORIZED_DETAIL
 from app.api.errors import CodedHTTPException, validation_error
 from app.api.http import SERVER_ERROR_DETAIL
+from app.core.database import AccountDataBusyError, hold_exclusive_gate
 from app.core.security import verify_password
 from app.core.timezone import utc_now
 from app.models.audit import AuditAction, AuditEvent
@@ -52,6 +56,8 @@ logger = logging.getLogger(__name__)
 DELETION_POLICY_VERSION = "1.0"
 EXPORT_FORMAT_VERSION = "1.0"
 
+BUSY_CODE = "account_deletion_busy"
+BUSY_DETAIL = "Ahora hay otras operaciones en curso. Probá de nuevo en un momento."
 DELETION_CONSEQUENCES = (
     "La eliminación es definitiva: no vas a poder recuperar tu cuenta ni sus registros.",
     "Borramos tus datos de cuenta, medicamentos, tratamientos, horarios, tomas y stock, "
@@ -76,7 +82,11 @@ async def delete_account(
     user: User,
     payload: AccountDeletionRequest,
 ) -> AccountDeletionResult:
-    """Caller holds the exclusive account-data gate until the request finishes.
+    """Check the request and the password, then erase the account under the gate.
+
+    The exclusive account-data gate is taken only after the checks, so a wrong
+    password or an outdated confirmation never makes anyone wait. Once taken, it
+    lasts until the request finishes.
 
     No per-medication delete service: those intentionally retain health history.
     Delete dependents before medications to satisfy the composite RESTRICT FKs.
@@ -98,6 +108,25 @@ async def delete_account(
         raise validation_error(("password",), "La contraseña no es correcta.")
 
     user_id, email = user.id, user.email.lower()
+    try:
+        await hold_exclusive_gate(db)
+    except AccountDataBusyError:
+        raise CodedHTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, BUSY_DETAIL, BUSY_CODE
+        ) from None
+    # Another deletion of the same account may have finished while this one waited.
+    if await db.scalar(select(User.id).where(User.id == user_id)) is None:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            UNAUTHORIZED_DETAIL,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    await _erase(db, user_id, email)
+    return AccountDeletionResult(completed_at=utc_now())
+
+
+async def _erase(db: AsyncSession, user_id: uuid.UUID, email: str) -> None:
+    """Delete everything of the account in one transaction. Caller holds the gate."""
     links = select(CaregiverLink.id).where(
         or_(
             CaregiverLink.patient_id == user_id,
@@ -159,7 +188,6 @@ async def delete_account(
     except BaseException:
         await db.rollback()
         raise
-    return AccountDeletionResult(completed_at=utc_now())
 
 async def export_user_data(
     db: AsyncSession,
@@ -314,3 +342,6 @@ async def export_user_data_pdf(
     record_audit(db, AuditAction.DATA_EXPORTED, user_id=user.id, resource_type="account")
     await db.commit()
     return pdf, export.generated_at
+
+
+ahora si??

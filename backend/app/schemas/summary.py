@@ -184,6 +184,13 @@ class SummaryPreview(BaseModel):
         default=None, description="Finalizados en los últimos 90 días, el más reciente primero."
     )
     dose_history: SummaryDoseHistory | None = None
+    truncated_sections: list[SummaryCategory] = Field(
+        default_factory=list,
+        description=(
+            "Secciones que tenían más de 100 filas: muestran solo las primeras 100. Los "
+            "medicamentos quitados no cuentan para ese límite."
+        ),
+    )
     is_empty: bool = Field(
         description="Con esta selección el resumen no incluiría ninguna información."
     )

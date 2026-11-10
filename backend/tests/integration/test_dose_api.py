@@ -8,12 +8,14 @@ from typing import Any
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import timezone as timezone_module
 from app.core.privacy import POLICY_VERSION
 from app.models.dose import Dose
 from app.models.treatment import Treatment
+from app.models.user import User
 from app.services import dose_service
 
 URL = "/api/v1/doses"
@@ -343,6 +345,23 @@ async def test_other_accounts_doses_are_not_listed(client: AsyncClient) -> None:
     other = await register(client, "synthetic.other@example.com")
 
     assert (await agenda(client, other, TODAY))["doses"] == []
+
+
+async def test_the_database_refuses_a_dose_under_another_account(
+    client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """The composite foreign key ties a dose to the account of its treatment."""
+    owner = await register(client)
+    treatment_id = await add_treatment(client, owner)
+    await register(client, "synthetic.other@example.com")
+    other_id = await db_session.scalar(
+        select(User.id).where(User.email == "synthetic.other@example.com")
+    )
+
+    db_session.add(Dose(user_id=other_id, treatment_id=treatment_id, scheduled_at=FROZEN_NOW))
+    with pytest.raises(IntegrityError):
+        await db_session.flush()
+    await db_session.rollback()
 
 
 async def test_requires_authentication(client: AsyncClient) -> None:

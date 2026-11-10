@@ -23,7 +23,7 @@ pywebpush==2.5.0
 # Tesseract binary and its Spanish language data installed in the system (see the
 # Dockerfile). Pillow validates and normalises the upload before OCR.
 pytesseract==0.3.13
-pillow==12.3.0
+pillow==13.0.0
 # Required by FastAPI to read file uploads (UploadFile / multipart/form-data).
 python-multipart==0.0.33
 weasyprint

@@ -12,6 +12,7 @@ from app.api.errors import (
     validation_exception_handler,
 )
 from app.api.http import ApiResponseMiddleware, http_exception_handler
+from app.api.upload_limits import UploadLimitMiddleware
 from app.api.v1.api import api_router
 from app.core.config import get_settings
 from app.tasks.scheduler import build_scheduler
@@ -57,6 +58,10 @@ app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(CodedHTTPException, coded_http_exception_handler)
 # Rutas que no existen: 404 y 405 en español.
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)
+
+# La foto del escaneo: token y tamaño antes de leer el cuerpo (ver upload_limits).
+# Va adentro de todo, así sus respuestas también llevan los encabezados.
+app.add_middleware(UploadLimitMiddleware)
 
 # Errores inesperados como JSON y encabezados de seguridad. Va antes de CORS para
 # quedar adentro: así un 500 también lleva los encabezados de CORS.

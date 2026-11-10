@@ -15,6 +15,7 @@ from tests.integration.test_caregivers_api import (  # noqa: F401  no_email is a
     CAREGIVER_EMAIL,
     CAREGIVERS_URL,
     INVITE_URL,
+    accept,
     no_email,
     patient,
     register,
@@ -69,7 +70,7 @@ async def linked(
     invitation = await client.post(INVITE_URL, headers=headers, json=body)
     assert invitation.status_code == 201, invitation.text
     link_id: int = invitation.json()["id"]
-    accepted = await client.post(f"{INVITE_URL}/{link_id}/accept", headers=caregiver)
+    accepted = await accept(client, caregiver, invitation.json())
     assert accepted.status_code == 200
     return headers, caregiver, link_id
 

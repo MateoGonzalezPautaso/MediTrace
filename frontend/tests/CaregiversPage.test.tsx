@@ -66,7 +66,16 @@ function itemOf(element: HTMLElement): HTMLElement {
   return item;
 }
 
+const CODES_KEY = 'meditrace.invitation-codes';
+const LINK = 'http://localhost:5173/invitacion-cuidador#invitacion=7&codigo=codigo-sintetico&correo=nueva@example.invalid';
+
+/** The code of the invitation link opened in this tab (see invitationCodes). */
+function openedLinkOf(id: number) {
+  window.sessionStorage.setItem(CODES_KEY, JSON.stringify({ [id]: 'codigo-sintetico' }));
+}
+
 beforeEach(() => {
+  window.sessionStorage.clear();
   refreshSession.mockReset().mockResolvedValue(SESSION);
   for (const mock of Object.values(service)) mock.mockReset();
   service.listCaregivers.mockResolvedValue([]);
@@ -118,7 +127,7 @@ describe('Mis cuidadores', () => {
     service.listCaregivers.mockResolvedValue([caregiver(2, {
       status: 'revoked', full_name: 'Cuidadora Demo', revoked_at: '2026-11-05T19:00:00Z',
     })]);
-    service.inviteCaregiver.mockResolvedValue({ ...caregiver(2), email_sent: true });
+    service.inviteCaregiver.mockResolvedValue({ ...caregiver(2), email_sent: true, invitation_link: LINK });
     renderAt('/cuidadores');
     await user.click(await screen.findByRole('button', { name: 'Volver a invitar a cuidador2@example.invalid' }));
     expect(service.inviteCaregiver).toHaveBeenCalledExactlyOnceWith('cuidador2@example.invalid', NOTHING);
@@ -151,7 +160,7 @@ describe('Mis cuidadores', () => {
 
   it('invites by email and says when the email could not be sent', async () => {
     const user = userEvent.setup();
-    service.inviteCaregiver.mockResolvedValue({ ...caregiver(7, { email: 'nueva@example.invalid' }), email_sent: false });
+    service.inviteCaregiver.mockResolvedValue({ ...caregiver(7, { email: 'nueva@example.invalid' }), email_sent: false, invitation_link: LINK });
     renderAt('/cuidadores');
     await screen.findByText('Todavía no invitaste a nadie');
 
@@ -162,6 +171,8 @@ describe('Mis cuidadores', () => {
     expect(service.inviteCaregiver).toHaveBeenCalledWith('nueva@example.invalid', NOTHING);
     expect(await screen.findByText('Guardamos la invitación a nueva@example.invalid.')).toBeInTheDocument();
     expect(screen.getByText(/No pudimos enviarle el correo/)).toBeInTheDocument();
+    // The link to pass on by hand, with the code that accepting needs.
+    expect(screen.getByLabelText('Enlace de la invitación')).toHaveValue(LINK);
     expect(within(screen.getByRole('list')).getByRole('heading', { name: 'nueva@example.invalid' })).toBeInTheDocument();
     expect(field).toHaveValue('');
     expect(field).toHaveFocus();
@@ -169,7 +180,7 @@ describe('Mis cuidadores', () => {
 
   it('confirms when the email went out', async () => {
     const user = userEvent.setup();
-    service.inviteCaregiver.mockResolvedValue({ ...caregiver(7), email_sent: true });
+    service.inviteCaregiver.mockResolvedValue({ ...caregiver(7), email_sent: true, invitation_link: LINK });
     renderAt('/cuidadores');
     await screen.findByText('Todavía no invitaste a nadie');
 
@@ -257,7 +268,7 @@ describe('Mis cuidadores', () => {
       caregiver(1, { status: 'declined', responded_at: '2026-10-21T15:00:00Z', permissions: { ...NOTHING, stock: true } }),
       caregiver(2, { status: 'declined', responded_at: '2026-10-21T15:00:00Z' }),
     ]);
-    service.inviteCaregiver.mockResolvedValue({ ...caregiver(1), email_sent: true });
+    service.inviteCaregiver.mockResolvedValue({ ...caregiver(1), email_sent: true, invitation_link: LINK });
     service.cancelInvitation.mockResolvedValue(undefined);
     renderAt('/cuidadores');
 
@@ -287,7 +298,7 @@ describe('Mis cuidadores', () => {
 describe('Qué puede ver cada cuidador (HU22)', () => {
   it('chooses the categories when inviting and starts again with none', async () => {
     const user = userEvent.setup();
-    service.inviteCaregiver.mockResolvedValue({ ...caregiver(7, { permissions: { ...NOTHING, upcoming_doses: true } }), email_sent: true });
+    service.inviteCaregiver.mockResolvedValue({ ...caregiver(7, { permissions: { ...NOTHING, upcoming_doses: true } }), email_sent: true, invitation_link: LINK });
     renderAt('/cuidadores');
     await screen.findByText('Todavía no invitaste a nadie');
     const form = screen.getByRole('form', { name: 'Invitar a un cuidador' });
@@ -538,6 +549,7 @@ describe('Lo que comparte una persona que cuido (HU22)', () => {
 describe('Personas que cuido', () => {
   it('shows who invites and accepts the invitation', async () => {
     const user = userEvent.setup();
+    openedLinkOf(5);
     service.listCaredPeople.mockResolvedValue([caredPerson(5)]);
     service.acceptInvitation.mockResolvedValue(caredPerson(5, { status: 'accepted', responded_at: '2026-10-22T15:00:00Z' }));
     const { container } = renderAt('/personas-que-cuido');
@@ -549,8 +561,9 @@ describe('Personas que cuido', () => {
 
     await user.click(screen.getByRole('button', { name: 'Aceptar la invitación de Paciente 5' }));
 
-    expect(service.acceptInvitation).toHaveBeenCalledWith(5);
+    expect(service.acceptInvitation).toHaveBeenCalledWith(5, 'codigo-sintetico');
     expect(await screen.findByText('Aceptaste la invitación. Ahora sos cuidador de Paciente 5.')).toBeInTheDocument();
+    expect(window.sessionStorage.getItem(CODES_KEY)).toBeNull();
     expect(screen.getByText('No tenés invitaciones pendientes.')).toBeInTheDocument();
     const caredSection = screen.getByRole('region', { name: /Personas que cuidás/ });
     expect(within(caredSection).getByRole('heading', { name: 'Paciente 5' })).toBeInTheDocument();
@@ -572,8 +585,22 @@ describe('Personas que cuido', () => {
     expect(screen.getByText('Todavía no cuidás a nadie')).toBeInTheDocument();
   });
 
+  it('asks to open the invitation link before accepting', async () => {
+    service.listCaredPeople.mockResolvedValue([caredPerson(5)]);
+    const { container } = renderAt('/personas-que-cuido');
+
+    const button = await screen.findByRole('button', { name: 'Aceptar la invitación de Paciente 5' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAccessibleDescription(
+      'Para aceptarla, abrí el enlace del correo de invitación o el que te pasó Paciente 5.',
+    );
+    expect(screen.getByRole('button', { name: 'Rechazar la invitación de Paciente 5' })).toBeEnabled();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
   it('keeps the invitation and focuses the error when accepting fails', async () => {
     const user = userEvent.setup();
+    openedLinkOf(5);
     service.listCaredPeople.mockResolvedValue([caredPerson(5)]);
     service.acceptInvitation.mockRejectedValue(httpError(404, { detail: 'No encontramos esa invitación.' }));
     renderAt('/personas-que-cuido');

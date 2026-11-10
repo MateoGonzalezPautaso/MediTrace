@@ -6,6 +6,7 @@ from app.core.rate_limit import RateLimitRule
 from app.schemas.caregiver import (
     CaredPersonOverview,
     CaredPersonRead,
+    CaregiverInvitationAccept,
     CaregiverInvitationCreate,
     CaregiverInvitationRead,
     CaregiverPermissions,
@@ -157,16 +158,28 @@ async def get_cared_person(
     response_model=CaredPersonRead,
     responses={
         **UNAUTHORIZED,
-        **CONSENT_REQUIRED,
+        403: {
+            "description": (
+                "Falta el consentimiento vigente (code: consent_required), o el código no "
+                "es el del enlace vigente de la invitación (code: invitation_code_invalid)."
+            )
+        },
         404: {"description": "La invitación no existe, se canceló o es para otro correo."},
         409: {"description": "La invitación ya fue respondida."},
     },
 )
 async def accept_invitation(
-    invitation_id: ResourceId, db: DbSession, current_user: ConsentedUser
+    invitation_id: ResourceId,
+    data: CaregiverInvitationAccept,
+    db: DbSession,
+    current_user: ConsentedUser,
 ) -> CaredPersonRead:
-    """Acepta una invitación dirigida al correo de tu cuenta y te vincula como cuidador."""
-    return await caregiver_service.accept(db, current_user, invitation_id)
+    """Acepta una invitación dirigida al correo de tu cuenta y te vincula como cuidador.
+
+    Pide el `codigo` del enlace de la invitación: el correo de una cuenta no se
+    verifica, así que el código es lo que muestra que el enlace te llegó a vos.
+    """
+    return await caregiver_service.accept(db, current_user, invitation_id, data.code)
 
 
 @router.post(
