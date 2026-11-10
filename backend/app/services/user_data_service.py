@@ -3,7 +3,7 @@ que la pide) y HU31, borrado físico atómico incluidas las referencias de audit
 
 import logging
 from collections import defaultdict
-from datetime import time, datetime
+from datetime import datetime, time
 
 from fastapi import HTTPException
 from sqlalchemy import String, cast, delete, func, or_, select, tuple_
@@ -44,8 +44,8 @@ from app.schemas.user_data import (
     UserDataExport,
 )
 from app.services.audit_service import record_audit
-from app.services.reminder_service import email_confirmed
 from app.services.export_pdf_service import render_export_pdf
+from app.services.reminder_service import email_confirmed
 
 logger = logging.getLogger(__name__)
 
