@@ -2,13 +2,12 @@
 que la pide) y HU31, borrado físico atómico incluidas las referencias de auditoría."""
 
 import logging
+import uuid
 from collections import defaultdict
 from datetime import datetime, time
 
-from sqlalchemy import String, cast, delete, func, or_, select, tuple_
-import uuid
-
 from fastapi import HTTPException, status
+from sqlalchemy import String, cast, delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from starlette.concurrency import run_in_threadpool
@@ -342,6 +341,3 @@ async def export_user_data_pdf(
     record_audit(db, AuditAction.DATA_EXPORTED, user_id=user.id, resource_type="account")
     await db.commit()
     return pdf, export.generated_at
-
-
-ahora si??
