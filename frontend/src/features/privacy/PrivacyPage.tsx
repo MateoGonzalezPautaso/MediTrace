@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
-import { Download, ShieldCheck } from 'lucide-react';
-
+import { ShieldCheck } from 'lucide-react';
+import { ExportDataSection } from './ExportDataSection';
 import { DeleteAccountSection } from './DeleteAccountSection';
 import { PrivacyNotice } from './PrivacyNotice';
 import { ReadingPreferences } from './ReadingPreferences';
@@ -27,6 +27,8 @@ import type {
   ConsentRevocation,
   ConsentState,
 } from '../../types/consent';
+
+
 
 const MAX_REASON_LENGTH = 255;
 
@@ -551,13 +553,9 @@ export function PrivacyPage() {
 
       <section className="mt-9" aria-labelledby="data-title">
         <h2 id="data-title" className="text-2xl font-semibold">Tu información y tu cuenta</h2>
-        <p className="mt-2 text-muted">Consultá la disponibilidad de las acciones sobre tus datos.</p>
+        <p className="mt-2 text-muted">Descargá una copia de tu información o eliminá tu cuenta.</p>
         <div className="privacy-grid mt-5">
-          <section className="privacy-card" aria-labelledby="export-title">
-            <h3 id="export-title" className="privacy-card-title">Exportar mis datos</h3>
-            <p className="privacy-pending mt-4"><Download size={18} aria-hidden="true" /> En progreso</p>
-            <p className="mt-3 text-sm text-muted">La exportación de tu información todavía no está disponible. Desde esta pantalla no se generan ni se descargan archivos de tu cuenta.</p>
-          </section>
+          <ExportDataSection />
           <DeleteAccountSection />
         </div>
       </section>

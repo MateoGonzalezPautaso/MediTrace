@@ -28,3 +28,4 @@ pytesseract==0.3.13
 pillow==13.0.0
 # Required by FastAPI to read file uploads (UploadFile / multipart/form-data).
 python-multipart==0.0.33
+weasyprint
