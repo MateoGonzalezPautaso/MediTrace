@@ -29,9 +29,20 @@ export const CATEGORIES: readonly { key: SummaryCategory; label: string; descrip
   },
 ];
 
+/** The chosen categories in the order the summary shows them. */
+export function chosenCategories(categories: SummaryCategories): SummaryCategory[] {
+  return CATEGORIES.filter(({ key }) => categories[key]).map(({ key }) => key);
+}
+
+/** Names of the given categories, e.g. "Tu nombre y Tratamientos activos". */
+export function categoryNames(categories: readonly SummaryCategory[]): string {
+  const chosen = new Set(categories);
+  const labels = CATEGORIES.filter(({ key }) => chosen.has(key)).map(({ label }) => label);
+  return new Intl.ListFormat('es', { style: 'long', type: 'conjunction' }).format(labels);
+}
+
 /** Names of the chosen categories, e.g. "Tu nombre y Tratamientos activos"; null when none. */
 export function chosenSummary(categories: SummaryCategories): string | null {
-  const labels = CATEGORIES.filter(({ key }) => categories[key]).map(({ label }) => label);
-  if (labels.length === 0) return null;
-  return new Intl.ListFormat('es', { style: 'long', type: 'conjunction' }).format(labels);
+  const chosen = chosenCategories(categories);
+  return chosen.length === 0 ? null : categoryNames(chosen);
 }

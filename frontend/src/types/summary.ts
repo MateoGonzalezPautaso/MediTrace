@@ -60,15 +60,11 @@ export interface SummaryDoseHistory {
   medications: SummaryDoseCounts[];
 }
 
-/**
- * Exactly what a summary with the selection would include now. A section is null when its
- * category is not chosen. Nothing is generated, stored or shared.
- */
-export interface SummaryPreview {
+/** The sections of a summary, shared by the live preview and a generated version. */
+export interface SummaryContent {
+  /** Today in the account's time zone, when the content was read. */
   today: string;
   timezone: string;
-  selection: SummarySelection;
-  medications: SummaryMedicationChoice[];
   personal_data: { full_name: string } | null;
   current_medications: SummaryMedication[] | null;
   active_treatments: SummaryTreatment[] | null;
@@ -76,5 +72,39 @@ export interface SummaryPreview {
   dose_history: SummaryDoseHistory | null;
   /** Sections that had more than 100 rows: they show the first 100. */
   truncated_sections: SummaryCategory[];
+}
+
+/**
+ * Exactly what a summary with the selection would include now. A section is null when its
+ * category is not chosen. Nothing is generated, stored or shared.
+ */
+export interface SummaryPreview extends SummaryContent {
+  selection: SummarySelection;
+  medications: SummaryMedicationChoice[];
   is_empty: boolean;
+}
+
+/** A generated version in the account's list (HU26). */
+export interface GeneratedSummaryListItem {
+  id: string;
+  version: number;
+  /** UTC instant. */
+  generated_at: string;
+  /** Categories included in this version, in the summary's order. */
+  categories: SummaryCategory[];
+}
+
+/**
+ * An immutable generated version (HU26). Its content never changes after creation,
+ * even if medications or treatments change later.
+ */
+export interface GeneratedSummary extends SummaryContent {
+  id: string;
+  /** Counts from 1 per account. */
+  version: number;
+  /** Version of the stored format. */
+  format_version: number;
+  /** UTC instant. */
+  generated_at: string;
+  selection: SummarySelection;
 }

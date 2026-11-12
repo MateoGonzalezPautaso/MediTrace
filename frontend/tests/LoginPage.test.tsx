@@ -225,7 +225,7 @@ describe('LoginPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Agenda' })).toBeInTheDocument();
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
-    expect(document.title).toBe('Agenda | MediTrace');
+    await waitFor(() => expect(document.title).toBe('Agenda | MediTrace'));
     expect(screen.getByRole('link', { name: 'Agenda' })).toHaveAttribute('href', '/agenda');
     expect(screen.getByRole('link', { name: 'Tratamientos' })).toHaveAttribute('href', '/tratamientos');
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');
