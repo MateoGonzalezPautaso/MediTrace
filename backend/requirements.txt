@@ -2,6 +2,8 @@
 # passes with. Bump them on purpose (and run `pytest` + `ruff check .`), never by
 # accident on a rebuild. Development and test tools live in requirements-dev.txt.
 fastapi==0.162.0
+# HTTP layer pinned because the app uses its status constants directly.
+starlette==1.10.0
 uvicorn[standard]==0.54.0
 sqlalchemy[asyncio]==2.1.6
 asyncpg==0.32.0

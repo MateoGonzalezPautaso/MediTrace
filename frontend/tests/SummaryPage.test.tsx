@@ -7,10 +7,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/App';
 import type * as AuthServiceModule from '../src/services/authService';
-import type { SummaryCategories, SummaryPreview, SummarySelection } from '../src/types/summary';
+import type { GeneratedSummary, SummaryCategories, SummaryPreview, SummarySelection } from '../src/types/summary';
 
 const refreshSession = vi.hoisted(() => vi.fn());
-const service = vi.hoisted(() => ({ previewSummary: vi.fn() }));
+const service = vi.hoisted(() => ({ previewSummary: vi.fn(), generateSummary: vi.fn(), listSummaries: vi.fn(), getSummary: vi.fn() }));
+
+const SUMMARY_ID = '11111111-1111-4111-8111-111111111111';
 
 vi.mock('../src/services/authService', async (importOriginal) => ({
   ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
@@ -65,6 +67,25 @@ function previewFor(selection: SummarySelection): SummaryPreview {
   return preview;
 }
 
+function generatedFor(selection: SummarySelection): GeneratedSummary {
+  const preview = previewFor(selection);
+  return {
+    today: preview.today,
+    timezone: preview.timezone,
+    personal_data: preview.personal_data,
+    current_medications: preview.current_medications,
+    active_treatments: preview.active_treatments,
+    recent_treatments: preview.recent_treatments,
+    dose_history: preview.dose_history,
+    truncated_sections: preview.truncated_sections,
+    id: SUMMARY_ID,
+    version: 1,
+    format_version: 1,
+    generated_at: '2026-11-10T17:32:00Z',
+    selection,
+  };
+}
+
 function httpError(status: number, body: unknown): Error {
   return new axios.AxiosError('Request failed', 'ERR_BAD_REQUEST', undefined, undefined, {
     data: body, status, statusText: '', headers: {}, config: { headers: {} },
@@ -87,6 +108,9 @@ async function preview(): Promise<HTMLElement> {
 beforeEach(() => {
   refreshSession.mockReset().mockResolvedValue(SESSION);
   service.previewSummary.mockReset().mockImplementation((selection: SummarySelection) => Promise.resolve(previewFor(selection)));
+  service.generateSummary.mockReset();
+  service.listSummaries.mockReset().mockResolvedValue([]);
+  service.getSummary.mockReset();
 });
 
 describe('Preparar un resumen', () => {
@@ -102,7 +126,9 @@ describe('Preparar un resumen', () => {
     expect(within(categories).getAllByRole('checkbox')).toHaveLength(5);
     for (const box of within(categories).getAllByRole('checkbox')) expect(box).not.toBeChecked();
     expect(within(await preview()).getByText('Todavía no elegiste nada')).toBeInTheDocument();
-    expect(screen.getByText(/Esta pantalla no genera ni comparte ningún resumen/)).toBeInTheDocument();
+    expect(screen.getByText(/Generar no modifica tus tratamientos, medicamentos ni historial/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Generar resumen' })).toBeDisabled();
+    expect(await screen.findByText('Todavía no generaste ningún resumen')).toBeInTheDocument();
     expect(service.previewSummary).not.toHaveBeenCalled();
   });
 
@@ -222,6 +248,89 @@ describe('Preparar un resumen', () => {
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await within(await preview()).findByText('Persona Sintética')).toBeInTheDocument();
     expect(service.previewSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the versions already generated, newest first', async () => {
+    service.listSummaries.mockResolvedValueOnce([
+      {
+        id: '22222222-2222-4222-8222-222222222222', version: 2, generated_at: '2026-11-10T18:00:00Z',
+        categories: ['personal_data', 'active_treatments'],
+      },
+      { id: SUMMARY_ID, version: 1, generated_at: '2026-11-09T12:00:00Z', categories: ['dose_history'] },
+    ]);
+    renderAt('/resumenes');
+
+    const versions = await screen.findByRole('region', { name: 'Versiones generadas' });
+    const items = await within(versions).findAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(within(items[0]!).getByText('Versión 2')).toBeInTheDocument();
+    expect(within(items[0]!).getByText('Tu nombre y Tratamientos activos')).toBeInTheDocument();
+    expect(within(items[0]!).getByRole('link', { name: /Ver resumen/ }))
+      .toHaveAttribute('href', '/resumenes/22222222-2222-4222-8222-222222222222');
+    expect(within(items[1]!).getByText('Versión 1')).toBeInTheDocument();
+  });
+
+  it('generates a version with the selection and lists it without asking again', async () => {
+    const user = userEvent.setup();
+    service.generateSummary.mockImplementationOnce((selection: SummarySelection) => Promise.resolve(generatedFor(selection)));
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Tu nombre/ }));
+    expect(await within(await preview()).findByText('Persona Sintética')).toBeInTheDocument();
+    const generate = screen.getByRole('button', { name: 'Generar resumen' });
+    expect(generate).toBeEnabled();
+    await user.click(generate);
+
+    expect(await screen.findByText('Versión 1 creada')).toBeInTheDocument();
+    expect(service.generateSummary).toHaveBeenCalledWith({
+      categories: { ...NOTHING, personal_data: true }, excluded_medication_ids: [],
+    });
+    const versions = await screen.findByRole('region', { name: 'Versiones generadas' });
+    expect(within(versions).getByText('Versión 1')).toBeInTheDocument();
+    expect(within(versions).getByRole('link', { name: /Ver resumen/ })).toHaveAttribute('href', `/resumenes/${SUMMARY_ID}`);
+    expect(service.listSummaries).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let an empty selection generate', async () => {
+    const user = userEvent.setup();
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Tratamientos activos/ }));
+    const medications = await screen.findByRole('group', { name: 'Medicamentos que incluye' });
+    for (const box of within(medications).getAllByRole('checkbox')) await user.click(box);
+
+    expect(await screen.findByText('Con lo que elegiste, el resumen no tendría información')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Generar resumen' })).toBeDisabled();
+    expect(screen.getByText(/Con esta selección el resumen no tendría información/)).toBeInTheDocument();
+  });
+
+  it('explains a generation failure and offers the consent link', async () => {
+    const user = userEvent.setup();
+    service.generateSummary.mockRejectedValueOnce(httpError(403, {
+      detail: 'Necesitás aceptar las condiciones de privacidad vigentes.', code: 'consent_required',
+    }));
+    renderAt('/resumenes');
+
+    await user.click(await screen.findByRole('checkbox', { name: /^Tu nombre/ }));
+    await within(await preview()).findByText('Persona Sintética');
+    await user.click(screen.getByRole('button', { name: 'Generar resumen' }));
+
+    expect(await screen.findByText('No pudimos generar el resumen')).toBeInTheDocument();
+    expect(screen.getByText('Necesitás aceptar las condiciones de privacidad vigentes.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Revisar y aceptar las condiciones en Privacidad y consentimiento' }))
+      .toHaveAttribute('href', '/privacidad');
+  });
+
+  it('explains when versions cannot be loaded and retries', async () => {
+    const user = userEvent.setup();
+    service.listSummaries.mockRejectedValueOnce(httpError(500, { detail: 'Error interno del servidor.' }));
+    renderAt('/resumenes');
+
+    expect(await screen.findByText('No pudimos cargar las versiones')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(await screen.findByText('Todavía no generaste ningún resumen')).toBeInTheDocument();
+    expect(service.listSummaries).toHaveBeenCalledTimes(2);
   });
 
   it('has no accessibility violations with a full preview', async () => {

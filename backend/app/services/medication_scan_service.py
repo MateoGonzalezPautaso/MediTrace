@@ -34,7 +34,7 @@ async def scan_photo(db: AsyncSession, data: bytes) -> MedicationScanRead:
     candidates = await find_candidates(db, lines)
 
     if not strengths and not candidates:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, NOTHING_DETECTED_DETAIL)
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, NOTHING_DETECTED_DETAIL)
 
     top = candidates[0].item if candidates else None
     name = top.name[:MAX_NAME] if top else None

@@ -1120,6 +1120,17 @@ body {
   .summary-list > li:first-child { padding-top: 0; border-top: 0; }
   .summary-not-shared { display: flex; gap: .75rem; margin-top: 1.5rem; padding: 1rem; border-radius: .5rem; background: var(--color-landing-soft); color: var(--color-ink); font-size: .875rem; }
   .summary-not-shared > svg { color: var(--color-focus); }
+  /* HU26: generating an immutable version and listing the versions already generated. */
+  .summary-generate { display: flex; flex-direction: column; align-items: flex-start; gap: .75rem; margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-agenda-border); }
+  .summary-generate-help { color: var(--color-muted); font-size: .875rem; }
+  .summary-generate-feedback:not(:empty) { margin-top: 1rem; }
+  .summary-versions { margin-top: 1.75rem; }
+  .summary-version-list { display: flex; flex-direction: column; }
+  .summary-version { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem 1.5rem; padding: 1rem 0; border-top: 1px solid var(--color-agenda-border); }
+  .summary-version:first-child { padding-top: 0; border-top: 0; }
+  .summary-version-text { min-width: 0; }
+  .summary-version-link { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.75rem; border-radius: .25rem; color: var(--color-focus); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+  .summary-detail-panel { margin-top: 1.75rem; }
   @container agenda-content (min-width: 52rem) {
     .summary-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 2rem; }
   }

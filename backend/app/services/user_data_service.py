@@ -26,6 +26,7 @@ from app.models.medication import Medication
 from app.models.refresh_token import RefreshToken
 from app.models.reminder import PushSubscription, ReminderPreference
 from app.models.stock_alert import StockAlert
+from app.models.summary import GeneratedSummary
 from app.models.treatment import Treatment
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
@@ -59,8 +60,8 @@ BUSY_CODE = "account_deletion_busy"
 BUSY_DETAIL = "Ahora hay otras operaciones en curso. Probá de nuevo en un momento."
 DELETION_CONSEQUENCES = (
     "La eliminación es definitiva: no vas a poder recuperar tu cuenta ni sus registros.",
-    "Borramos tus datos de cuenta, medicamentos, tratamientos, horarios, tomas y stock, "
-    "incluidos los registros que ya habías eliminado del catálogo.",
+    "Borramos tus datos de cuenta, medicamentos, tratamientos, horarios, tomas, stock y "
+    "resúmenes generados, incluidos los registros que ya habías eliminado del catálogo.",
     "Borramos tus consentimientos, sesiones y rastros identificables de auditoría, "
     "y cerramos el acceso en todos tus dispositivos.",
     "Se eliminan tus vínculos e invitaciones de cuidadores y dejan de enviarse nuevos "
@@ -157,6 +158,7 @@ async def _erase(db: AsyncSession, user_id: uuid.UUID, email: str) -> None:
         (Medication, "medication"),
         (Treatment, "treatment"),
         (Dose, "dose"),
+        (GeneratedSummary, "summary"),
         (PushSubscription, "push_subscription"),
     ):
         audit_scope = or_(
@@ -175,6 +177,7 @@ async def _erase(db: AsyncSession, user_id: uuid.UUID, email: str) -> None:
         await db.execute(delete(Dose).where(Dose.user_id == user_id))
         await db.execute(delete(Treatment).where(Treatment.user_id == user_id))
         await db.execute(delete(Medication).where(Medication.user_id == user_id))
+        await db.execute(delete(GeneratedSummary).where(GeneratedSummary.user_id == user_id))
         for model in (ReminderPreference, PushSubscription, ConsentRecord, RefreshToken):
             await db.execute(delete(model).where(model.user_id == user_id))
         await db.execute(delete(User).where(User.id == user_id))

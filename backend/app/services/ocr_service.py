@@ -36,14 +36,14 @@ _ocr_slots = asyncio.Semaphore(2)
 
 
 def _invalid_image(detail: str) -> HTTPException:
-    return HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, detail)
+    return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
 
 def _prepare_image(data: bytes) -> Image.Image:
     """Validate and normalise the upload: grayscale, upright, bounded size."""
     if len(data) > MAX_IMAGE_BYTES:
         raise HTTPException(
-            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            status.HTTP_413_CONTENT_TOO_LARGE,
             "La foto es muy pesada. Probá con una de hasta 5 MB.",
         )
     try:
@@ -80,7 +80,7 @@ def _tesseract_data(image: Image.Image) -> dict[str, list]:
         ) from None
     except RuntimeError:  # pytesseract raises RuntimeError on timeout
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
             "No pudimos leer la foto a tiempo. Probá con una más clara.",
         ) from None
 

@@ -23,6 +23,7 @@ const ROUTES: { pattern: RegExp; title: string; section: WorkspaceSection | null
   { pattern: /^\/personas-que-cuido\/?$/i, title: 'Personas que cuido', section: 'cared-people' },
   { pattern: /^\/personas-que-cuido\/[^/]+\/?$/i, title: 'Lo que te comparte', section: 'cared-people' },
   { pattern: /^\/resumenes\/?$/i, title: 'Preparar un resumen', section: 'summary' },
+  { pattern: /^\/resumenes\/[^/]+\/?$/i, title: 'Resumen generado', section: 'summary' },
   { pattern: /^\/tratamientos\/?$/i, title: 'Mis tratamientos', section: 'treatments' },
   { pattern: /^\/tratamientos\/nuevo\/?$/i, title: 'Crear tratamiento', section: 'treatments' },
   { pattern: /^\/tratamientos\/[^/]+\/editar\/?$/i, title: 'Editar tratamiento', section: 'treatments' },

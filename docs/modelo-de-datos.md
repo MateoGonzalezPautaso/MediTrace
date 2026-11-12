@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 09/11/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py`, `0017_caregiver_alerts.py`, `0018_dose_stock_deduction.py`, `0019_caregiver_access_revocation.py`, `0020_caregiver_invitation_code.py` y `0021_dose_treatment_same_user.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 09/11/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py`, `0017_caregiver_alerts.py`, `0018_dose_stock_deduction.py`, `0019_caregiver_access_revocation.py`, `0020_caregiver_invitation_code.py`, `0021_dose_treatment_same_user.py` y `0022_generated_summaries.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -39,6 +39,7 @@ erDiagram
     caregiver_links ||--o{ caregiver_alerts : "alerta"
     doses ||--o{ caregiver_alerts : "sin registrar"
     medications ||--o{ stock_alerts : "avisa stock bajo"
+    users ||--o{ generated_summaries : "genera"
 
     users {
         uuid id PK
@@ -186,6 +187,15 @@ erDiagram
         int push_delivered
         bool email_delivered
     }
+    generated_summaries {
+        uuid id PK
+        uuid user_id FK
+        int version UK "correlativa por cuenta"
+        int format_version
+        timestamptz generated_at
+        json selection
+        json content
+    }
 ```
 
 ## Tablas
@@ -324,6 +334,17 @@ Cada aviso de stock bajo de un medicamento (HU20). Migración `0016_low_stock_al
 - `sent_at`, `push_delivered` y `email_delivered`, como en `dose_reminders`: la alerta se reclama antes de mandarla y sale una sola vez.
 - FK compuesta `(medication_id, user_id)` a `medications` con `ON DELETE CASCADE`, así el medicamento es de la misma cuenta; índice por `user_id`. La alerta solo informa: no compra nada ni cambia el stock.
 
+### `generated_summaries`
+
+Cada versión inmutable de un resumen que genera la persona (HU26). Migración `0022_generated_summaries.py`.
+
+- `id` es el identificador estable (UUID) y `version` cuenta desde 1 por cuenta; `UNIQUE (user_id, version)` (`uq_generated_summaries_user_version`) impide repetir una versión aunque dos pedidos lleguen a la vez. La generación bloquea la fila de la cuenta antes de calcular la siguiente.
+- `selection` es la `SummarySelection` normalizada (categorías y medicamentos quitados, sin repetir y ordenados) y `content` es el snapshot ya resuelto y ordenado con las secciones que se muestran. Ninguno de los dos se actualiza: una generación nueva agrega otra fila.
+- `format_version` identifica la forma de `content` (`SUMMARY_FORMAT_VERSION`, hoy 1) para poder leer una versión vieja con sus reglas. `generated_at` es el instante de la generación en UTC, puesto por la aplicación.
+- Contiene solo lo que la persona eligió. No guarda datos de salud fuera de esa selección, no completa tomas faltantes y no modifica tratamientos, medicamentos ni historial.
+- FK a `users` con `ON DELETE CASCADE`; además HU31 borra explícitamente estas filas y sus referencias de auditoría. Se conservan hasta que la persona elimina su cuenta: no vencen solas (el vencimiento es de los enlaces de HU27).
+- La generación deja un evento `summary_generated` con `resource_type: "summary"` y el `id`; no registra el contenido.
+
 ### `audit_events` (solo agregado)
 
 Registro de los inicios de sesión y de las acciones relevantes sobre cada cuenta: lo que promete la categoría «Datos de acceso y auditoría» del aviso de privacidad. La persona lo consulta con `GET /auth/me/activity`.
@@ -337,7 +358,8 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
   - alta y edición de tratamientos y cambio de horarios;
   - registro de tomas (realizada, pospuesta u omitida);
   - cambios de los ajustes de recordatorios y activación o desactivación de las notificaciones en un navegador;
-  - invitaciones a cuidadores: enviada, cancelada, aceptada o rechazada; cambio de lo que ve un cuidador, cada consulta de un cuidador a la información compartida y cada alerta a un cuidador por una toma sin registrar.
+  - invitaciones a cuidadores: enviada, cancelada, aceptada o rechazada; cambio de lo que ve un cuidador, cada consulta de un cuidador a la información compartida y cada alerta a un cuidador por una toma sin registrar;
+  - generación de una versión de resumen (HU26).
 
   Los valores de `action` están en `AuditAction` (`app/models/audit.py`).
 - **Qué no se guarda nunca:** contenido (nombres de medicamentos, correos, el motivo libre de una revocación), contraseñas, tokens ni direcciones IP. Solo códigos (`action`, `outcome`, `reason`) y el id del recurso afectado (`resource_type`, `resource_id`).
@@ -348,11 +370,7 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
 
 ## Planificado
 
-Este modelo existe como archivo vacío (con un comentario `# Planned`) y **no tiene tabla**. La revocación de los cuidadores (HU23) se agrega sobre `caregiver_links`, como los permisos (HU22):
-
-| Archivo | Para qué | Historias |
-|---|---|---|
-| `app/models/summary.py` | Resúmenes compartibles, enlaces temporales y registro de accesos | HU25–HU29 |
+Los enlaces temporales y el registro de accesos a resúmenes (HU27–HU29) todavía no tienen tabla. Se agregarán en `app/models/summary.py`, que ya contiene `GeneratedSummary` (HU26), o como columnas nuevas de `generated_summaries`.
 
 El stock no tiene una tabla propia: son columnas de `medications` (HU18 y el umbral de HU20). El descuento de HU19 está en `doses.stock_deducted_quantity` y las alertas de HU20 en `stock_alerts`.
 

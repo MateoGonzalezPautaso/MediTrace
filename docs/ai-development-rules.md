@@ -49,7 +49,7 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Generación automática de tomas a partir de los horarios | Implementado | HU08 (Sprint 2). `app/services/dose_service.py`, en la zona horaria de cada cuenta. |
 | Recordatorios y alertas con tareas en segundo plano (p. ej. APScheduler) | Parcial | HU11 (Sprint 2): recordatorios de tomas por Web Push y correo, con APScheduler en `app/tasks/scheduler.py`. Las tomas pospuestas (HU13) se recuerdan a la nueva hora. Alertas al cuidador por tomas sin registrar (HU24) y alertas de stock bajo (HU20) en el mismo scheduler. |
 | Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Implementado | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13, `POST /doses/{id}/postpone`. |
-| Resúmenes compartibles sin PDF en el servidor | Parcial | HU25 (Sprint 4): elegir qué incluir y ver la vista previa (`POST /summaries/preview`). Generarlo es HU26; hoy no se genera ningún PDF. |
+| Resúmenes compartibles sin PDF en el servidor | Parcial | HU25 (Sprint 4): elegir qué incluir y ver la vista previa (`POST /summaries/preview`). HU26 (Sprint 4): generar y consultar versiones inmutables en JSON (`POST /summaries`, `GET /summaries`, `GET /summaries/{id}`). Los enlaces y accesos son HU27–HU29; hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |
 | Revocación explícita del enlace compartido | Pendiente | HU28 (Sprint 4). |
 | Registro de accesos al resumen, no modificable por el usuario | Pendiente | HU29 (Sprint 4). |
