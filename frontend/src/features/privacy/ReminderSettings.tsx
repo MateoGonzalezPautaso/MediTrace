@@ -200,7 +200,7 @@ export function ReminderSettings() {
             <div className="mt-2"><FeedbackText feedback={reminders.testResult} /></div>
           </section>
 
-          <p className="mt-5 text-sm text-muted">La espera para alertar a un cuidador va a estar disponible junto con los cuidadores (HU24 · Recibir alerta como cuidador).</p>
+          <p className="mt-5 text-sm text-muted">Si le compartís «Alertas de tomas sin registrar» a un cuidador, le avisamos cuando una toma sigue sin registrar una hora después de su horario. Lo elegís en Mis cuidadores.</p>
         </>
       ) : null}
     </section>
