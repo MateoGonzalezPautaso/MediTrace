@@ -124,6 +124,12 @@ describe('LoginPage', () => {
     }
   });
 
+  it('says what the asterisk means to screen readers too', async () => {
+    renderLoginPage();
+
+    expect(await screen.findByText(/Los campos marcados con/)).toHaveTextContent('Los campos marcados con *un asterisco son obligatorios.');
+  });
+
   it('asks the browser not to autofill a new password on login', async () => {
     renderLoginPage();
 

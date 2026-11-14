@@ -74,7 +74,7 @@ export function LoginPage() {
         Entrá para consultar tus medicamentos y tratamientos.
       </p>
       <p className="mt-2 text-sm text-muted">
-        Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.
+        Los campos marcados con <span aria-hidden="true">*</span><span className="sr-only">un asterisco</span> son obligatorios.
       </p>
       {accountDeleted ? <div className="mt-6" role="status"><Alert tone="success" title="Cuenta eliminada"><p>Eliminamos tu cuenta y los datos asociados. Ya no podés iniciar sesión con esa cuenta.</p></Alert></div> : null}
       {invitedEmail !== null ? (

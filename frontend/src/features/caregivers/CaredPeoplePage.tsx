@@ -156,8 +156,9 @@ export function CaredPeoplePage() {
               <h2 id="invitaciones-titulo" ref={invitationsHeadingRef} tabIndex={-1} className="text-xl font-semibold">
                 Invitaciones pendientes
               </h2>
-              <span className="caregiver-count" aria-label={`${invitations.length} invitaciones pendientes`}>
-                {invitations.length}
+              <span className="caregiver-count">
+                <span aria-hidden="true">{invitations.length}</span>
+                <span className="sr-only">{invitations.length} {invitations.length === 1 ? 'invitación pendiente' : 'invitaciones pendientes'}</span>
               </span>
             </div>
             {invitations.length === 0 ? (
@@ -187,8 +188,9 @@ export function CaredPeoplePage() {
               <h2 id="cuidados-titulo" ref={caredHeadingRef} tabIndex={-1} className="text-xl font-semibold">
                 Personas que cuidás
               </h2>
-              <span className="caregiver-count" aria-label={`${cared.length} personas que cuidás`}>
-                {cared.length}
+              <span className="caregiver-count">
+                <span aria-hidden="true">{cared.length}</span>
+                <span className="sr-only">{cared.length} {cared.length === 1 ? 'persona que cuidás' : 'personas que cuidás'}</span>
               </span>
             </div>
             {cared.length === 0 ? (
