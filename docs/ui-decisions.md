@@ -676,3 +676,24 @@ Capturas y reporte en `/tmp/meditrace-navigation-icons/`, fuera de Git.
 - **Detalle `/resumenes/:id`:** ruta protegida con «Volver a resúmenes», número de versión, fecha y el aviso de copia inmutable. Reutiliza `SummarySections`, la misma composición de la vista previa. Un UUID inválido no pide nada; un `404` (inexistente o de otra cuenta) muestra «No encontramos ese resumen.» con la salida al listado. Los errores de red se pueden reintentar y devuelven el foco al título.
 - **Accesibilidad:** el detalle incluye un `<h2 class="sr-only">Contenido de la versión N</h2>` para no saltar de `h1` a `h3`. Cada «Ver resumen» del listado tiene `aria-label` con su número de versión. La región `status` anuncia la generación, la carga del listado y la versión cargada. No hay animaciones nuevas, así que el movimiento reducido no cambia el comportamiento.
 - **Verificación:** axe sin infracciones en el detalle (`tests/GeneratedSummaryPage.test.tsx`). En Chromium con API local y datos sintéticos se generó una versión real y se consultaron tres versiones; a 1200 px el listado y el detalle no desbordan horizontalmente y a 390 px se apilan en una columna con enlaces de 44 px de alto. La revisión fue por DOM y árbol de accesibilidad: en esta sesión las capturas y las pulsaciones de teclado del navegador no estuvieron disponibles, así que no se afirma una pasada manual de teclado ni capturas.
+
+
+### Compartir resumen mediante enlace temporal (HU27) — 13/11/2026
+
+Se conserva el detalle de HU26 y se agrega el panel «Compartir esta versión» al
+final. El formulario desplegable pide una duración de 1–72 horas (inicial 24).
+Crear, copiar y enviar por email son acciones separadas. Al crear se enfoca el
+enlace de solo lectura; Escape/Cerrar devuelve el foco al disparador. Los fallos
+de correo conservan el enlace y los 422 se asocian al campo correspondiente.
+Sin SMTP se ofrece copiar y se explica que el correo no está configurado.
+
+La página pública usa el logo real, contenido de `SummarySections`, versión y
+vencimiento. Explica lectura sin sesión, registro de fecha/hora y ausencia de
+edición. Solo cambia «Tu nombre» por «Nombre» en ese contexto; las pantallas de
+vista previa y detalle conservan sus títulos. No agrega animaciones ni tokens
+visuales. El vencimiento retira el contenido mostrado.
+
+Axe, pruebas de foco/teclado y reintento aprobadas en jsdom. La revisión visual
+quedó bloqueada por el control de Windows al no poder verificar la URL del
+navegador: no hay capturas ni afirmación de responsive, zoom, movimiento reducido
+o teclado manual. Pendientes y reproducción en `docs/hu27-enlace-temporal.md`.

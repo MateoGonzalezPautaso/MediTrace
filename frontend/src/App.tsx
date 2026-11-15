@@ -24,6 +24,7 @@ const SchedulePage = lazy(() => import('./features/treatments/SchedulePage').the
 const TreatmentEditPage = lazy(() => import('./features/treatments/TreatmentEditPage').then((module) => ({ default: module.TreatmentEditPage })));
 const SummaryPage = lazy(() => import('./features/summary/SummaryPage').then((module) => ({ default: module.SummaryPage })));
 const GeneratedSummaryPage = lazy(() => import('./features/summary/GeneratedSummaryPage').then((module) => ({ default: module.GeneratedSummaryPage })));
+const SharedSummaryPage = lazy(() => import('./features/summary/SharedSummaryPage').then((module) => ({ default: module.SharedSummaryPage })));
 const TreatmentPage = lazy(() => import('./features/treatments/TreatmentPage').then((module) => ({ default: module.TreatmentPage })));
 const TreatmentDetailPage = lazy(() => import('./features/treatments/TreatmentDetailPage').then((module) => ({ default: module.TreatmentDetailPage })));
 const TreatmentListPage = lazy(() => import('./features/treatments/TreatmentListPage').then((module) => ({ default: module.TreatmentListPage })));
@@ -81,6 +82,7 @@ export function App() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/invitacion-cuidador" element={<CaregiverInvitationRoute />} />
           <Route path="/confirmar-correo" element={<Page><ConfirmEmailPage /></Page>} />
+          <Route path="/resumen-compartido" element={<Page><SharedSummaryPage /></Page>} />
           <Route element={<RegistrationRoute />}>
             <Route path="/registro" element={<Page><RegisterPage /></Page>} />
           </Route>

@@ -1,8 +1,8 @@
-# Resúmenes (HU25–HU26)
+# Resúmenes (HU25–HU27)
 
 ## «Preparar un resumen» (`/resumenes`)
 
-Pantalla protegida, con el enlace «Compartir resumen» del menú. La persona elige qué incluir, ve exactamente qué tendría el resumen y genera una versión inmutable. Desde acá no se comparte nada: eso llega con HU27 (enlace temporal).
+Pantalla protegida, con el enlace «Compartir resumen» del menú. La persona elige qué incluir, ve exactamente qué tendría el resumen y genera una versión inmutable. HU27 permite compartirla desde el detalle de la versión generada.
 
 - **Categorías** (`categories.ts`): «Tu nombre», «Medicamentos actuales», «Tratamientos activos», «Tratamientos finalizados recientes» (últimos 90 días) y «Registro de tomas» (recuentos de los últimos 30 días cerrados, sin motivos de omisión). Todas empiezan sin marcar. `chosenCategories` y `categoryNames` traducen la selección a los nombres que usan la confirmación y el listado.
 - **Medicamentos que incluye:** aparece cuando una categoría elegida nombra medicamentos. Todos empiezan marcados; destildar uno lo quita del resumen junto con sus tratamientos y su registro de tomas.
@@ -22,3 +22,23 @@ Detalle protegido de una versión inmutable (HU26).
 - La región `status` anuncia la carga y la versión cargada.
 
 Tipos en `types/summary.ts`, estilos `summary-*` en `src/index.css`. Tests: `tests/SummaryPage.test.tsx` y `tests/GeneratedSummaryPage.test.tsx`.
+
+
+## Compartir una versión (HU27)
+
+`SummarySharePanel` vive en el detalle generado y usa `useSummarySharing`, tipos
+`summaryShare.ts` y el servicio `summaryShareService.ts`. Hay tres acciones
+explícitas: crear, copiar y enviar el enlace por correo. La URL se devuelve una
+sola vez y permanece en memoria mientras se consulta esta versión. SMTP no
+configurado se informa; un fallo no borra el enlace.
+
+`SharedSummaryPage` vive fuera de `ProtectedRoute`, en `/resumen-compartido#TOKEN`.
+Usa `useSharedSummary` y el cliente público del servicio, sin auth ni refresh.
+Solo muestra el snapshot recibido, no ids ni selección. Se retira al vencer y
+muestra errores/reintento sin permitir edición. StrictMode comparte la petición
+en curso para evitar doble registro por efectos repetidos.
+
+Pruebas de creación, copia, email, validación y foco, Escape, consentimiento,
+StrictMode, vencimiento, reintento y axe: `tests/SummarySharing.test.tsx`.
+Contrato, trazabilidad, pruebas y QA visual pendiente en
+`docs/hu27-enlace-temporal.md`.

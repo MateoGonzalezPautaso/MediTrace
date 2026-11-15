@@ -27,6 +27,7 @@ from app.models.refresh_token import RefreshToken
 from app.models.reminder import PushSubscription, ReminderPreference
 from app.models.stock_alert import StockAlert
 from app.models.summary import GeneratedSummary
+from app.models.summary_share import SummaryShareLink
 from app.models.treatment import Treatment
 from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
@@ -153,6 +154,11 @@ async def _erase(db: AsyncSession, user_id: uuid.UUID, email: str) -> None:
         ),
         (AuditEvent.resource_type.in_(("account", "user")))
         & (AuditEvent.resource_id == str(user_id)),
+        (AuditEvent.resource_type == "summary_share_link")
+        & AuditEvent.resource_id.in_(
+            select(cast(SummaryShareLink.id, String)).join(GeneratedSummary)
+            .where(GeneratedSummary.user_id == user_id)
+        ),
     )
     for model, resource_type in (
         (Medication, "medication"),

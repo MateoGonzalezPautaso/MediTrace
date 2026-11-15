@@ -17,6 +17,7 @@ from app.models import (  # noqa: F401  Registers the ORM mappings on Base.metad
     reminder,
     stock_alert,
     summary,
+    summary_share,
     treatment,
     treatment_schedule,
     user,

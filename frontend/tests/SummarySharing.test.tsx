@@ -1,0 +1,165 @@
+import { StrictMode } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { SummarySharePanel } from '../src/features/summary/SummarySharePanel';
+import { SharedSummaryPage } from '../src/features/summary/SharedSummaryPage';
+import * as service from '../src/services/summaryShareService';
+import type { SharedSummary, SummaryShareLink } from '../src/types/summaryShare';
+
+vi.mock('../src/services/summaryShareService', () => ({
+  createSummaryShare: vi.fn(), emailSummaryShare: vi.fn(), openSharedSummary: vi.fn(),
+}));
+
+const TOKEN = 'a'.repeat(43);
+const LINK: SummaryShareLink = {
+  id: '33333333-3333-4333-8333-333333333333', url: `http://localhost/resumen-compartido#${TOKEN}`,
+  created_at: '2026-11-13T15:00:00Z', expires_at: '2026-11-14T15:00:00Z', email_available: true,
+};
+const SHARED: SharedSummary = {
+  version: 2, generated_at: '2026-11-13T14:00:00Z', today: '2026-11-13',
+  timezone: 'America/Argentina/Buenos_Aires', personal_data: { full_name: 'Persona Sintética HU27' },
+  current_medications: null, active_treatments: null, recent_treatments: null, dose_history: null,
+  truncated_sections: [], expires_at: LINK.expires_at, accessed_at: LINK.created_at,
+};
+
+function failure(detail: string) {
+  return { isAxiosError: true, response: { status: 502, data: { detail } } };
+}
+
+beforeEach(() => {
+  vi.mocked(service.createSummaryShare).mockReset().mockResolvedValue(LINK);
+  vi.mocked(service.emailSummaryShare).mockReset().mockResolvedValue(undefined);
+  vi.mocked(service.openSharedSummary).mockReset().mockResolvedValue(SHARED);
+});
+
+function owner() {
+  return render(<MemoryRouter><SummarySharePanel summaryId="synthetic-summary" /></MemoryRouter>);
+}
+
+describe('HU27: sharing a generated version', () => {
+  it('creates a link without emailing and supports copying and explicit email', async () => {
+    const user = userEvent.setup();
+    const { container } = owner();
+    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
+    expect(screen.getByLabelText(/Duración del enlace/)).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    expect(service.createSummaryShare).toHaveBeenCalledWith('synthetic-summary', 24);
+    expect(await screen.findByLabelText(/Enlace temporal/)).toHaveValue(LINK.url);
+    expect(service.emailSummaryShare).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Copiar enlace' }));
+    expect(await navigator.clipboard.readText()).toBe(LINK.url);
+    await user.type(screen.getByLabelText(/Email de destino/), 'synthetic@example.com');
+    await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
+    expect(service.emailSummaryShare).toHaveBeenCalledWith(LINK, 'synthetic@example.com');
+    expect(await screen.findByText('Correo enviado con el enlace temporal.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Email de destino/), '.otro');
+    expect(screen.queryByText('Correo enviado con el enlace temporal.')).not.toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('validates expiration and recipient without losing the link', async () => {
+    const user = userEvent.setup(); owner();
+    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
+    const hours = screen.getByLabelText(/Duración del enlace/);
+    await user.clear(hours); await user.type(hours, '73');
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    expect(hours).toHaveFocus(); expect(service.createSummaryShare).not.toHaveBeenCalled();
+    await user.clear(hours); await user.type(hours, '72');
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    await screen.findByLabelText(/Enlace temporal/);
+    await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
+    expect(screen.getByLabelText(/Email de destino/)).toHaveFocus();
+    expect(service.emailSummaryShare).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/Enlace temporal/)).toHaveValue(LINK.url);
+  });
+
+  it('preserves the link on email failure and allows retry without another creation', async () => {
+    const user = userEvent.setup(); owner();
+    vi.mocked(service.emailSummaryShare).mockRejectedValueOnce(failure('Falla sintética de correo'));
+    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    await user.type(await screen.findByLabelText(/Email de destino/), 'synthetic@example.com');
+    await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
+    await screen.findByText(/Falla sintética de correo/);
+    expect(screen.getByLabelText(/Enlace temporal/)).toHaveValue(LINK.url);
+    await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
+    await screen.findByText('Correo enviado con el enlace temporal.');
+    expect(service.createSummaryShare).toHaveBeenCalledTimes(1);
+    expect(service.emailSummaryShare).toHaveBeenCalledTimes(2);
+  });
+
+  it('explains unavailable SMTP and closes with Escape returning focus', async () => {
+    vi.mocked(service.createSummaryShare).mockResolvedValue({ ...LINK, email_available: false });
+    const user = userEvent.setup(); owner();
+    const opener = screen.getByRole('button', { name: 'Crear enlace temporal' });
+    await user.click(opener); await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    await screen.findByText(/El envío de correo no está configurado/);
+    expect(screen.queryByRole('button', { name: 'Enviar enlace por email' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(opener).toHaveFocus(); expect(opener).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('focuses a recipient validation error from the server and retains the URL', async () => {
+    vi.mocked(service.emailSummaryShare).mockRejectedValueOnce({ isAxiosError: true,
+      response: { status: 422, data: { detail: [{ loc: ['body', 'recipient'], msg: 'Revisá este email.', type: 'value_error' }] } } });
+    const user = userEvent.setup(); owner();
+    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    const recipient = await screen.findByLabelText(/Email de destino/);
+    await user.type(recipient, 'synthetic@example.com');
+    await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
+    await waitFor(() => expect(recipient).toHaveFocus());
+    expect(recipient).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/Enlace temporal/)).toHaveValue(LINK.url);
+  });
+
+  it('offers consent recovery after a rejected creation', async () => {
+    vi.mocked(service.createSummaryShare).mockRejectedValueOnce({ isAxiosError: true,
+      response: { status: 403, data: { detail: 'Revisá las condiciones.', code: 'consent_required' } } });
+    const user = userEvent.setup(); owner();
+    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    expect(await screen.findByRole('link', { name: /Privacidad y consentimiento/ })).toHaveAttribute('href', '/privacidad');
+  });
+});
+
+describe('HU27: public read-only view', () => {
+  it('reads without a session, deduplicates StrictMode and renders only included content', async () => {
+    const { container } = render(<StrictMode><MemoryRouter initialEntries={[`/resumen-compartido#${TOKEN}`]}><SharedSummaryPage /></MemoryRouter></StrictMode>);
+    expect(await screen.findByText('Persona Sintética HU27')).toBeInTheDocument();
+    expect(service.openSharedSummary).toHaveBeenCalledTimes(1);
+    expect(service.openSharedSummary).toHaveBeenCalledWith(TOKEN);
+    expect(screen.queryByRole('button', { name: /Editar|Guardar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Medicamentos actuales' })).not.toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('does not request missing or malformed tokens', async () => {
+    render(<MemoryRouter initialEntries={['/resumen-compartido']}><SharedSummaryPage /></MemoryRouter>);
+    expect(screen.getByText(/Este enlace no está disponible o ya venció/)).toBeInTheDocument();
+    expect(service.openSharedSummary).not.toHaveBeenCalled();
+  });
+
+  it('shows an accessible error and retries a failed read', async () => {
+    vi.mocked(service.openSharedSummary).mockRejectedValueOnce(failure('Falla sintética de red'));
+    const user = userEvent.setup();
+    render(<MemoryRouter initialEntries={[`/resumen-compartido#${TOKEN}`]}><SharedSummaryPage /></MemoryRouter>);
+    await screen.findByText(/Falla sintética de red/);
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByText('Persona Sintética HU27')).toBeInTheDocument();
+  });
+
+  it('removes displayed health content at expiration', async () => {
+    vi.mocked(service.openSharedSummary).mockResolvedValue({ ...SHARED, expires_at: '2026-11-13T15:00:01Z' });
+    render(<MemoryRouter initialEntries={[`/resumen-compartido#${TOKEN}`]}><SharedSummaryPage /></MemoryRouter>);
+    await screen.findByText('Persona Sintética HU27');
+    // A short real deadline exercises the actual timer without faking axe or async rendering.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1050)); });
+    await waitFor(() => expect(screen.queryByText('Persona Sintética HU27')).not.toBeInTheDocument());
+    expect(screen.getByText(/Este enlace no está disponible o ya venció/)).toBeInTheDocument();
+  });
+});

@@ -1,5 +1,26 @@
 # API de MediTrace
 
+## Enlaces temporales de resúmenes (HU27)
+
+| Método | Ruta | Acceso | Resultado |
+|---|---|---|---|
+| POST | `/summaries/{id}/share-links` | Propietario, consentimiento vigente | `201` con `{id, created_at, expires_at, url, email_available}` |
+| POST | `/summary-share-links/{id}/email` | Propietario, consentimiento vigente | `200` `{sent: true}` tras aceptación SMTP |
+| POST | `/shared-summaries/open` | Público con token | `200` snapshot de solo lectura, versión, `generated_at`, `expires_at`, `accessed_at` |
+
+Creación: `{expires_in_hours: 24}`, entero de 1 a 72. Correo: `{token, recipient}`.
+Lectura: `{token}`. El secreto va en el fragmento de `/resumen-compartido#TOKEN`
+y en cuerpos POST, nunca en rutas API. Se devuelve una sola vez en la creación.
+No se adjunta ni incluye una copia del resumen en el correo.
+
+Rechazos: `401` sin sesión en creación/correo; `403 consent_required`; `404` por
+recurso ajeno, token desconocido/vencido o cuenta no disponible; `422` de campos;
+`429` por límite de intentos; `503` sin SMTP y `502` ante fallo de envío. Los
+errores de correo conservan el enlace. Todas estas respuestas llevan `no-store`.
+La lectura pública registra solo fecha/hora de peticiones autorizadas y retorna
+la versión guardada de HU26. No devuelve selección ni ids de cuenta/resumen.
+Contrato, límites, consentimiento y trazabilidad: [HU27](hu27-enlace-temporal.md).
+
 Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado; `/docs`, `/redoc` y `/openapi.json` solo se publican con `ENVIRONMENT=development`). Este documento resume el contrato al 05/11/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
 
 ## Convenciones
