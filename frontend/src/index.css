@@ -968,29 +968,45 @@ body {
 
 @layer components {
   .landing-treatment-row > div { min-width: 0; }
+  /* Configuración y privacidad: one settings group per topic. The group title and
+     its description sit beside the cards on wide screens and above them on narrow
+     ones, so an expanded step only grows its own column and never leaves a gap
+     beside a shorter card. */
   .privacy-page { max-width: 88rem; }
-  .privacy-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+  .privacy-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem 2.5rem; padding-block: 2rem; border-top: 1px solid var(--color-agenda-border); }
+  .privacy-group:first-of-type { border-top: 0; padding-top: 1.5rem; }
+  .privacy-group-title { font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
+  .privacy-group-description { margin-top: .375rem; max-width: 40rem; color: var(--color-muted); font-size: .875rem; }
+  .privacy-group-body { display: flex; min-width: 0; max-width: 56rem; flex-direction: column; gap: 1.25rem; }
   .privacy-card { min-width: 0; padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
-  .privacy-card-title { font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
-  .privacy-section-label { display: flex; align-items: center; gap: .625rem; margin-bottom: 1rem; color: var(--color-focus); font-size: .875rem; font-weight: 600; }
-  .privacy-info { display: flex; align-items: flex-start; gap: .75rem; padding: 1rem; border-radius: .5rem; background: var(--color-agenda-soft); }
-  .privacy-info:has(> h3) { display: block; }
-  .privacy-pending { display: inline-flex; align-items: center; gap: .5rem; color: var(--color-muted); font-size: .875rem; font-weight: 600; }
-  .reminder-block { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-agenda-border); }
+  .privacy-card-title { font-size: 1.125rem; font-weight: 600; line-height: 1.4; }
+  /* Blocks inside a card are separated by a rule instead of nested boxes. */
+  .privacy-block + .privacy-block { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--color-agenda-border); }
+  .privacy-option { padding: .75rem 1rem; border-radius: .5rem; background: var(--color-canvas); }
+  .privacy-option-state { display: inline-flex; align-items: center; gap: .375rem; margin-top: .25rem; font-size: .875rem; font-weight: 600; color: var(--color-muted); }
+  .privacy-option-state[data-available="true"] { color: var(--color-focus); }
   .reminder-state { display: inline-flex; align-items: center; gap: .5rem; margin-top: .5rem; color: var(--color-muted); font-size: .875rem; font-weight: 600; }
   .reminder-state-on { color: var(--color-focus); }
-  .privacy-select { width: 100%; min-width: 0; min-height: 2.75rem; padding: .625rem; border: 1px solid var(--color-control-border); border-radius: .375rem; background: var(--color-surface); color: var(--color-ink); font: inherit; }
-  .privacy-conditions summary { min-height: 2.75rem; padding-block: .5rem; cursor: pointer; border-radius: .25rem; font-weight: 600; color: var(--color-focus); }
-  .privacy-page :is(summary, select, input, textarea, button, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
-  .privacy-danger { border-color: var(--color-danger); background: var(--color-danger-surface); }
-  .privacy-danger .privacy-card-title { color: var(--color-danger); }
+  .privacy-select { width: 100%; max-width: 20rem; min-width: 0; min-height: 2.75rem; padding: .625rem; border: 1px solid var(--color-control-border); border-radius: .375rem; background: var(--color-surface); color: var(--color-ink); font: inherit; }
+  .privacy-conditions summary { display: inline-flex; min-height: 2.75rem; align-items: center; padding-block: .5rem; cursor: pointer; border-radius: .25rem; font-weight: 600; color: var(--color-focus); }
+  .privacy-page :is(summary, select, input, textarea, button, a, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .privacy-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+  /* Account deletion: the card stays neutral like the rest of the page; only the
+     open confirmation is tinted, as in the caregiver and medication confirmations. */
+  .privacy-danger-step { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 1.25rem; padding: 1.25rem; border: 1px solid var(--color-danger); border-radius: .5rem; background: var(--color-danger-surface); }
+  .privacy-danger-step-title { color: var(--color-danger); font-size: 1.125rem; font-weight: 600; }
+  /* The status line stays in the page so screen readers announce it; empty, it takes no gap. */
+  .privacy-danger-step > [role="status"]:empty { margin-top: -1.25rem; }
+  .privacy-export-first { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; padding-block: 1rem; border-block: 1px solid color-mix(in srgb, var(--color-danger) 30%, transparent); }
   .privacy-page button { white-space: normal; overflow-wrap: anywhere; }
   .privacy-page table { min-width: 34rem; }
-  @container agenda-content (min-width: 48rem) {
-    .privacy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @container agenda-content (min-width: 56rem) {
+    .privacy-group { grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr); }
   }
   @media (max-width: 47.99rem) {
     .privacy-card { padding: min(1.25rem, 5vw); }
+    .privacy-danger-step { padding: min(1rem, 4vw); }
+    .privacy-actions > * { flex: 1 1 100%; }
     .privacy-page button { width: 100%; }
   }
 }
