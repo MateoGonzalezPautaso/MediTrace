@@ -49,7 +49,7 @@ desde «Compartir esta versión», la lista se actualiza sola.
 - **Accesos anteriores a HU29:** la columna es nulable para no inventar datos;
   se muestran como «Sin nombre registrado».
 - **Estado del enlace:** lo calcula el servidor (`active`/`expired`) con su
-  reloj. Revocar un enlace es HU28; cuando exista, sumará otro estado.
+  reloj. HU28 sumó `revoked` («Revocado»): ver [HU28](hu28-revocar-resumen.md).
 - **Lectura sin consentimiento vigente:** como el resto de los resúmenes,
   consultar los accesos no exige consentimiento. Tampoco cambia que la lectura
   pública deja de funcionar si la dueña revoca el consentimiento (HU27).

@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-import type { SharedSummary, SummaryShareLink, SummaryShareLinkAccesses } from '../types/summaryShare';
+import type { SharedSummary, SummaryShareLink, SummaryShareLinkAccesses, SummaryShareRevoked } from '../types/summaryShare';
 import { api, API_BASE_URL, REQUEST_TIMEOUT_MS } from './api';
 
 // A public capability read must not wait for login or use auth retry interceptors.
@@ -22,4 +22,9 @@ export async function openSharedSummary(token: string, viewerName: string): Prom
 /** HU29: the links of one version and when each one was opened, read-only. */
 export async function listSummaryShares(id: string): Promise<SummaryShareLinkAccesses[]> {
   return (await api.get<SummaryShareLinkAccesses[]>(`/summaries/${encodeURIComponent(id)}/share-links`)).data;
+}
+
+/** HU28: the link stops opening before it expires. Nothing is deleted. */
+export async function revokeSummaryShare(linkId: string): Promise<SummaryShareRevoked> {
+  return (await api.post<SummaryShareRevoked>(`/summary-share-links/${encodeURIComponent(linkId)}/revoke`)).data;
 }

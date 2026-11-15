@@ -27,8 +27,17 @@ export interface SummaryShareLinkAccesses {
   id: string;
   created_at: string;
   expires_at: string;
-  status: 'active' | 'expired';
+  /** When the owner revoked it (HU28); null if it was never revoked. */
+  revoked_at: string | null;
+  /** A revoked link stays revoked after its expiry passes. */
+  status: 'active' | 'revoked' | 'expired';
   status_label: string;
   access_count: number;
   accesses: SummaryShareAccess[];
+}
+
+/** A link the owner revoked (HU28): it no longer opens, its accesses are kept. */
+export interface SummaryShareRevoked {
+  id: string;
+  revoked_at: string;
 }
