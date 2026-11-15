@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 
-import { ShieldCheck } from 'lucide-react';
+import { CircleCheck, CircleDashed } from 'lucide-react';
 import { ExportDataSection } from './ExportDataSection';
 import { DeleteAccountSection } from './DeleteAccountSection';
+import { PrivacyGroup } from './PrivacyGroup';
 import { PrivacyNotice } from './PrivacyNotice';
 import { ReadingPreferences } from './ReadingPreferences';
 import { ReminderSettings } from './ReminderSettings';
@@ -27,8 +28,6 @@ import type {
   ConsentRevocation,
   ConsentState,
 } from '../../types/consent';
-
-
 
 const MAX_REASON_LENGTH = 255;
 
@@ -61,17 +60,16 @@ function ConsequenceList({ id, consequences }: { id?: string; consequences: stri
 
 function OptionList({ options }: { options: ConsentOption[] }) {
   return (
-    <ul className="mt-2 flex flex-col gap-3">
+    <ul className="mt-2 flex flex-col gap-2">
       {options.map((option) => (
-        <li key={option.code} className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
-          <p className="font-semibold text-slate-900">{option.label}</p>
+        <li key={option.code} className="privacy-option">
+          <p className="font-semibold text-ink">{option.label}</p>
           <p className="text-sm text-muted">{option.description}</p>
-          <p
-            className={cn(
-              'mt-1 text-sm font-semibold',
-              option.available ? 'text-emerald-800' : 'text-slate-600',
-            )}
-          >
+          {/* The state is said in words; the icon and color only reinforce it. */}
+          <p className="privacy-option-state" data-available={option.available}>
+            {option.available
+              ? <CircleCheck size={16} aria-hidden="true" />
+              : <CircleDashed size={16} aria-hidden="true" />}
             {option.available ? 'Disponible' : 'Todavía no disponible'}
           </p>
         </li>
@@ -115,6 +113,9 @@ export function PrivacyPage() {
   const revokeHeadingRef = useRef<HTMLHeadingElement>(null);
   const revokeActionRef = useRef<HTMLDivElement>(null);
   const actionErrorRef = useFocusOnFailure(actionFailureCount);
+  // «Exportar mis datos primero» in the deletion step opens the export step.
+  const [exportRequest, setExportRequest] = useState(0);
+  const requestExport = useCallback(() => setExportRequest((current) => current + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -277,6 +278,8 @@ export function PrivacyPage() {
     }
   }
 
+  const titleFocusClasses = 'focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus';
+
   return (
     <main id="contenido-principal" tabIndex={-1} className="agenda-content privacy-page">
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Tu configuración y privacidad</h1>
@@ -285,7 +288,7 @@ export function PrivacyPage() {
         decisión cuando quieras.
       </p>
 
-      <div aria-live="polite" className={isLoading && state === null || loadError !== null ? "mt-6 flex flex-col gap-6" : undefined}>
+      <div aria-live="polite" className={isLoading && state === null || loadError !== null ? 'mt-6 flex flex-col gap-6' : undefined}>
         {isLoading && state === null ? (
           <p className="text-muted">Cargando tu consentimiento…</p>
         ) : null}
@@ -301,64 +304,67 @@ export function PrivacyPage() {
         ) : null}
       </div>
 
-      <div className="privacy-grid mt-6">
+      <PrivacyGroup
+        id="consent-group-title"
+        title="Consentimiento"
+        description="Tu decisión sobre el uso de tus datos, las condiciones vigentes y cada cambio que hiciste."
+      >
         <div className="privacy-card">
-          <div className="privacy-section-label"><ShieldCheck size={20} aria-hidden="true" /> Tus datos, tus decisiones</div>
           {state !== null ? (
-            <div className="flex flex-col gap-6">
-              <section aria-labelledby="estado-titulo">
-                <h2
-                  id="estado-titulo"
-                  ref={stateHeadingRef}
-                  tabIndex={-1}
-                  className="privacy-card-title focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
-                >
-                  Tu consentimiento
-                </h2>
+            <section aria-labelledby="estado-titulo" className="privacy-block">
+              <h3
+                id="estado-titulo"
+                ref={stateHeadingRef}
+                tabIndex={-1}
+                className={cn('privacy-card-title', titleFocusClasses)}
+              >
+                Tu consentimiento
+              </h3>
 
-                <div className="mt-3 flex flex-col gap-3">
-                  {state.granted ? (
-                    <>
-                      <Alert tone="success" title="Tu consentimiento está vigente">
-                        <p>
-                          Aceptaste la versión{' '}
-                          <span className="font-semibold">{state.policy_version}</span> el{' '}
-                          {state.granted_at !== null ? withFinalPeriod(formatTimestamp(state.granted_at)) : '—.'}
-                        </p>
-                      </Alert>
-
-                      {!state.is_current_version ? (
-                        <Alert tone="info" title="Las condiciones cambiaron">
-                          <p>
-                            Publicamos una versión más nueva de las condiciones, así que
-                            hace falta volver a aceptarlas.
-                          </p>
-                        </Alert>
-                      ) : null}
-                    </>
-                  ) : (
-                    <Alert tone="info" title="No tenés un consentimiento vigente">
+              <div className="mt-3 flex flex-col gap-3">
+                {state.granted ? (
+                  <>
+                    <Alert tone="success" title="Tu consentimiento está vigente">
                       <p>
-                        {state.revoked_at !== null ? (
-                          <>
-                            Lo revocaste el{' '}
-                            {withFinalPeriod(formatTimestamp(state.revoked_at))}
-                            {state.revoked_reason !== null
-                              ? ` Motivo: ${withFinalPeriod(state.revoked_reason)}`
-                              : ''}
-                          </>
-                        ) : (
-                          'Todavía no aceptaste las condiciones de privacidad.'
-                        )}
-                        {' '}
-                        MediTrace no puede usar tus datos para las finalidades descritas en
-                        las condiciones.
+                        Aceptaste la versión{' '}
+                        <span className="font-semibold">{state.policy_version}</span> el{' '}
+                        {state.granted_at !== null ? withFinalPeriod(formatTimestamp(state.granted_at)) : '—.'}
                       </p>
                     </Alert>
-                  )}
 
-                  {!state.granted || !state.is_current_version ? (
-                    <div>
+                    {!state.is_current_version ? (
+                      <Alert tone="info" title="Las condiciones cambiaron">
+                        <p>
+                          Publicamos una versión más nueva de las condiciones, así que
+                          hace falta volver a aceptarlas.
+                        </p>
+                      </Alert>
+                    ) : null}
+                  </>
+                ) : (
+                  <Alert tone="info" title="No tenés un consentimiento vigente">
+                    <p>
+                      {state.revoked_at !== null ? (
+                        <>
+                          Lo revocaste el{' '}
+                          {withFinalPeriod(formatTimestamp(state.revoked_at))}
+                          {state.revoked_reason !== null
+                            ? ` Motivo: ${withFinalPeriod(state.revoked_reason)}`
+                            : ''}
+                        </>
+                      ) : (
+                        'Todavía no aceptaste las condiciones de privacidad.'
+                      )}
+                      {' '}
+                      MediTrace no puede usar tus datos para las finalidades descritas en
+                      las condiciones.
+                    </p>
+                  </Alert>
+                )}
+
+                {(!state.granted || !state.is_current_version) || (state.granted && !isRevoking) ? (
+                  <div className="privacy-actions">
+                    {!state.granted || !state.is_current_version ? (
                       <Button
                         appearance="brand"
                         type="button"
@@ -369,281 +375,285 @@ export function PrivacyPage() {
                           ? 'Guardando…'
                           : `Aceptar las condiciones (versión ${notice?.policy_version ?? '…'})`}
                       </Button>
-                    </div>
-                  ) : null}
+                    ) : null}
 
-                  {state.granted && !isRevoking ? (
-                    <div ref={revokeActionRef}>
-                      <Button
-                        appearance="brand"
-                        type="button"
-                        variant="secondary"
-                        disabled={isSubmitting}
-                        onClick={openRevocation}
-                      >
-                        Revocar el consentimiento
-                      </Button>
-                    </div>
-                  ) : null}
-                </div>
-              </section>
-
-              {actionError !== null ? (
-                <Alert tone="error" title="No pudimos completar la operación" focusRef={actionErrorRef}>
-                  <p>{actionError}</p>
-                </Alert>
-              ) : null}
-
-              {isRevoking ? (
-                <section
-                  aria-labelledby={REVOKE_HEADING_ID}
-                  onKeyDown={handleRevokeKeyDown}
-                  className="rounded-xl bg-surface p-6 ring-1 ring-agenda-border"
-                >
-                  <h2
-                    id={REVOKE_HEADING_ID}
-                    ref={revokeHeadingRef}
-                    tabIndex={-1}
-                    className="privacy-card-title focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
-                  >
-                    Revocar el consentimiento
-                  </h2>
-                  <p className="mt-2 text-sm text-muted">
-                    Al revocar dejás de autorizar el uso de tus datos para las finalidades
-                    de estas condiciones. Antes de confirmar, revisá qué implica y qué
-                    opciones te quedan.
-                  </p>
-
-                  {/* HU03: the consequences are read before confirming, not only after. */}
-                  <div aria-live="polite" className="mt-4">
-                    {notice !== null ? (
-                      <>
-                        <h3 className="font-semibold text-ink">Si revocás tu consentimiento</h3>
-                        <ConsequenceList
-                          id={REVOKE_CONSEQUENCES_ID}
-                          consequences={notice.revocation_consequences}
-                        />
-                        <h4 className="mt-4 font-semibold text-ink">
-                          Qué opciones te quedan después
-                        </h4>
-                        <OptionList options={notice.revocation_options} />
-                      </>
-                    ) : isNoticeLoading ? (
-                      <p className="text-sm text-muted">Cargando qué implica revocar…</p>
-                    ) : noticeLoadError !== null ? (
-                      <Alert tone="error" title="No pudimos cargar qué implica revocar">
-                        <p>
-                          Volvé a intentar para leer las consecuencias antes de confirmar.
-                          Si confirmás igual, te las mostramos después de revocar.
-                        </p>
-                        <Button type="button" variant="secondary" className="mt-3" onClick={reloadNotice}>
-                          Volver a intentar
+                    {state.granted && !isRevoking ? (
+                      <div ref={revokeActionRef}>
+                        <Button
+                          appearance="brand"
+                          type="button"
+                          variant="secondary"
+                          disabled={isSubmitting}
+                          onClick={openRevocation}
+                        >
+                          Revocar el consentimiento
                         </Button>
-                      </Alert>
+                      </div>
                     ) : null}
                   </div>
+                ) : null}
 
-                  <div className="mt-6 flex flex-col gap-4">
-                    <div className="flex flex-col gap-2">
-                      <label
-                        htmlFor="motivo-revocacion"
-                        className="text-base font-semibold text-ink"
-                      >
-                        Motivo (opcional)
-                      </label>
-                      <textarea
-                        id="motivo-revocacion"
-                        rows={3}
-                        maxLength={MAX_REASON_LENGTH}
-                        value={reason}
-                        onChange={(event) => setReason(event.target.value)}
-                        disabled={isSubmitting}
-                        aria-describedby="motivo-revocacion-ayuda"
-                        className="w-full rounded-lg border-2 border-control-border bg-surface px-3 py-2 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-slate-100"
-                      />
-                      <p id="motivo-revocacion-ayuda" className="text-sm text-muted">
-                        Hasta {MAX_REASON_LENGTH} caracteres. Se guarda junto con la fecha de la revocación.
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap gap-3">
-                      <Button
-                        appearance="brand"
-                        type="button"
-                        disabled={isSubmitting}
-                        aria-describedby={notice !== null ? REVOKE_CONSEQUENCES_ID : undefined}
-                        onClick={() => void handleRevoke()}
-                      >
-                        {isSubmitting ? 'Revocando…' : 'Confirmar revocación'}
-                      </Button>
-                      <Button
-                        appearance="brand"
-                        type="button"
-                        variant="secondary"
-                        disabled={isSubmitting}
-                        onClick={cancelRevocation}
-                      >
-                        Cancelar
-                      </Button>
-                    </div>
-                  </div>
-                </section>
-              ) : null}
-
-              {revocation !== null ? (
-                <section
-                  aria-labelledby="consecuencias-titulo"
-                  className="rounded-xl bg-surface p-6 ring-1 ring-agenda-border"
-                >
-                  <h2
-                    id="consecuencias-titulo"
-                    ref={consequencesHeadingRef}
-                    tabIndex={-1}
-                    className="privacy-card-title focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus"
-                  >
-                    Qué pasa ahora
-                  </h2>
-
-                  <Alert tone="success" title={revocation.message} className="mt-3">
-                    <p>
-                      Revocado el {formatTimestamp(revocation.revoked_at)}, con la versión{' '}
-                      <span className="font-semibold">{revocation.policy_version}</span>.
-                    </p>
+                {actionError !== null ? (
+                  <Alert tone="error" title="No pudimos completar la operación" focusRef={actionErrorRef}>
+                    <p>{actionError}</p>
                   </Alert>
+                ) : null}
+              </div>
+            </section>
+          ) : (
+            <p className="privacy-block text-sm text-muted">El estado de tu consentimiento se mostrará cuando la consulta esté disponible.</p>
+          )}
 
-                  <h3 className="mt-5 font-semibold text-ink">
-                    Consecuencias de esta revocación
-                  </h3>
-                  <ConsequenceList consequences={revocation.consequences} />
+          {state !== null && isRevoking ? (
+            <section
+              aria-labelledby={REVOKE_HEADING_ID}
+              onKeyDown={handleRevokeKeyDown}
+              className="privacy-block"
+            >
+              <h3
+                id={REVOKE_HEADING_ID}
+                ref={revokeHeadingRef}
+                tabIndex={-1}
+                className={cn('privacy-card-title', titleFocusClasses)}
+              >
+                Revocar el consentimiento
+              </h3>
+              <p className="mt-2 text-sm text-muted">
+                Al revocar dejás de autorizar el uso de tus datos para las finalidades
+                de estas condiciones. Antes de confirmar, revisá qué implica y qué
+                opciones te quedan.
+              </p>
 
-                  <h3 className="mt-5 font-semibold text-ink">Qué podés hacer ahora</h3>
-                  <OptionList options={revocation.available_options} />
-                </section>
-              ) : null}
+              {/* HU03: the consequences are read before confirming, not only after. */}
+              <div aria-live="polite" className="mt-4">
+                {notice !== null ? (
+                  <>
+                    <h4 className="font-semibold text-ink">Si revocás tu consentimiento</h4>
+                    <ConsequenceList
+                      id={REVOKE_CONSEQUENCES_ID}
+                      consequences={notice.revocation_consequences}
+                    />
+                    <h4 className="mt-4 font-semibold text-ink">
+                      Qué opciones te quedan después
+                    </h4>
+                    <OptionList options={notice.revocation_options} />
+                  </>
+                ) : isNoticeLoading ? (
+                  <p className="text-sm text-muted">Cargando qué implica revocar…</p>
+                ) : noticeLoadError !== null ? (
+                  <Alert tone="error" title="No pudimos cargar qué implica revocar">
+                    <p>
+                      Volvé a intentar para leer las consecuencias antes de confirmar.
+                      Si confirmás igual, te las mostramos después de revocar.
+                    </p>
+                    <Button type="button" variant="secondary" className="mt-3" onClick={reloadNotice}>
+                      Volver a intentar
+                    </Button>
+                  </Alert>
+                ) : null}
+              </div>
 
-            </div>
+              <div className="mt-5 flex flex-col gap-2">
+                <label
+                  htmlFor="motivo-revocacion"
+                  className="text-base font-semibold text-ink"
+                >
+                  Motivo (opcional)
+                </label>
+                <textarea
+                  id="motivo-revocacion"
+                  rows={3}
+                  maxLength={MAX_REASON_LENGTH}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                  disabled={isSubmitting}
+                  aria-describedby="motivo-revocacion-ayuda"
+                  className="w-full rounded-lg border-2 border-control-border bg-surface px-3 py-2 text-base text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:bg-canvas"
+                />
+                <p id="motivo-revocacion-ayuda" className="text-sm text-muted">
+                  Hasta {MAX_REASON_LENGTH} caracteres. Se guarda junto con la fecha de la revocación.
+                </p>
+              </div>
+
+              <div className="privacy-actions mt-5">
+                <Button
+                  appearance="brand"
+                  type="button"
+                  variant="secondary"
+                  disabled={isSubmitting}
+                  onClick={cancelRevocation}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  appearance="brand"
+                  type="button"
+                  disabled={isSubmitting}
+                  aria-describedby={notice !== null ? REVOKE_CONSEQUENCES_ID : undefined}
+                  onClick={() => void handleRevoke()}
+                >
+                  {isSubmitting ? 'Revocando…' : 'Confirmar revocación'}
+                </Button>
+              </div>
+            </section>
           ) : null}
-          {state === null ? <p className="mt-3 text-sm text-muted">El estado de tu consentimiento se mostrará cuando la consulta esté disponible.</p> : null}
-        </div>
-        <section className="privacy-card" aria-labelledby="conditions-title">
-          <h2 id="conditions-title" className="privacy-card-title">Condiciones de privacidad</h2>
-          <p className="mt-3 text-sm text-muted">Consultá qué datos tratamos y para qué. Las condiciones que se muestran son las vigentes.</p>
-          <div aria-live="polite" className="mt-4">
-            {isNoticeLoading ? <p className="text-sm text-muted">Cargando las condiciones…</p> : null}
-            {noticeLoadError !== null ? (
-              <Alert tone="error" title="No pudimos cargar las condiciones">
-                <p>Volvé a intentar para leerlas. Mientras tanto, no podés aceptar una nueva versión.</p>
-                <Button appearance="brand" variant="secondary" className="mt-3" onClick={reloadNotice}>Reintentar condiciones</Button>
+
+          {revocation !== null ? (
+            <section aria-labelledby="consecuencias-titulo" className="privacy-block">
+              <h3
+                id="consecuencias-titulo"
+                ref={consequencesHeadingRef}
+                tabIndex={-1}
+                className={cn('privacy-card-title', titleFocusClasses)}
+              >
+                Qué pasa ahora
+              </h3>
+
+              <Alert tone="success" title={revocation.message} className="mt-3">
+                <p>
+                  Revocado el {formatTimestamp(revocation.revoked_at)}, con la versión{' '}
+                  <span className="font-semibold">{revocation.policy_version}</span>.
+                </p>
               </Alert>
-            ) : null}
-          </div>
-          {notice !== null ? (
-            <details className="privacy-conditions mt-4" open={!state?.granted || !state.is_current_version}>
-              <summary>Leer las condiciones vigentes</summary>
-              <div className="mt-4"><PrivacyNotice notice={notice} heading="Qué datos tratamos y para qué" appearance="brand" /></div>
-            </details>
+
+              <h4 className="mt-5 font-semibold text-ink">
+                Consecuencias de esta revocación
+              </h4>
+              <ConsequenceList consequences={revocation.consequences} />
+
+              <h4 className="mt-5 font-semibold text-ink">Qué podés hacer ahora</h4>
+              <OptionList options={revocation.available_options} />
+            </section>
           ) : null}
-        </section>
-      </div>
 
-      <div className="privacy-grid mt-6">
-        <ReminderSettings />
-        <ReadingPreferences />
-      </div>
-
-      <section className="mt-9" aria-labelledby="data-title">
-        <h2 id="data-title" className="text-2xl font-semibold">Tu información y tu cuenta</h2>
-        <p className="mt-2 text-muted">Descargá una copia de tu información o eliminá tu cuenta.</p>
-        <div className="privacy-grid mt-5">
-          <ExportDataSection />
-          <DeleteAccountSection />
-        </div>
-      </section>
-
-      {state !== null ? (
-        <div className="privacy-card mt-6">
-          <section aria-labelledby="historial-titulo">
-            <h2 id="historial-titulo" ref={historyHeadingRef} tabIndex={-1} className="text-lg font-bold text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus">
-              Historial de decisiones
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              Cada aceptación y cada revocación queda registrada con su fecha y su
-              versión. Nada se sobreescribe.
-            </p>
-
-            <div aria-live="polite" className="mt-3">
-              {isHistoryLoading ? <p className="text-muted">Cargando tu historial…</p> : null}
-              {historyLoadError !== null ? (
-                <Alert tone="error" title="No pudimos actualizar tu historial">
-                  <p>{historyLoadError}</p>
-                  <p>El estado de tu consentimiento se muestra por separado. El historial puede estar desactualizado.</p>
-                  <Button appearance="brand" variant="secondary" className="mt-3" disabled={isHistoryLoading} onClick={reloadHistory}>Reintentar historial</Button>
+          <section className="privacy-block" aria-labelledby="conditions-title">
+            <h3 id="conditions-title" className="privacy-card-title">Condiciones de privacidad</h3>
+            <p className="mt-1 text-sm text-muted">Consultá qué datos tratamos y para qué. Las condiciones que se muestran son las vigentes.</p>
+            <div aria-live="polite">
+              {isNoticeLoading ? <p className="mt-3 text-sm text-muted">Cargando las condiciones…</p> : null}
+              {noticeLoadError !== null ? (
+                <Alert tone="error" title="No pudimos cargar las condiciones" className="mt-3">
+                  <p>Volvé a intentar para leerlas. Mientras tanto, no podés aceptar una nueva versión.</p>
+                  <Button appearance="brand" variant="secondary" className="mt-3" onClick={reloadNotice}>Reintentar condiciones</Button>
                 </Alert>
               ) : null}
             </div>
-            {!isHistoryLoading && historyLoadError === null && records.length === 0 ? (
-              <p className="mt-3 text-muted">Todavía no hay decisiones registradas.</p>
-            ) : records.length > 0 ? (
-              // At narrow widths the table scrolls sideways: the container takes
-              // the focus so the keyboard can scroll it, and it has a name.
-              <div
-                role="region"
-                aria-label="Historial de decisiones (desplazable)"
-                tabIndex={0}
-                className="relative mt-3 overflow-x-auto rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
-              >
-                <table className="w-full border-collapse text-left text-sm">
-                  <caption className="sr-only">
-                    Historial de decisiones de consentimiento, de la más reciente a la más
-                    antigua.
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-slate-300">
-                      <th scope="col" className="py-2 pr-4 font-semibold text-ink">
-                        Fecha
-                      </th>
-                      <th scope="col" className="py-2 pr-4 font-semibold text-ink">
-                        Acción
-                      </th>
-                      <th scope="col" className="py-2 pr-4 font-semibold text-ink">
-                        Versión
-                      </th>
-                      <th scope="col" className="py-2 font-semibold text-ink">
-                        Motivo
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {records.map((record) => (
-                      <tr key={record.id} className="border-b border-slate-200">
-                        <td className="py-2 pr-4 text-muted">
-                          {formatTimestamp(record.created_at)}
-                        </td>
-                        <td className="py-2 pr-4 text-ink">
-                          {eventLabel(record.event)}
-                        </td>
-                        <td className="py-2 pr-4 text-muted">
-                          {record.policy_version}
-                        </td>
-                        <td className="py-2 text-muted">
-                          {record.reason ?? <span aria-hidden="true">—</span>}
-                          {record.reason === null ? (
-                            <span className="sr-only">Sin motivo</span>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+            {notice !== null ? (
+              <details className="privacy-conditions mt-2" open={!state?.granted || !state.is_current_version}>
+                <summary>Leer las condiciones vigentes</summary>
+                <div className="mt-3"><PrivacyNotice notice={notice} heading="Qué datos tratamos y para qué" appearance="brand" headingLevel={4} /></div>
+              </details>
             ) : null}
           </section>
 
-          <p className="mt-4 text-sm text-muted">Este historial registra tus decisiones de consentimiento. La consulta de actividad de tu cuenta desde esta pantalla todavía no está disponible.</p>
-        </div>
-      ) : null}
-      <p className="agenda-footer">MediTrace organiza lo que vos cargás. No realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de salud.</p>
+          {state !== null ? (
+            <section aria-labelledby="historial-titulo" className="privacy-block">
+              <h3 id="historial-titulo" ref={historyHeadingRef} tabIndex={-1} className={cn('privacy-card-title', titleFocusClasses)}>
+                Historial de decisiones
+              </h3>
+              <p className="mt-1 text-sm text-muted">
+                Cada aceptación y cada revocación queda registrada con su fecha y su
+                versión. Nada se sobreescribe.
+              </p>
 
+              <div aria-live="polite">
+                {isHistoryLoading ? <p className="mt-3 text-muted">Cargando tu historial…</p> : null}
+                {historyLoadError !== null ? (
+                  <Alert tone="error" title="No pudimos actualizar tu historial" className="mt-3">
+                    <p>{historyLoadError}</p>
+                    <p>El estado de tu consentimiento se muestra por separado. El historial puede estar desactualizado.</p>
+                    <Button appearance="brand" variant="secondary" className="mt-3" disabled={isHistoryLoading} onClick={reloadHistory}>Reintentar historial</Button>
+                  </Alert>
+                ) : null}
+              </div>
+              {!isHistoryLoading && historyLoadError === null && records.length === 0 ? (
+                <p className="mt-3 text-muted">Todavía no hay decisiones registradas.</p>
+              ) : records.length > 0 ? (
+                // At narrow widths the table scrolls sideways: the container takes
+                // the focus so the keyboard can scroll it, and it has a name.
+                <div
+                  role="region"
+                  aria-label="Historial de decisiones (desplazable)"
+                  tabIndex={0}
+                  className="relative mt-3 overflow-x-auto rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                >
+                  <table className="w-full border-collapse text-left text-sm">
+                    <caption className="sr-only">
+                      Historial de decisiones de consentimiento, de la más reciente a la más
+                      antigua.
+                    </caption>
+                    <thead>
+                      <tr className="border-b border-control-border">
+                        <th scope="col" className="py-2 pr-4 font-semibold text-ink">
+                          Fecha
+                        </th>
+                        <th scope="col" className="py-2 pr-4 font-semibold text-ink">
+                          Acción
+                        </th>
+                        <th scope="col" className="py-2 pr-4 font-semibold text-ink">
+                          Versión
+                        </th>
+                        <th scope="col" className="py-2 font-semibold text-ink">
+                          Motivo
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {records.map((record) => (
+                        <tr key={record.id} className="border-b border-agenda-border">
+                          <td className="py-2 pr-4 text-muted">
+                            {formatTimestamp(record.created_at)}
+                          </td>
+                          <td className="py-2 pr-4 text-ink">
+                            {eventLabel(record.event)}
+                          </td>
+                          <td className="py-2 pr-4 text-muted">
+                            {record.policy_version}
+                          </td>
+                          <td className="py-2 text-muted">
+                            {record.reason ?? <span aria-hidden="true">—</span>}
+                            {record.reason === null ? (
+                              <span className="sr-only">Sin motivo</span>
+                            ) : null}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+              <p className="mt-3 text-sm text-muted">Este historial registra tus decisiones de consentimiento. La consulta de actividad de tu cuenta desde esta pantalla todavía no está disponible.</p>
+            </section>
+          ) : null}
+        </div>
+      </PrivacyGroup>
+
+      <PrivacyGroup
+        id="reminders-title"
+        title="Recordatorios"
+        description="La agenda es tu referencia principal. Los avisos la complementan: no se garantiza su entrega y nunca registran una toma automáticamente."
+      >
+        <ReminderSettings />
+      </PrivacyGroup>
+
+      <PrivacyGroup
+        id="reading-title"
+        title="Lectura y accesibilidad"
+        description="Estos ajustes se aplican a todas las pantallas de MediTrace en este navegador. No se guardan en tu cuenta."
+      >
+        <ReadingPreferences />
+      </PrivacyGroup>
+
+      <PrivacyGroup
+        id="data-title"
+        title="Tu información y tu cuenta"
+        description="Descargá una copia de tu información o eliminá tu cuenta."
+      >
+        <ExportDataSection openRequest={exportRequest} />
+        <DeleteAccountSection onExportFirst={requestExport} />
+      </PrivacyGroup>
+
+      <p className="agenda-footer">MediTrace organiza lo que vos cargás. No realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de salud.</p>
     </main>
   );
 }

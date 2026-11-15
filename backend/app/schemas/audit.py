@@ -42,6 +42,7 @@ ACTION_LABELS: dict[AuditAction, str] = {
     AuditAction.SUMMARY_GENERATED: "Generación de un resumen",
     AuditAction.SUMMARY_LINK_CREATED: "Creación de un enlace temporal de resumen",
     AuditAction.SUMMARY_LINK_EMAILED: "Envío de un enlace temporal de resumen",
+    AuditAction.SUMMARY_LINK_REVOKED: "Revocación de un enlace temporal de resumen",
     AuditAction.DATA_EXPORTED: "Exportación de tus datos",
 }
 

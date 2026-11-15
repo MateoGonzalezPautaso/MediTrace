@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import { axe } from 'jest-axe';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 
 import { AuthContext } from '../src/context/AuthContext';
 import { ReminderSettings } from '../src/features/privacy/ReminderSettings';
@@ -64,7 +65,7 @@ describe('ReminderSettings', () => {
     service.getReminderSettings.mockResolvedValue(settings({
       channels: { push_available: false, push_public_key: null, email_available: false },
     }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     expect(await screen.findAllByText('No disponible')).toHaveLength(1);
     expect(screen.getByText('No disponibles')).toBeInTheDocument();
@@ -76,7 +77,7 @@ describe('ReminderSettings', () => {
     const user = userEvent.setup();
     browser.subscribeThisBrowser.mockResolvedValue(SUBSCRIPTION);
     service.addPushSubscription.mockResolvedValue(settings({ push_subscriptions: 1 }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('button', { name: 'Solicitar permiso de notificaciones' }));
 
@@ -90,7 +91,7 @@ describe('ReminderSettings', () => {
   it('tells iPhone and iPad users to add MediTrace to the home screen (JD-5)', async () => {
     browser.pushSupport.mockReturnValue('unsupported');
     browser.needsHomeScreenForPush.mockReturnValue(true);
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     expect(await screen.findByText('En iPhone y iPad, desde la pantalla de inicio')).toBeInTheDocument();
     expect(screen.getByText(/tocá Compartir y después «Agregar a inicio»/)).toBeInTheDocument();
@@ -103,7 +104,7 @@ describe('ReminderSettings', () => {
       browser.pushSupport.mockReturnValue('denied');
       return Promise.resolve(null);
     });
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('button', { name: 'Solicitar permiso de notificaciones' }));
 
@@ -120,7 +121,7 @@ describe('ReminderSettings', () => {
       .mockResolvedValueOnce(settings({ push_subscriptions: 1 }))
       .mockResolvedValueOnce(settings({ push_subscriptions: 0 }));
     browser.unsubscribeThisBrowser.mockResolvedValue(SUBSCRIPTION.endpoint);
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('button', { name: 'Desactivar en este navegador' }));
 
@@ -132,7 +133,7 @@ describe('ReminderSettings', () => {
   it('forgets on the server a subscription the browser dropped without telling the page', async () => {
     browser.rememberedPushEndpoint.mockReturnValue('https://push.example.com/dropped');
     service.removePushSubscription.mockResolvedValue(undefined);
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     expect(await screen.findByRole('button', { name: 'Solicitar permiso de notificaciones' })).toBeInTheDocument();
     expect(service.removePushSubscription).toHaveBeenCalledWith('https://push.example.com/dropped');
@@ -145,7 +146,7 @@ describe('ReminderSettings', () => {
     const user = userEvent.setup();
     browser.subscribeThisBrowser.mockResolvedValue(SUBSCRIPTION);
     service.addPushSubscription.mockResolvedValue(settings({ push_subscriptions: 1 }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('button', { name: 'Solicitar permiso de notificaciones' }));
 
@@ -155,7 +156,7 @@ describe('ReminderSettings', () => {
   it('turns the email on with the account address as soon as the box is checked', async () => {
     const user = userEvent.setup();
     service.updateReminderSettings.mockResolvedValue(settings({ email_enabled: true }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('checkbox', { name: /Recibir también los recordatorios por correo/ }));
 
@@ -169,7 +170,7 @@ describe('ReminderSettings', () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockResolvedValue(settings({ email_enabled: true }));
     service.updateReminderSettings.mockResolvedValue(settings({ email_enabled: true, email: 'otro@example.invalid' }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     const field = await screen.findByLabelText(/Correo para los recordatorios/);
     expect(screen.queryByRole('button', { name: 'Guardar correo' })).not.toBeInTheDocument();
@@ -186,7 +187,7 @@ describe('ReminderSettings', () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockResolvedValue(settings({ email_enabled: true }));
     service.updateReminderSettings.mockResolvedValue(settings({ email_enabled: false }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('checkbox', { name: /Recibir también/ }));
 
@@ -199,7 +200,7 @@ describe('ReminderSettings', () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockResolvedValue(settings({ email_enabled: true }));
     service.updateReminderSettings.mockRejectedValue(new Error('offline'));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     const box = await screen.findByRole('checkbox', { name: /Recibir también/ });
     await user.click(box);
@@ -211,7 +212,7 @@ describe('ReminderSettings', () => {
   it('requires the email and focuses the field', async () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockResolvedValue(settings({ email_enabled: true }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     const field = await screen.findByLabelText(/Correo para los recordatorios/);
     await user.clear(field);
@@ -225,7 +226,7 @@ describe('ReminderSettings', () => {
   it('rejects a malformed email before calling the server', async () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockResolvedValue(settings({ email_enabled: true }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     const field = await screen.findByLabelText(/Correo para los recordatorios/);
     await user.clear(field);
@@ -241,7 +242,7 @@ describe('ReminderSettings', () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockResolvedValue(settings({ email_enabled: true }));
     service.updateReminderSettings.mockRejectedValue(validationError('email', 'Ingresá un correo electrónico válido.'));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     const field = await screen.findByLabelText(/Correo para los recordatorios/);
     await user.clear(field);
@@ -256,7 +257,7 @@ describe('ReminderSettings', () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockResolvedValue(settings({ email_enabled: true, push_subscriptions: 1 }));
     service.sendTestReminder.mockResolvedValue({ push_delivered: 1, email_delivered: true });
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('button', { name: 'Enviar recordatorio de prueba' }));
 
@@ -267,7 +268,7 @@ describe('ReminderSettings', () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockResolvedValue(settings({ email_verified: false }));
     service.updateReminderSettings.mockResolvedValue(settings({ email_enabled: true, email_verified: false }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('checkbox', { name: /Recibir también los recordatorios por correo/ }));
 
@@ -281,7 +282,7 @@ describe('ReminderSettings', () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockResolvedValue(settings({ email_enabled: true, email_verified: false }));
     service.resendEmailConfirmation.mockResolvedValue(settings({ email_enabled: true, email_verified: false }));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('button', { name: 'Reenviar el enlace' }));
 
@@ -297,6 +298,7 @@ describe('ReminderSettings', () => {
       <AuthContext.Provider value={{ status: 'authenticated', user: { id: 'cuenta-1' } as never, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
         <ReminderSettings />
       </AuthContext.Provider>,
+      { wrapper: MemoryRouter },
     );
 
     await user.click(await screen.findByRole('button', { name: 'Solicitar permiso de notificaciones' }));
@@ -306,7 +308,7 @@ describe('ReminderSettings', () => {
   });
 
   it('offers no test without an active channel', async () => {
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     expect(await screen.findByText('Activá las notificaciones o el correo para enviar un aviso de prueba.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Enviar recordatorio de prueba' })).not.toBeInTheDocument();
@@ -315,7 +317,7 @@ describe('ReminderSettings', () => {
   it('retries when the settings cannot be loaded', async () => {
     const user = userEvent.setup();
     service.getReminderSettings.mockRejectedValueOnce(new Error('offline'));
-    render(<ReminderSettings />);
+    render(<ReminderSettings />, { wrapper: MemoryRouter });
 
     await user.click(await screen.findByRole('button', { name: 'Reintentar recordatorios' }));
 
@@ -324,7 +326,7 @@ describe('ReminderSettings', () => {
 
   it('has no axe violations', async () => {
     service.getReminderSettings.mockResolvedValue(settings({ email_enabled: true, push_subscriptions: 1 }));
-    const { container } = render(<main><ReminderSettings /></main>);
+    const { container } = render(<main><ReminderSettings /></main>, { wrapper: MemoryRouter });
     await screen.findByLabelText(/Correo para los recordatorios/);
 
     expect((await axe(container)).violations).toEqual([]);

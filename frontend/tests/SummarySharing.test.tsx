@@ -14,6 +14,7 @@ import type { SharedSummary, SummaryShareLink, SummaryShareLinkAccesses } from '
 
 vi.mock('../src/services/summaryShareService', () => ({
   createSummaryShare: vi.fn(), emailSummaryShare: vi.fn(), openSharedSummary: vi.fn(), listSummaryShares: vi.fn(),
+  revokeSummaryShare: vi.fn(),
 }));
 
 const TOKEN = 'a'.repeat(43);
@@ -37,6 +38,7 @@ beforeEach(() => {
   vi.mocked(service.emailSummaryShare).mockReset().mockResolvedValue(undefined);
   vi.mocked(service.openSharedSummary).mockReset().mockResolvedValue(SHARED);
   vi.mocked(service.listSummaryShares).mockReset().mockResolvedValue([]);
+  vi.mocked(service.revokeSummaryShare).mockReset().mockResolvedValue({ id: LINKS[0].id, revoked_at: '2026-11-15T13:20:00Z' });
 });
 
 const READER = 'Persona Lectora Sintética';
@@ -250,12 +252,12 @@ describe('HU27 and HU29: public read-only view', () => {
 
 const LINKS: SummaryShareLinkAccesses[] = [
   { id: '44444444-4444-4444-8444-444444444444', created_at: '2026-11-13T12:00:00Z', expires_at: '2026-11-16T12:00:00Z',
-    status: 'active', status_label: 'Vigente', access_count: 2, accesses: [
+    revoked_at: null, status: 'active', status_label: 'Vigente', access_count: 2, accesses: [
       { accessed_at: '2026-11-14T11:30:00Z', viewer_name: 'Dra. Ana Ruiz Sintética' },
       { accessed_at: '2026-11-13T13:45:00Z', viewer_name: null },
     ] },
   { id: '55555555-5555-4555-8555-555555555555', created_at: '2026-11-05T14:02:00Z', expires_at: '2026-11-06T14:02:00Z',
-    status: 'expired', status_label: 'Vencido', access_count: 0, accesses: [] },
+    revoked_at: null, status: 'expired', status_label: 'Vencido', access_count: 0, accesses: [] },
 ];
 
 function Accesses({ id = 'synthetic-summary' }: { id?: string }) {
@@ -311,5 +313,84 @@ describe('HU29: accesses to the shared links of a version', () => {
     render(<MemoryRouter><SummarySharePanel summaryId="synthetic-summary" onLinkCreated={onLinkCreated} /></MemoryRouter>);
     await createLink(user);
     expect(onLinkCreated).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('HU28: revoking a shared link', () => {
+  function linkItem(number: number): HTMLElement {
+    return screen.getByRole('heading', { name: `Enlace ${number}` }).closest('li') as HTMLElement;
+  }
+
+  it('revokes an active link after confirming, keeps its accesses and moves the focus to it', async () => {
+    vi.mocked(service.listSummaryShares).mockResolvedValue(LINKS);
+    const user = userEvent.setup();
+    const { container } = render(<Accesses />);
+    await screen.findByText('2 enlaces, 2 accesos en total.');
+    expect(within(linkItem(1)).queryByRole('button', { name: /Revocar/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Revocar enlace 2' }));
+    const confirmation = screen.getByRole('group', { name: 'Confirmar la revocación del enlace 2' });
+    expect(within(confirmation).getByRole('button', { name: 'No, mantenerlo' })).toHaveFocus();
+    expect(confirmation).toHaveTextContent('Los accesos que ya hubo siguen en este registro.');
+    expect((await axe(container)).violations).toEqual([]);
+    await user.click(within(confirmation).getByRole('button', { name: 'Sí, revocar enlace' }));
+
+    expect(service.revokeSummaryShare).toHaveBeenCalledWith(LINKS[0].id);
+    const revoked = linkItem(2);
+    await waitFor(() => expect(within(revoked).getByText('Revocado')).toBeInTheDocument());
+    expect(within(revoked).getByText(/Revocado el/)).toBeInTheDocument();
+    expect(within(revoked).queryByText(/Vence el/)).not.toBeInTheDocument();
+    expect(within(revoked).queryByRole('button', { name: /Revocar/ })).not.toBeInTheDocument();
+    expect(within(revoked).getByText('Último acceso').closest('p')).toHaveTextContent('Dra. Ana Ruiz Sintética');
+    expect(screen.getByRole('heading', { name: 'Enlace 2' })).toHaveFocus();
+    expect(screen.getByRole('status')).toHaveTextContent('Revocaste el enlace 2: ya no da acceso al resumen.');
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('closes the confirmation with Escape or «No, mantenerlo» and returns the focus to the button', async () => {
+    vi.mocked(service.listSummaryShares).mockResolvedValue(LINKS);
+    const user = userEvent.setup();
+    render(<Accesses />);
+    const revoke = await screen.findByRole('button', { name: 'Revocar enlace 2' });
+
+    await user.click(revoke);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: /Confirmar la revocación/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Revocar enlace 2' })).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: 'Revocar enlace 2' }));
+    await user.click(screen.getByRole('button', { name: 'No, mantenerlo' }));
+    expect(screen.getByRole('button', { name: 'Revocar enlace 2' })).toHaveFocus();
+    expect(service.revokeSummaryShare).not.toHaveBeenCalled();
+  });
+
+  it('shows a focused error when the revocation fails and keeps the link active', async () => {
+    vi.mocked(service.listSummaryShares).mockResolvedValue(LINKS);
+    vi.mocked(service.revokeSummaryShare).mockRejectedValueOnce({ isAxiosError: true,
+      response: { status: 409, data: { detail: 'El enlace ya venció: ya no da acceso al resumen.' } } });
+    const user = userEvent.setup();
+    render(<Accesses />);
+
+    await user.click(await screen.findByRole('button', { name: 'Revocar enlace 2' }));
+    await user.click(screen.getByRole('button', { name: 'Sí, revocar enlace' }));
+
+    const item = linkItem(2);
+    expect(await within(item).findByText('El enlace ya venció: ya no da acceso al resumen.')).toBeInTheDocument();
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('No pudimos revocar el enlace'));
+    expect(within(item).getByText('Vigente')).toBeInTheDocument();
+    expect(within(item).getByRole('button', { name: 'Revocar enlace 2' })).toBeInTheDocument();
+  });
+
+  it('shows a link revoked before with its date, without actions', async () => {
+    vi.mocked(service.listSummaryShares).mockResolvedValue([
+      { ...LINKS[0], access_count: 0, accesses: [], revoked_at: '2026-11-14T09:00:00Z', status: 'revoked', status_label: 'Revocado' },
+    ]);
+    render(<Accesses />);
+
+    const item = (await screen.findByRole('heading', { name: 'Enlace 1' })).closest('li') as HTMLElement;
+    expect(within(item).getByText('Revocado')).toBeInTheDocument();
+    expect(within(item).getByText((_, node) => node?.tagName === 'TIME' && node.getAttribute('dateTime') === '2026-11-14T09:00:00Z')).toBeInTheDocument();
+    expect(within(item).getByText('Nadie abrió este enlace antes de que lo revocaras.')).toBeInTheDocument();
+    expect(within(item).queryByRole('button')).not.toBeInTheDocument();
   });
 });

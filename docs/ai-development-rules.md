@@ -51,7 +51,7 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Registro de toma realizada, pospuesta u omitida sin interpretación clínica | Implementado | Realizada: HU12, `POST /doses/{id}/taken`. Omitida con motivo opcional: HU14, `POST /doses/{id}/skipped`. Pospuesta: HU13, `POST /doses/{id}/postpone`. |
 | Resúmenes compartibles sin PDF en el servidor | Parcial | HU25 (Sprint 4): elegir qué incluir y ver la vista previa (`POST /summaries/preview`). HU26 (Sprint 4): generar y consultar versiones inmutables en JSON (`POST /summaries`, `GET /summaries`, `GET /summaries/{id}`). Los enlaces y accesos son HU27–HU29; hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |
-| Revocación explícita del enlace compartido | Pendiente | HU28 (Sprint 4). |
+| Revocación explícita del enlace compartido | Implementado en rama | HU28 (Sprint 4): `POST /summary-share-links/{id}/revoke` marca `revoked_at` sin borrar el enlace ni sus accesos; un enlace revocado no se abre. Ver `docs/hu28-revocar-resumen.md`. |
 | Registro de accesos al resumen, no modificable por el usuario | Implementado en rama | HU29 (Sprint 4): fecha, hora y nombre declarado de cada lectura; consulta de solo lectura en `GET /summaries/{id}/share-links`. Ver `docs/hu29-consultar-accesos.md`. |
 | Auditoría de inicios de sesión y acciones relevantes (prometida en el aviso de privacidad) | Implementado en backend | Trabajo técnico sin HU: `audit_events` y `GET /auth/me/activity`. Falta conectar la pantalla de actividad en el frontend. |
 | Exportar mis datos | Pendiente | HU30 (Sprint 4). |

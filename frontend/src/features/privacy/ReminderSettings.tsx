@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { FormEvent } from 'react';
-import { BellOff, BellRing, Info, Mail, Send } from 'lucide-react';
+import { BellOff, BellRing, Mail, Send } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -87,27 +88,21 @@ export function ReminderSettings() {
   const hasChannel = settings !== null && (settings.push_subscriptions > 0 || (settings.email_enabled && settings.email_verified));
 
   return (
-    <section className="privacy-card" aria-labelledby="reminders-title">
-      <h2 id="reminders-title" className="privacy-card-title">Recordatorios</h2>
-      <div className="privacy-info mt-4">
-        <Info size={20} className="shrink-0" aria-hidden="true" />
-        <div><h3 className="font-semibold">La agenda es tu referencia principal</h3>
-          <p className="mt-1 text-sm">Los avisos complementan la agenda: no se garantiza su entrega y nunca registran una toma automáticamente.</p>
-        </div>
-      </div>
-
+    // The group around this card (PrivacyPage) gives it its title and the note that
+    // the agenda is the main reference.
+    <div className="privacy-card">
       {reminders.loadError !== null ? (
-        <Alert tone="error" title="No pudimos cargar tus recordatorios" className="mt-5">
+        <Alert tone="error" title="No pudimos cargar tus recordatorios">
           <p>{reminders.loadError}</p>
           <Button appearance="brand" variant="secondary" className="mt-3" onClick={reminders.reload}>Reintentar recordatorios</Button>
         </Alert>
       ) : null}
-      {settings === null && reminders.loadError === null ? <p role="status" className="mt-5 text-sm text-muted">Cargando tus recordatorios…</p> : null}
+      {settings === null && reminders.loadError === null ? <p role="status" className="text-sm text-muted">Cargando tus recordatorios…</p> : null}
 
       {settings !== null && push !== null ? (
         <>
-          <section className="reminder-block" aria-labelledby="reminder-push-title">
-            <h3 id="reminder-push-title" className="font-semibold">Notificaciones del navegador</h3>
+          <section className="privacy-block" aria-labelledby="reminder-push-title">
+            <h3 id="reminder-push-title" className="privacy-card-title">Notificaciones del navegador</h3>
             <p className={cn('reminder-state', push.active && 'reminder-state-on')}>
               {push.active ? <BellRing size={18} aria-hidden="true" /> : <BellOff size={18} aria-hidden="true" />} {push.label}
             </p>
@@ -132,8 +127,8 @@ export function ReminderSettings() {
           </section>
 
           {emailAvailable || settings.email_enabled ? (
-            <form className="reminder-block" aria-labelledby="reminder-email-title" noValidate onSubmit={handleSubmit}>
-              <h3 id="reminder-email-title" className="font-semibold">Correo</h3>
+            <form className="privacy-block" aria-labelledby="reminder-email-title" noValidate onSubmit={handleSubmit}>
+              <h3 id="reminder-email-title" className="privacy-card-title">Correo</h3>
               <label className="mt-3 flex min-h-11 cursor-pointer items-start gap-3" htmlFor="reminder-email-enabled">
                 <input id="reminder-email-enabled" type="checkbox" className="mt-0.5 size-6 shrink-0 accent-focus" checked={reminders.emailEnabled}
                   disabled={reminders.saving} aria-describedby="reminder-email-help"
@@ -177,15 +172,15 @@ export function ReminderSettings() {
               <div className="mt-2"><FeedbackText feedback={reminders.saveFeedback?.tone === 'success' ? reminders.saveFeedback : null} /></div>
             </form>
           ) : (
-            <section className="reminder-block" aria-labelledby="reminder-email-title">
-              <h3 id="reminder-email-title" className="font-semibold">Correo</h3>
+            <section className="privacy-block" aria-labelledby="reminder-email-title">
+              <h3 id="reminder-email-title" className="privacy-card-title">Correo</h3>
               <p className="reminder-state"><Mail size={18} aria-hidden="true" /> No disponible</p>
               <p className="mt-2 text-sm text-muted">El servidor de MediTrace todavía no tiene configurado el envío de correos.</p>
             </section>
           )}
 
-          <section className="reminder-block" aria-labelledby="reminder-test-title">
-            <h3 id="reminder-test-title" className="font-semibold">Probar los avisos</h3>
+          <section className="privacy-block" aria-labelledby="reminder-test-title">
+            <h3 id="reminder-test-title" className="privacy-card-title">Probar los avisos</h3>
             <p id="reminder-test-help" className="mt-2 text-sm text-muted">
               {hasChannel
                 ? 'Enviá un aviso de prueba a los canales activados. No incluye datos de tus tomas.'
@@ -200,9 +195,12 @@ export function ReminderSettings() {
             <div className="mt-2"><FeedbackText feedback={reminders.testResult} /></div>
           </section>
 
-          <p className="mt-5 text-sm text-muted">La espera para alertar a un cuidador va a estar disponible junto con los cuidadores (HU24 · Recibir alerta como cuidador).</p>
+          <p className="privacy-block text-sm text-muted">
+            Las alertas a tus cuidadores por tomas sin registrar se eligen para cada persona en{' '}
+            <Link to="/cuidadores" className="font-semibold text-focus underline underline-offset-4">Mis cuidadores</Link>.
+          </p>
         </>
       ) : null}
-    </section>
+    </div>
   );
 }

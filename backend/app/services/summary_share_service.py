@@ -1,9 +1,14 @@
-"""HU27: a secret grants temporary read access to exactly one stored snapshot."""
+"""HU27: a secret grants temporary read access to exactly one stored snapshot.
+
+HU28: the owner can revoke a link before it expires. A revoked link answers like
+an expired one, so whoever has it cannot tell the difference.
+"""
 
 import hashlib
 import secrets
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
+from typing import Literal
 
 from fastapi import HTTPException
 from pydantic import ValidationError
@@ -21,6 +26,7 @@ from app.schemas.summary_share import (
     SharedSummaryRead,
     ShareLinkAccessRead,
     ShareLinkRead,
+    ShareLinkRevoked,
     ShareLinkWithAccessesRead,
 )
 from app.services import notifications
@@ -28,7 +34,7 @@ from app.services.audit_service import record_audit
 from app.services.consent_service import get_consent_status
 
 UNAVAILABLE = "Este enlace no está disponible o ya venció."
-STATUS_LABELS = {"active": "Vigente", "expired": "Vencido"}
+STATUS_LABELS = {"active": "Vigente", "revoked": "Revocado", "expired": "Vencido"}
 
 
 def token_hash(token: str) -> str:
@@ -88,12 +94,54 @@ async def _available_link(
             .where(SummaryShareLink.token_hash == token_hash(token), User.is_active.is_(True))
         )
     ).first()
-    if row is None or as_utc(row.SummaryShareLink.expires_at) <= utc_now():
+    if (
+        row is None
+        or row.SummaryShareLink.revoked_at is not None
+        or as_utc(row.SummaryShareLink.expires_at) <= utc_now()
+    ):
         raise HTTPException(404, UNAVAILABLE)
     consent = await get_consent_status(db, row.User.id)
     if not (consent.granted and consent.is_current_version):
         raise HTTPException(404, UNAVAILABLE)
     return row.SummaryShareLink, row.GeneratedSummary, row.User
+
+
+async def revoke_link(db: AsyncSession, user: User, link_id: uuid.UUID) -> ShareLinkRevoked:
+    """Stop a link from giving access before it expires (HU28).
+
+    Only ``revoked_at`` is set: the link and its accesses stay, so the history of
+    what was shared is kept. Revoking again changes nothing and is not audited
+    twice. An expired link no longer gives access, so there is nothing to revoke.
+    Current consent is not required: stopping sharing has to be always possible.
+
+    Raises:
+        HTTPException: 404 when the link is missing or belongs to another account;
+            409 when it already expired.
+    """
+    # Locked until the commit, so two revocations at once are audited only once.
+    link = await db.scalar(
+        select(SummaryShareLink)
+        .join(GeneratedSummary)
+        .where(SummaryShareLink.id == link_id, GeneratedSummary.user_id == user.id)
+        .with_for_update(of=SummaryShareLink)
+    )
+    if link is None:
+        raise HTTPException(404, "Enlace no encontrado.")
+    if link.revoked_at is not None:
+        return ShareLinkRevoked(id=link.id, revoked_at=as_utc(link.revoked_at))
+    now = utc_now()
+    if as_utc(link.expires_at) <= now:
+        raise HTTPException(409, "El enlace ya venció: ya no da acceso al resumen.")
+    link.revoked_at = now
+    record_audit(
+        db,
+        AuditAction.SUMMARY_LINK_REVOKED,
+        user_id=user.id,
+        resource_type="summary_share_link",
+        resource_id=link.id,
+    )
+    await db.commit()
+    return ShareLinkRevoked(id=link.id, revoked_at=now)
 
 
 async def open_summary(db: AsyncSession, token: str, viewer_name: str) -> SharedSummaryRead:
@@ -119,13 +167,21 @@ async def open_summary(db: AsyncSession, token: str, viewer_name: str) -> Shared
     return result
 
 
+def _status(link: SummaryShareLink, now: datetime) -> Literal["active", "revoked", "expired"]:
+    if link.revoked_at is not None:
+        return "revoked"
+    return "active" if as_utc(link.expires_at) > now else "expired"
+
+
 async def list_links(
     db: AsyncSession, user: User, summary_id: uuid.UUID
 ) -> list[ShareLinkWithAccessesRead]:
     """The links of one owned version with their accesses, newest first (HU29).
 
     Read-only: nothing in the API edits or deletes an access. A version of another
-    account is 404, like one that does not exist.
+    account is 404, like one that does not exist. Each link says whether it is
+    active, revoked or expired (HU28); a link can only be revoked before it
+    expires, so a revoked one stays revoked after its expiry passes.
     """
     owned = await db.scalar(
         select(GeneratedSummary.id).where(
@@ -158,12 +214,13 @@ async def list_links(
     now = utc_now()
     result = []
     for link in links:
-        status = "active" if as_utc(link.expires_at) > now else "expired"
+        status = _status(link, now)
         result.append(
             ShareLinkWithAccessesRead(
                 id=link.id,
                 created_at=as_utc(link.created_at),
                 expires_at=as_utc(link.expires_at),
+                revoked_at=as_utc(link.revoked_at) if link.revoked_at is not None else None,
                 status=status,
                 status_label=STATUS_LABELS[status],
                 access_count=len(accesses[link.id]),

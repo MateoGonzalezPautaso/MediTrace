@@ -42,10 +42,13 @@ export interface PrivacyNoticeProps {
   heading?: string;
   appearance?: 'default' | 'brand';
   collapsibleCategories?: boolean;
+  /** Heading level inside the page outline. Defaults to 2; nested uses pass a deeper level. */
+  headingLevel?: 2 | 3 | 4;
 }
 
-export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, appearance = 'default', collapsibleCategories = false }: PrivacyNoticeProps) {
+export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, appearance = 'default', collapsibleCategories = false, headingLevel = 2 }: PrivacyNoticeProps) {
   const isBrand = appearance === 'brand';
+  const Heading = `h${headingLevel}` as const;
   // The notice can appear twice on a page (landing, login), so the id must be unique.
   const headingId = `aviso-privacidad-titulo-${useId()}`;
   const categories = (
@@ -62,9 +65,15 @@ export function PrivacyNotice({ notice, className, heading = NOTICE_HEADING, app
     >
       <div className="flex items-start gap-2">
         {!isBrand ? <ClipboardList className="mt-0.5 size-5 shrink-0 text-blue-800" aria-hidden="true" /> : null}
-        <h2 id={headingId} className={isBrand ? 'text-2xl font-semibold tracking-tight text-ink' : 'text-lg font-bold text-slate-900'}>
+        <Heading
+          id={headingId}
+          className={cn(
+            isBrand ? 'text-2xl font-semibold tracking-tight text-ink' : 'text-lg font-bold text-slate-900',
+            isBrand && headingLevel > 2 && 'text-lg tracking-normal',
+          )}
+        >
           {heading}
-        </h2>
+        </Heading>
       </div>
 
       <p className={isBrand ? 'mt-2 text-base leading-relaxed text-ink' : 'text-sm text-slate-700'}>{notice.summary}</p>
