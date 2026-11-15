@@ -697,3 +697,10 @@ Axe, pruebas de foco/teclado y reintento aprobadas en jsdom. La revisión visual
 quedó bloqueada por el control de Windows al no poder verificar la URL del
 navegador: no hay capturas ni afirmación de responsive, zoom, movimiento reducido
 o teclado manual. Pendientes y reproducción en `docs/hu27-enlace-temporal.md`.
+
+### Consultar accesos al resumen (HU29) — 15/11/2026
+
+- **Página pública:** antes del resumen aparece «Antes de ver el resumen» con un único campo «Tu nombre» y el botón «Ver resumen». El texto explica que quien compartió el enlace ve ese nombre con la fecha y la hora, y que no se guardan IP ni correo. Hasta enviar un nombre válido no se pide el resumen ni se registra el acceso. Un nombre rechazado vuelve a mostrar el campo, con el error asociado y el foco en él. Con el resumen cargado se aclara a qué nombre quedó registrada la consulta.
+- **Detalle de la versión:** debajo de «Compartir esta versión» se agrega «Enlaces y accesos», con «Actualizar». Cada enlace se numera por orden de creación («Enlace 1» es el más viejo), muestra creación y vencimiento, y su estado con ícono y texto («Vigente» o «Vencido»), nunca solo con color. Los accesos van en una lista ordenada del más reciente al más antiguo, con el nombre y la fecha y hora. Los accesos sin nombre (anteriores a HU29) dicen «Sin nombre registrado».
+- **Solo lectura:** la sección no ofrece editar ni borrar y lo dice explícitamente. Tampoco muestra la URL: se ve una sola vez, al crear el enlace.
+- **Estilo:** reutiliza `summary-panel`, `summary-empty` y los tokens existentes; el borde izquierdo del enlace vigente usa `--color-focus`. No agrega animaciones.
