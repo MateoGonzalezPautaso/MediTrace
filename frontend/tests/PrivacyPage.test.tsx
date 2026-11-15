@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../src/App';
 import type * as AuthServiceModule from '../src/services/authService';
+import type * as UserDataServiceModule from '../src/services/userDataService';
 
 const refreshSession = vi.hoisted(() => vi.fn());
 const fetchPrivacyNotice = vi.hoisted(() => vi.fn());
@@ -15,6 +16,10 @@ const grantConsent = vi.hoisted(() => vi.fn());
 const revokeConsent = vi.hoisted(() => vi.fn());
 
 const getReminderSettings = vi.hoisted(() => vi.fn());
+const getAccountDeletionInfo = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/userDataService', async (importOriginal) => ({
+  ...await importOriginal<typeof UserDataServiceModule>(), getAccountDeletionInfo,
+}));
 vi.mock('../src/services/reminderService', () => ({ getReminderSettings }));
 vi.mock('../src/services/authService', async (importOriginal) => ({
   ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
@@ -63,6 +68,7 @@ beforeEach(() => {
     email_enabled: false, email: 'persona@example.invalid', push_subscriptions: 0,
     channels: { push_available: false, push_public_key: null, email_available: false },
   });
+  getAccountDeletionInfo.mockReset().mockResolvedValue({ policy_version: '1.1', consequences: ['Consecuencia sintética de eliminar.'] });
   refreshSession.mockReset().mockResolvedValue(SESSION);
   fetchPrivacyNotice.mockReset().mockResolvedValue(NOTICE);
   fetchConsentState.mockReset().mockResolvedValue(GRANTED);
@@ -204,7 +210,7 @@ describe('PrivacyPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
 
     const step = screen.getByRole('region', { name: 'Revocar el consentimiento' });
-    const heading = within(step).getByRole('heading', { level: 3, name: 'Si revocás tu consentimiento' });
+    const heading = within(step).getByRole('heading', { level: 4, name: 'Si revocás tu consentimiento' });
     expect(heading).toBeInTheDocument();
     const [consequences, options] = within(step).getAllByRole('list');
     expect(within(consequences).getAllByRole('listitem').map((item) => item.textContent)).toEqual(
@@ -244,7 +250,7 @@ describe('PrivacyPage', () => {
     renderPage();
 
     await user.click(await screen.findByRole('button', { name: 'Revocar el consentimiento' }));
-    const heading = screen.getByRole('heading', { level: 2, name: 'Revocar el consentimiento' });
+    const heading = screen.getByRole('heading', { level: 3, name: 'Revocar el consentimiento' });
     await waitFor(() => expect(heading).toHaveFocus());
 
     await user.click(screen.getByRole('button', { name: 'Cancelar' }));
@@ -344,5 +350,33 @@ describe('PrivacyPage', () => {
     expect(grantConsent).toHaveBeenCalledExactlyOnceWith({ granted: true, policy_version: '1.1' });
     expect(await screen.findByText('Tu consentimiento está vigente')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Tu consentimiento' })).toHaveFocus());
+  });
+
+  it('groups the settings under one heading per topic', async () => {
+    renderPage();
+    await screen.findByRole('button', { name: 'Revocar el consentimiento' });
+
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual([
+      'Consentimiento', 'Recordatorios', 'Lectura y accesibilidad', 'Tu información y tu cuenta',
+    ]);
+    const consent = screen.getByRole('region', { name: 'Consentimiento' });
+    // The state, the conditions and the history of decisions are read together.
+    expect(within(consent).getByRole('heading', { level: 3, name: 'Tu consentimiento' })).toBeInTheDocument();
+    expect(within(consent).getByRole('heading', { level: 3, name: 'Condiciones de privacidad' })).toBeInTheDocument();
+    expect(within(consent).getByRole('heading', { level: 3, name: 'Historial de decisiones' })).toBeInTheDocument();
+  });
+
+  it('moves from the account deletion to the export step without deleting', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Eliminar mi cuenta' }));
+    await screen.findByText('Consecuencia sintética de eliminar.');
+    expect((await axe(container)).violations).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Exportar mis datos primero' }));
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Qué incluye tu copia' })).toHaveFocus());
+    expect(screen.queryByRole('heading', { name: 'Antes de eliminar tu cuenta' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Eliminar mi cuenta' })).toBeVisible();
   });
 });

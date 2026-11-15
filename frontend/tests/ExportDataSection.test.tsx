@@ -234,4 +234,15 @@ describe('ExportDataSection', () => {
       expect(downloadFileMock).toHaveBeenCalledOnce();
     });
   });
+
+  it('se abre cuando otra parte de la página lo pide y enfoca su título', async () => {
+    const { rerender } = render(<ExportDataSection openRequest={0} />);
+    expect(screen.queryByRole('heading', { name: 'Qué incluye tu copia' })).not.toBeInTheDocument();
+
+    rerender(<ExportDataSection openRequest={1} />);
+
+    const heading = screen.getByRole('heading', { name: 'Qué incluye tu copia' });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(requestExportMock).not.toHaveBeenCalled();
+  });
 });
