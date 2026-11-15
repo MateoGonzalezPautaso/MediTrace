@@ -1,4 +1,4 @@
-import { ArrowRight, FileCheck2, Info, RefreshCw } from 'lucide-react';
+import { ArrowRight, FileCheck2, Info, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -25,7 +25,7 @@ import { SummarySections } from './SummarySections';
  * exactly that, and generates an immutable version. Nothing is shared from this page.
  */
 export function SummaryPage() {
-  const { selection, setCategories, setIncluded, hasCategories, medications, preview, isLoading, error, retry } = useSummaryPreview();
+  const { selection, setCategories, setIncluded, hasCategories, medications, preview, shownPreview, isStale, isLoading, error, retry } = useSummaryPreview();
   const { summaries, isLoading: isLoadingSummaries, loadError: summariesError, reload: reloadSummaries, prepend } = useGeneratedSummaries();
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
@@ -94,7 +94,11 @@ export function SummaryPage() {
         <section aria-labelledby="resumen-vista-previa" aria-busy={isLoading} className="summary-panel summary-preview">
           <div className="summary-preview-heading">
             <h2 id="resumen-vista-previa" className="text-xl font-semibold">Vista previa</h2>
-            {isLoading ? <p className="text-sm text-muted">Actualizando…</p> : null}
+            {/* Always in the layout, so showing it never moves the title or the content. */}
+            <p className="summary-preview-status" aria-hidden="true">
+              <LoaderCircle className="summary-preview-spinner size-4 shrink-0" />
+              Actualizando
+            </p>
           </div>
           <p className="mt-1 text-sm text-muted">Esto es todo lo que incluiría el resumen, tal como está hoy.</p>
           <div className="mt-5">
@@ -111,8 +115,12 @@ export function SummaryPage() {
                   Reintentar
                 </Button>
               </div>
-            ) : preview !== null ? (
-              <PreviewContent preview={preview} />
+            ) : shownPreview !== null ? (
+              // While it updates, the previous preview stays in place, dimmed and hidden from
+              // assistive technology, so the page keeps its size instead of jumping.
+              <div className="summary-preview-body" data-stale={isStale} inert={isStale}>
+                <PreviewContent preview={shownPreview} />
+              </div>
             ) : (
               <p className="text-muted">Cargando la vista previa…</p>
             )}

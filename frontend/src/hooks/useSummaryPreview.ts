@@ -29,7 +29,15 @@ export interface UseSummaryPreviewResult {
   setIncluded: (medicationId: number, included: boolean) => void;
   hasCategories: boolean;
   medications: SummaryMedicationChoice[];
+  /** The preview of the current selection; null while it updates. Generating needs it. */
   preview: SummaryPreview | null;
+  /**
+   * What the preview panel shows: the current preview or, while it updates, the last
+   * one, so the panel keeps its size instead of collapsing and moving the page.
+   */
+  shownPreview: SummaryPreview | null;
+  /** `shownPreview` belongs to a previous selection and is being replaced. */
+  isStale: boolean;
   isLoading: boolean;
   error: string | null;
   retry: () => void;
@@ -86,14 +94,19 @@ export function useSummaryPreview(): UseSummaryPreviewResult {
   }, []);
 
   const isCurrent = result !== null && result.for === selection && result.attempt === attempt;
+  const isLoading = hasCategories && !isCurrent;
+  const preview = isCurrent && result.error === null ? result.preview : null;
+  const shownPreview = !hasCategories ? null : isLoading ? result?.preview ?? null : preview;
   return {
     selection,
     setCategories,
     setIncluded,
     hasCategories,
     medications: hasCategories ? result?.preview?.medications ?? [] : [],
-    preview: isCurrent && result.error === null ? result.preview : null,
-    isLoading: hasCategories && !isCurrent,
+    preview,
+    shownPreview,
+    isStale: isLoading && shownPreview !== null,
+    isLoading,
     error: hasCategories && isCurrent ? result.error : null,
     retry,
   };

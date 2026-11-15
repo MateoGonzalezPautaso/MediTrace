@@ -1107,7 +1107,14 @@ body {
   .summary-columns { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.75rem; margin-top: 2rem; }
   .summary-panel { min-width: 0; padding: 1.5rem; border: 1px solid var(--color-agenda-border); border-radius: .75rem; background: var(--color-surface); }
   .summary-preview { border-top: 3px solid var(--color-focus); }
-  .summary-preview-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1rem; }
+  .summary-preview-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+  /* The status keeps its place: it fades in only if the update takes longer than 150 ms. */
+  .summary-preview-status { display: inline-flex; align-items: center; gap: .375rem; padding: .125rem .625rem; border-radius: 999px; background: var(--color-agenda-soft); color: var(--color-ink); font-size: .875rem; font-weight: 600; opacity: 0; transition: opacity 150ms ease-out; }
+  .summary-preview[aria-busy="true"] .summary-preview-status { opacity: 1; transition-delay: 150ms; }
+  .summary-preview-spinner { animation: summary-spin 900ms linear infinite; }
+  @keyframes summary-spin { to { transform: rotate(360deg); } }
+  .summary-preview-body { transition: opacity 150ms ease-out; }
+  .summary-preview-body[data-stale="true"] { opacity: .55; transition-delay: 150ms; }
   .summary-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   .summary-medications { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-agenda-border); }
   .summary-option { display: flex; min-height: 2.75rem; cursor: pointer; align-items: flex-start; gap: .75rem; }
@@ -1198,7 +1205,8 @@ body {
     .summary-detail-layout > .summary-accesses { grid-column: 2; grid-row: 2; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .summary-duration-option > span, .summary-access-chevron { transition: none; }
+    .summary-duration-option > span, .summary-access-chevron, .summary-preview-status, .summary-preview-body { transition: none; }
+    .summary-preview-spinner { animation: none; }
   }
   @container agenda-content (min-width: 52rem) {
     .summary-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 2rem; }

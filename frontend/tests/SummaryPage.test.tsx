@@ -183,11 +183,19 @@ describe('Preparar un resumen', () => {
     expect(sertralina).not.toBeChecked();
     expect(sertralina).toHaveFocus();
     expect(region).toHaveAttribute('aria-busy', 'true');
-    expect(within(region).queryByText('Sertralina Demo')).not.toBeInTheDocument();
+    // The previous preview keeps its place, so the page does not jump, but it is marked
+    // as stale, hidden from assistive technology and cannot be generated.
+    const stale = region.querySelector('[data-stale="true"]');
+    expect(stale).not.toBeNull();
+    expect(stale).toHaveAttribute('inert');
+    expect(within(stale as HTMLElement).getAllByText('Sertralina Demo').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Generar resumen' })).toBeDisabled();
     await waitFor(() => expect(lastSelection().excluded_medication_ids).toEqual([2]));
     resolvePreview(previewFor(lastSelection()));
     expect(await within(region).findAllByText('Enalapril Demo')).toHaveLength(2);
     expect(within(region).queryByText('Sertralina Demo')).not.toBeInTheDocument();
+    expect(region).toHaveAttribute('aria-busy', 'false');
+    expect(region.querySelector('[data-stale="true"]')).toBeNull();
     expect(within(region).getByText('20 realizadas · 1 omitida · 0 pospuestas · 3 sin registrar')).toBeInTheDocument();
 
     await user.click(sertralina);
