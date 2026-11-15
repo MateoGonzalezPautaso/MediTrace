@@ -42,3 +42,12 @@ Pruebas de creación, copia, email, validación y foco, Escape, consentimiento,
 StrictMode, vencimiento, reintento y axe: `tests/SummarySharing.test.tsx`.
 Contrato, trazabilidad, pruebas y QA visual pendiente en
 `docs/hu27-enlace-temporal.md`.
+
+## Revocar un enlace (HU28)
+
+`SummaryShareAccesses`, en el detalle de la versión, ofrece «Revocar enlace» en
+cada enlace vigente, con una confirmación en el lugar que empieza en «No,
+mantenerlo» y se cancela con Escape. `useSummaryShareAccesses.revoke` llama a
+`revokeSummaryShare` y marca el enlace como «Revocado» con su fecha, sin recargar
+la lista. Revocar no borra los accesos. Pruebas en `tests/SummarySharing.test.tsx`;
+contrato y decisiones en `docs/hu28-revocar-resumen.md`.

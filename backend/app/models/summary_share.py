@@ -3,6 +3,9 @@
 HU29: each successful read keeps the name the reader typed, so the owner can see
 when, and by whom according to the reader, a shared summary was opened. The name
 is self-declared and never verified; accesses are append-only for the owner.
+
+HU28: a link can be revoked before it expires. Revoking only sets ``revoked_at``:
+the link and its accesses stay, so the history of what was shared is kept.
 """
 
 import uuid
@@ -16,7 +19,13 @@ from app.db.base import Base
 
 class SummaryShareLink(Base):
     __tablename__ = "summary_share_links"
-    __table_args__ = (CheckConstraint("expires_at > created_at", name="ck_summary_share_expiry"),)
+    __table_args__ = (
+        CheckConstraint("expires_at > created_at", name="ck_summary_share_expiry"),
+        CheckConstraint(
+            "revoked_at IS NULL OR revoked_at >= created_at",
+            name="ck_summary_share_revoked_after_creation",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     summary_id: Mapped[uuid.UUID] = mapped_column(
@@ -26,6 +35,10 @@ class SummaryShareLink(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # When the owner revoked it (HU28); null while it was never revoked.
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
 
 
 # Long enough for a name and surname, short enough to stay a name.

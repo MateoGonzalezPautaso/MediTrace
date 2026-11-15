@@ -46,6 +46,7 @@ class AuditAction(StrEnum):
     SUMMARY_GENERATED = "summary_generated"
     SUMMARY_LINK_CREATED = "summary_link_created"
     SUMMARY_LINK_EMAILED = "summary_link_emailed"
+    SUMMARY_LINK_REVOKED = "summary_link_revoked"
     DATA_EXPORTED = "data_exported"
 
 

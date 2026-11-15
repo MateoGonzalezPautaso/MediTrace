@@ -705,6 +705,14 @@ o teclado manual. Pendientes y reproducción en `docs/hu27-enlace-temporal.md`.
 - **Solo lectura:** la sección no ofrece editar ni borrar y lo dice explícitamente. Tampoco muestra la URL: se ve una sola vez, al crear el enlace.
 - **Estilo:** reutiliza `summary-panel`, `summary-empty` y los tokens existentes; el borde izquierdo del enlace vigente usa `--color-focus`. No agrega animaciones.
 
+### Revocar un enlace compartido (HU28) — 15/11/2026
+
+- **Dónde:** en «Enlaces y accesos», al pie de cada enlace vigente, «Revocar enlace» (botón secundario compacto con ícono de enlace cortado). Los enlaces revocados o vencidos no tienen acciones.
+- **Confirmación en el lugar:** mismo patrón que «Revocar acceso» de HU23: un bloque con borde y fondo de peligro dentro del enlace, «¿Querés revocar el enlace N?», la consecuencia (quien lo tenga ya no puede abrirlo; los accesos se conservan; para volver a compartir hay que crear un enlace nuevo) y dos botones. El foco arranca en «No, mantenerlo»; Escape o «No, mantenerlo» cierran y devuelven el foco a «Revocar enlace». «Sí, revocar enlace» usa `--color-danger` y dice «Revocando…» mientras envía.
+- **Después de revocar:** la etiqueta pasa a «Revocado» (ícono de prohibido y texto, con el estilo apagado de «Vencido»), la segunda línea dice «Revocado el …» en lugar del vencimiento, el foco va al título del enlace y la región de estado de la sección anuncia «Revocaste el enlace N: ya no da acceso al resumen.». Los accesos siguen visibles. Si falla, un aviso de error dentro del enlace recibe el foco y el enlace sigue «Vigente».
+- **Estilo:** clases `summary-share-revoke` y `summary-share-confirmation`, con tokens existentes; sin animaciones.
+- **Verificación:** pruebas de Vitest con axe sin infracciones en la confirmación y después de revocar. No hubo revisión en navegador.
+
 ### Rediseño del detalle de una versión (`/resumenes/:id`) — 15/11/2026
 
 Auditoría con la skill UI UX Pro Max (lista de verificación y búsquedas puntuales) y la skill de frontend del proyecto. Problemas encontrados: el disparador «Crear enlace temporal» no cambiaba al abrirse, tres botones casi sinónimos («Crear enlace temporal», «Generar enlace», «Crear otro enlace»), el formulario de duración quedaba encima del resultado, el campo del enlace decía «(opcional)», la confirmación quedaba lejos de la acción y compartir estaba al pie de un documento de ancho completo.
