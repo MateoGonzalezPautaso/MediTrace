@@ -1131,6 +1131,19 @@ body {
   .summary-version-text { min-width: 0; }
   .summary-version-link { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.75rem; border-radius: .25rem; color: var(--color-focus); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
   .summary-detail-panel { margin-top: 1.75rem; }
+  /* Detail of a generated version: header with what it includes, the document, and
+     an aside to share it and see who opened its links (HU26, HU27, HU29). */
+  .summary-detail-header { display: flex; flex-direction: column; gap: .5rem; margin-top: 1.5rem; }
+  .summary-detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+  .summary-version-tag { display: inline-flex; align-items: center; min-height: 1.75rem; padding: .125rem .75rem; border-radius: 999px; background: var(--color-agenda-soft); color: var(--color-ink); font-size: .875rem; font-weight: 600; }
+  .summary-detail-meta { display: flex; align-items: flex-start; gap: .5rem; max-width: 46rem; color: var(--color-muted); font-size: .875rem; }
+  .summary-detail-meta > svg { margin-top: .125rem; }
+  .summary-detail-includes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin-top: .25rem; }
+  .summary-chip-list { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .summary-chip { padding: .25rem .75rem; border: 1px solid var(--color-agenda-border); border-radius: 999px; background: var(--color-surface); color: var(--color-ink); font-size: .875rem; white-space: nowrap; }
+  .summary-detail-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.5rem; margin-top: 1.75rem; }
+  .summary-detail-layout .summary-detail-panel { margin-top: 0; }
+
   /* HU27: sharing one version in three steps. */
   .summary-share-panel { border-top: 3px solid var(--color-focus); }
   .summary-share-panel-heading { display: flex; align-items: center; gap: .75rem; }
@@ -1178,6 +1191,12 @@ body {
   .summary-access:first-child { border-top: 0; }
   .summary-accesses-note { display: flex; align-items: flex-start; gap: .5rem; margin-top: 1rem; color: var(--color-muted); font-size: .8125rem; }
   .summary-accesses-note > svg { margin-top: .125rem; }
+  @container agenda-content (min-width: 64rem) {
+    .summary-detail-layout { grid-template-columns: minmax(0, 1fr) minmax(20rem, 26rem); grid-template-rows: auto 1fr; gap: 1.5rem 2rem; }
+    .summary-detail-layout > .summary-share-panel { grid-column: 2; grid-row: 1; }
+    .summary-detail-layout > .summary-detail-panel { grid-column: 1; grid-row: 1 / span 2; }
+    .summary-detail-layout > .summary-accesses { grid-column: 2; grid-row: 2; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .summary-duration-option > span, .summary-access-chevron { transition: none; }
   }

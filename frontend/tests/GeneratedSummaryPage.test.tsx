@@ -92,7 +92,11 @@ describe('Resumen generado', () => {
     await screen.findByText('Persona Sintética');
     expect(await screen.findByRole('heading', { level: 1, name: 'Resumen generado' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('Resumen generado | MediTrace'));
-    expect(screen.getByText(/Versión 4/)).toBeInTheDocument();
+    expect(screen.getByText('Versión 4')).toBeInTheDocument();
+    const includes = screen.getByRole('list', { name: 'Incluye' });
+    expect(within(includes).getAllByRole('listitem').map((item) => item.textContent))
+      .toEqual(['Tu nombre', 'Tratamientos activos', 'Registro de tomas']);
+    expect(screen.getByRole('button', { name: 'Crear enlace para compartir' })).toBeInTheDocument();
     expect(screen.getByText(/Esta es una copia del resumen tal como estaba en ese momento/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Volver a resúmenes' })).toHaveAttribute('href', '/resumenes');
     expect(screen.getByRole('link', { name: 'Compartir resumen' })).toHaveAttribute('aria-current', 'page');
