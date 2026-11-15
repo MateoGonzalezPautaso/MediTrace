@@ -9,6 +9,7 @@ import type { GeneratedSummary } from '../../types/summary';
 import { formatTimestamp } from '../../utils/date';
 import { parseUuidRouteId } from '../../utils/routeId';
 import { SummarySections } from './SummarySections';
+import { SummarySharePanel } from './SummarySharePanel';
 
 /** One immutable generated version (HU26): what it included, and when it was created. */
 export function GeneratedSummaryPage() {
@@ -113,6 +114,7 @@ function GeneratedSummaryDetail({ summary, headingRef }: {
           <SummarySections content={summary} />
         </div>
       </section>
+      <SummarySharePanel key={summary.id} summaryId={summary.id} />
     </>
   );
 }

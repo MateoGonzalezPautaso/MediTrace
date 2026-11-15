@@ -74,7 +74,7 @@ services:
       dockerfile: Dockerfile
     container_name: meditrace_frontend
     restart: unless-stopped
-    command: npm run dev -- --host
+    command: sh scripts/start.sh npm run dev -- --host
     volumes:
       - ./frontend:/app
       - /app/node_modules

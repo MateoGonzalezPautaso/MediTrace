@@ -154,3 +154,20 @@ Contrato y decisiones: [HU19](hu19-stock-automatico.md).
 ## Eliminación de cuenta (HU31)
 
 `user_data_service.delete_account` elimina el grafo personal y la auditoría identificable dentro de una transacción. `get_db` fija la conexión y mantiene un advisory lock PostgreSQL compartido durante toda la petición. `delete_own_account` arranca sin el lock y, recién después de validar el pedido y la contraseña, toma el exclusivo con `pg_try_advisory_lock` cada 50 ms: así esperar no hace esperar a nadie más (un lock exclusivo en cola sí lo haría) y, si en 15 s no se libera, responde `503`. `POST /medications/scan-photo` es la excepción (`UNPINNED_ROUTES`): solo lee el catálogo después de autenticar, así que no toma el lock y devuelve la conexión al pool (`release_connection`) mientras espera y corre el OCR, que puede tardar decenas de segundos. El scheduler usa el mismo `account_data_session`, de modo que los commits de reclamo no liberan la protección durante los envíos. La cuenta desaparece físicamente: bearer y refresh dejan de autorizar. El frontend descarta renovaciones tardías, limpia la sesión/push local y notifica otras pestañas sin persistir identificadores. Ver [HU31](hu31-eliminar-mis-datos.md).
+
+
+## Compartir una versión generada (HU27)
+
+`summary_share_service` crea capacidades temporales de lectura sobre HU26, sin
+regenerar el contenido. El router autentica al propietario al crear o enviar;
+la lectura pública valida el token, plazo, cuenta y consentimiento antes de
+registrar su acceso y retornar el snapshot. Usa el gate compartido de `get_db`,
+incluido el envío SMTP, para coordinarse con HU31. La auditoría conserva ids;
+el destinatario y el token en claro son transitorios.
+
+En frontend, `SummarySharePanel` y `useSummarySharing` manejan creación, copia y
+correo. `/resumen-compartido#TOKEN` usa `SharedSummaryPage`, `useSharedSummary` y
+un cliente HTTP sin interceptores de sesión. `SummarySections` conserva su uso
+privado y permite un título neutral para el nombre en la lectura pública.
+`MainLayout` solo agrega el título de la ruta pública; no cambia el encuadre de
+otras pantallas. Contrato y verificación: [HU27](hu27-enlace-temporal.md).

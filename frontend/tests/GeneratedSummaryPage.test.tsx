@@ -85,6 +85,7 @@ describe('Resumen generado', () => {
   it('shows the immutable version with its sections and metadata', async () => {
     const { container } = renderAt(`/resumenes/${SUMMARY_ID}`);
 
+    await screen.findByText('Persona Sintética');
     expect(await screen.findByRole('heading', { level: 1, name: 'Resumen generado' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('Resumen generado | MediTrace'));
     expect(screen.getByText(/Versión 4/)).toBeInTheDocument();

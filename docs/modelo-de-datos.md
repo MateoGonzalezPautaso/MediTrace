@@ -423,3 +423,17 @@ Reglas de corrección manual y transacciones: [HU19](hu19-stock-automatico.md).
 
 El downgrade a 0009 se rechaza si algún medicamento tiene stock informado; no
 descarta valores para volver al esquema anterior.
+
+
+## Enlaces temporales y accesos (HU27)
+
+Migración `0023_summary_share_links_and_access_records.py`: agrega
+`summary_share_links` y `summary_share_accesses`. El enlace pertenece a una versión
+inmutable mediante `summary_id` (FK CASCADE); guarda un UUID público de gestión,
+`token_hash` único de 64 caracteres, `created_at` y `expires_at`, ambas con zona.
+El check exige vencimiento posterior a la creación. La API exige 1–72 horas.
+
+Cada lectura autorizada inserta un acceso con UUID, `link_id` (FK CASCADE) y
+`accessed_at`; sin IP, identidad, destinatario ni secreto. No se guardan tokens en
+claro ni destinatarios del email. Borrar la cuenta borra versiones, enlaces y
+accesos, además de la auditoría identificable. Guía: [HU27](hu27-enlace-temporal.md).
