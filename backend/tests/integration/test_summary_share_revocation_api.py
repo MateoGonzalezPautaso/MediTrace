@@ -1,7 +1,8 @@
 """HU28: revoking a shared summary link before it expires.
 
 A revoked link stops giving access at once and answers like an expired one. The
-link and its accesses stay, and the revocation is audited.
+link and its accesses stay, the revocation is audited, and the owner can tell
+active, revoked and expired links apart.
 """
 
 from datetime import datetime, timedelta
@@ -179,3 +180,30 @@ async def test_revoking_one_link_leaves_the_others_of_the_version_working(
 
     assert (await client.post(OPEN, json=opening(revoked))).status_code == 404
     assert (await client.post(OPEN, json=opening(kept.json()))).status_code == 200
+
+
+async def test_the_owner_tells_active_revoked_and_expired_links_apart(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    headers, summary, active = await prepare(client)
+    revoked, expired = [
+        (
+            await client.post(links_path(summary), headers=headers, json={"expires_in_hours": 1})
+        ).json()
+        for _ in range(2)
+    ]
+    assert (await client.post(revoke_path(revoked), headers=headers)).status_code == 200
+    # Both 1-hour links are past their expiry now; the revoked one stays revoked.
+    monkeypatch.setattr(summary_share_service, "utc_now", lambda: FROZEN_NOW + timedelta(hours=1))
+
+    listed = (await client.get(links_path(summary), headers=headers)).json()
+
+    by_id = {item["id"]: item for item in listed}
+    assert {key: (item["status"], item["status_label"]) for key, item in by_id.items()} == {
+        active["id"]: ("active", "Vigente"),
+        revoked["id"]: ("revoked", "Revocado"),
+        expired["id"]: ("expired", "Vencido"),
+    }
+    assert instant(by_id[revoked["id"]]["revoked_at"]) == FROZEN_NOW
+    assert by_id[active["id"]]["revoked_at"] is None
+    assert by_id[expired["id"]]["revoked_at"] is None

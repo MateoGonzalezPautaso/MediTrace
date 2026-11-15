@@ -105,7 +105,12 @@ class ShareLinkWithAccessesRead(BaseModel):
     id: uuid.UUID
     created_at: datetime
     expires_at: datetime
-    status: Literal["active", "expired"]
+    revoked_at: datetime | None = Field(
+        description="Cuándo se revocó (HU28), en UTC; `null` si nunca se revocó."
+    )
+    status: Literal["active", "revoked", "expired"] = Field(
+        description="Vigente, revocado antes de vencer o vencido."
+    )
     status_label: str
     access_count: int
     accesses: list[ShareLinkAccessRead]
