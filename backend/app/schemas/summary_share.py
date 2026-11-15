@@ -71,6 +71,13 @@ class ShareEmailResult(BaseModel):
     sent: bool
 
 
+class ShareLinkRevoked(BaseModel):
+    """A link the owner revoked (HU28). The link and its accesses are kept."""
+
+    id: uuid.UUID
+    revoked_at: datetime = Field(description="Cuándo se revocó el enlace, en UTC.")
+
+
 class SharedSummaryRead(SummarySnapshot):
     version: int
     generated_at: datetime
