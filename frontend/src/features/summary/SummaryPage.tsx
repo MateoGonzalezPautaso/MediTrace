@@ -157,6 +157,10 @@ export function SummaryPage() {
                   Guardamos una copia de este resumen el {formatTimestamp(generated.generated_at)}. No cambia aunque después
                   edites tus medicamentos o tratamientos.
                 </p>
+                <Link to={`/resumenes/${generated.id}`} className="summary-version-link">
+                  Ver y compartir la versión {generated.version}
+                  <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                </Link>
               </Alert>
             </div>
           ) : null}
@@ -196,7 +200,10 @@ export function SummaryPage() {
                 {summaries.map((summary) => (
                   <li key={summary.id} className="summary-version">
                     <div className="summary-version-text">
-                      <p className="font-semibold">Versión {summary.version}</p>
+                      <p className="font-semibold">
+                      Versión {summary.version}
+                      {summary.id === generated?.id ? <span className="summary-new-tag">Nueva</span> : null}
+                    </p>
                       <p className="text-sm text-muted">{formatTimestamp(summary.generated_at)}</p>
                       <p className="mt-1 text-sm break-words">{categoryNames(summary.categories)}</p>
                     </div>

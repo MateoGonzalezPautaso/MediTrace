@@ -290,11 +290,13 @@ describe('Preparar un resumen', () => {
     await user.click(generate);
 
     expect(await screen.findByText('Versión 1 creada')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Ver y compartir la versión 1/ })).toHaveAttribute('href', `/resumenes/${SUMMARY_ID}`);
     expect(service.generateSummary).toHaveBeenCalledWith({
       categories: { ...NOTHING, personal_data: true }, excluded_medication_ids: [],
     });
     const versions = await screen.findByRole('region', { name: 'Versiones generadas' });
     expect(within(versions).getByText('Versión 1')).toBeInTheDocument();
+    expect(within(versions).getByText('Nueva')).toBeInTheDocument();
     expect(within(versions).getByRole('link', { name: /Ver resumen/ })).toHaveAttribute('href', `/resumenes/${SUMMARY_ID}`);
     expect(service.listSummaries).toHaveBeenCalledTimes(1);
   });

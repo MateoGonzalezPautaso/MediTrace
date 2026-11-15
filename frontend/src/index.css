@@ -1115,6 +1115,7 @@ body {
   @keyframes summary-spin { to { transform: rotate(360deg); } }
   .summary-preview-body { transition: opacity 150ms ease-out; }
   .summary-preview-body[data-stale="true"] { opacity: .55; transition-delay: 150ms; }
+  .summary-new-tag { display: inline-flex; margin-left: .5rem; padding: 0 .5rem; border-radius: 999px; background: var(--color-agenda-soft); color: var(--color-focus); font-size: .75rem; font-weight: 700; vertical-align: middle; }
   .summary-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
   .summary-medications { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--color-agenda-border); }
   .summary-option { display: flex; min-height: 2.75rem; cursor: pointer; align-items: flex-start; gap: .75rem; }
