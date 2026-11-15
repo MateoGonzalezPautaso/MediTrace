@@ -348,6 +348,7 @@ async def test_the_owner_sees_each_link_with_its_accesses_newest_first(
         "id",
         "created_at",
         "expires_at",
+        "revoked_at",
         "status",
         "status_label",
         "access_count",
@@ -355,6 +356,7 @@ async def test_the_owner_sees_each_link_with_its_accesses_newest_first(
     }
     assert listed[0]["access_count"] == 0 and listed[0]["accesses"] == []
     assert listed[1]["status"] == "active" and listed[1]["status_label"] == "Vigente"
+    assert listed[1]["revoked_at"] is None
     assert listed[1]["access_count"] == 2
     assert listed[1]["accesses"] == [
         {

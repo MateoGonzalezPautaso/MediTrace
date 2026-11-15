@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { extractErrorMessage } from '../services/errors';
-import { listSummaryShares } from '../services/summaryShareService';
+import { listSummaryShares, revokeSummaryShare } from '../services/summaryShareService';
 import type { SummaryShareLinkAccesses } from '../types/summaryShare';
 
 export interface UseSummaryShareAccessesResult {
@@ -9,9 +9,14 @@ export interface UseSummaryShareAccessesResult {
   isLoading: boolean;
   loadError: string | null;
   reload: () => void;
+  /** HU28: rejects with the API error, so the link can show it. */
+  revoke: (linkId: string) => Promise<void>;
 }
 
-/** The links of one generated version and their accesses (HU29). Read-only. */
+// The label the API gives a revoked link, so the list is right without reloading it.
+const REVOKED_LABEL = 'Revocado';
+
+/** The links of one generated version and their accesses (HU29), and revoking one (HU28). */
 export function useSummaryShareAccesses(summaryId: string): UseSummaryShareAccessesResult {
   const [links, setLinks] = useState<SummaryShareLinkAccesses[] | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -42,5 +47,12 @@ export function useSummaryShareAccesses(summaryId: string): UseSummaryShareAcces
     setReloadKey((current) => current + 1);
   }, []);
 
-  return { links, isLoading, loadError, reload };
+  const revoke = useCallback(async (linkId: string) => {
+    const { revoked_at } = await revokeSummaryShare(linkId);
+    setLinks((current) => current?.map((link) => (
+      link.id === linkId ? { ...link, status: 'revoked', status_label: REVOKED_LABEL, revoked_at } : link
+    )) ?? null);
+  }, []);
+
+  return { links, isLoading, loadError, reload, revoke };
 }

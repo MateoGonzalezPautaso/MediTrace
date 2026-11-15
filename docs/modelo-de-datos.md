@@ -1,6 +1,6 @@
 # Modelo de datos de MediTrace
 
-Tablas reales definidas en `backend/app/models/` al 09/11/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py`, `0017_caregiver_alerts.py`, `0018_dose_stock_deduction.py`, `0019_caregiver_access_revocation.py`, `0020_caregiver_invitation_code.py`, `0021_dose_treatment_same_user.py` y `0022_generated_summaries.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
+Tablas reales definidas en `backend/app/models/` al 15/11/2026. El esquema lo crean las migraciones de Alembic (`backend/alembic/versions/`: base `0001_baseline.py`, `0002_audit_events.py`, `0003_doses.py`, `0004_dose_registration.py`, `0005_dose_postponed_until.py`, `0006_dose_skip_reason.py`, `0007_reminders.py`, `0008_dose_fixed_medication.py`, `0009_as_needed_treatments_and_manual_doses.py`, `0010_shared_medication_catalog.py`, `0011_caregiver_links.py`, `0012_reminder_email_verification.py`, `0013_dose_indexes.py`, `0014_caregiver_permissions.py`, `0015_medication_stock.py`, `0016_low_stock_alerts.py`, `0017_caregiver_alerts.py`, `0018_dose_stock_deduction.py`, `0019_caregiver_access_revocation.py`, `0020_caregiver_invitation_code.py`, `0021_dose_treatment_same_user.py`, `0022_generated_summaries.py`, `0023_summary_share_links_and_access_records.py`, `0024_summary_share_access_viewer_name.py` y `0025_summary_share_link_revoked_at.py`), que el backend aplica al arrancar (`alembic upgrade head`). Un cambio en estos modelos va acompañado de su migración en el mismo PR (ver [`backend/AGENTS.md`](../backend/AGENTS.md#base-de-datos)).
 
 ## Nombres de restricciones e índices
 
@@ -370,8 +370,6 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
 
 ## Planificado
 
-Revocar un enlace (HU28) todavía no tiene columna en `summary_share_links`.
-
 El stock no tiene una tabla propia: son columnas de `medications` (HU18 y el umbral de HU20). El descuento de HU19 está en `doses.stock_deducted_quantity` y las alertas de HU20 en `stock_alerts`.
 
 ## HU17 Tratamientos según necesidad
@@ -444,3 +442,12 @@ escribe quien abre el enlace. Es nulo solo en los accesos anteriores a HU29; el
 check `ck_summary_share_access_viewer_name` rechaza un nombre vacío y la API
 exige de 2 a 80 caracteres normalizados. La persona dueña lo consulta, pero ningún
 endpoint lo modifica ni lo borra. Guía: [HU29](hu29-consultar-accesos.md).
+
+Migración `0025_summary_share_link_revoked_at.py` (HU28): agrega
+`summary_share_links.revoked_at` (`timestamptz`, nulable), cuándo la persona
+revocó el enlace; es nulo mientras nunca se revocó. El check
+`ck_summary_share_revoked_after_creation` exige que no sea anterior a
+`created_at`. Revocar no borra el enlace ni sus accesos: un enlace con
+`revoked_at` deja de abrir y se lista como revocado. El downgrade quita la
+columna, así que los enlaces revocados vuelven a abrir hasta su vencimiento.
+Guía: [HU28](hu28-revocar-resumen.md).

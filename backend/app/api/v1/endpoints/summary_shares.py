@@ -11,6 +11,7 @@ from app.schemas.summary_share import (
     ShareLinkCreate,
     ShareLinkEmail,
     ShareLinkRead,
+    ShareLinkRevoked,
     ShareLinkWithAccessesRead,
 )
 from app.services import summary_share_service
@@ -61,6 +62,20 @@ async def email_link(
         str(payload.recipient),
     )
     return ShareEmailResult(sent=True)
+
+
+@router.post("/summary-share-links/{link_id}/revoke", response_model=ShareLinkRevoked)
+async def revoke_link(
+    link_id: uuid.UUID,
+    db: DbSession,
+    user: CurrentUser,
+) -> ShareLinkRevoked:
+    """HU28: the link stops giving access before it expires; nothing is deleted.
+
+    Open without current consent, like cancelling a caregiver invitation: stopping
+    sharing has to be always possible.
+    """
+    return await summary_share_service.revoke_link(db, user, link_id)
 
 
 @router.post("/shared-summaries/open", response_model=SharedSummaryRead)
