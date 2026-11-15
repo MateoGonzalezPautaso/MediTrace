@@ -263,23 +263,28 @@ function Accesses({ id = 'synthetic-summary' }: { id?: string }) {
 }
 
 describe('HU29: accesses to the shared links of a version', () => {
-  it('lists each link with its status in text and when, and by whom, it was opened', async () => {
+  it('shows each link with a status label, its latest access and the full list on demand', async () => {
     vi.mocked(service.listSummaryShares).mockResolvedValue(LINKS);
+    const user = userEvent.setup();
     const { container } = render(<Accesses />);
     expect(await screen.findByText('2 enlaces, 2 accesos en total.')).toBeInTheDocument();
     expect(service.listSummaryShares).toHaveBeenCalledWith('synthetic-summary');
     const first = screen.getByRole('heading', { name: 'Enlace 2' }).closest('li') as HTMLElement;
     expect(within(first).getByText('Vigente')).toBeInTheDocument();
-    expect(within(first).getByText('2 accesos')).toBeInTheDocument();
+    expect(within(first).getByText('Último acceso')).toBeInTheDocument();
+    const latest = within(first).getByText('Último acceso').closest('p') as HTMLElement;
+    expect(latest).toHaveTextContent('Dra. Ana Ruiz Sintética');
+    expect(within(latest).getByText((_, node) => node?.tagName === 'TIME')).toHaveAttribute('dateTime', '2026-11-14T11:30:00Z');
+    await user.click(within(first).getByText('Ver los 2 accesos'));
     const accesses = within(first).getByRole('list', { name: /Accesos al enlace 2/ });
     const items = within(accesses).getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Dra. Ana Ruiz Sintética');
-    expect(within(items[0]).getByText((_, node) => node?.tagName === 'TIME')).toHaveAttribute('dateTime', '2026-11-14T11:30:00Z');
     expect(items[1]).toHaveTextContent('Sin nombre registrado');
     const second = screen.getByRole('heading', { name: 'Enlace 1' }).closest('li') as HTMLElement;
     expect(within(second).getByText('Vencido')).toBeInTheDocument();
     expect(within(second).getByText(/Venció el/)).toBeInTheDocument();
     expect(within(second).getByText('Nadie abrió este enlace antes de que venciera.')).toBeInTheDocument();
+    expect(within(second).queryByText(/Ver los/)).not.toBeInTheDocument();
     expect(screen.getByText(/Este registro no se puede modificar ni borrar/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Borrar|Eliminar|Editar/ })).not.toBeInTheDocument();
     expect(container.textContent).not.toContain(TOKEN);
@@ -296,7 +301,7 @@ describe('HU29: accesses to the shared links of a version', () => {
     const user = userEvent.setup(); render(<Accesses />);
     expect(await screen.findByText(/Falla sintética de accesos/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Actualizar' }));
-    expect(await screen.findByText('Dra. Ana Ruiz Sintética')).toBeInTheDocument();
+    expect(await screen.findByText('2 enlaces, 2 accesos en total.')).toBeInTheDocument();
     expect(screen.queryByText(/Falla sintética de accesos/)).not.toBeInTheDocument();
   });
 
