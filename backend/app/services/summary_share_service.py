@@ -90,7 +90,7 @@ async def _available_link(
     return row.SummaryShareLink, row.GeneratedSummary, row.User
 
 
-async def open_summary(db: AsyncSession, token: str) -> SharedSummaryRead:
+async def open_summary(db: AsyncSession, token: str, viewer_name: str) -> SharedSummaryRead:
     link, summary, _ = await _available_link(db, token)
     now = utc_now()
     try:
@@ -99,7 +99,8 @@ async def open_summary(db: AsyncSession, token: str) -> SharedSummaryRead:
         # ValidationError includes input values in its repr. Never let a corrupt
         # snapshot put health data into the unexpected-error logger.
         raise HTTPException(500, "No pudimos leer este resumen. Pedí una nueva versión.") from None
-    # Only successful reads are accesses. No IP, recipient, user agent or token.
+    # Only successful reads are accesses. No IP, recipient, user agent or token: just
+    # the instant and the name the reader typed (HU29), which is never verified.
     result = SharedSummaryRead(
         **content.model_dump(),
         version=summary.version,
@@ -107,7 +108,7 @@ async def open_summary(db: AsyncSession, token: str) -> SharedSummaryRead:
         expires_at=as_utc(link.expires_at),
         accessed_at=now,
     )
-    db.add(SummaryShareAccess(link_id=link.id, accessed_at=now))
+    db.add(SummaryShareAccess(link_id=link.id, accessed_at=now, viewer_name=viewer_name))
     await db.commit()
     return result
 
