@@ -3,13 +3,15 @@ import type { ButtonHTMLAttributes } from 'react';
 
 import { cn } from '../../utils/cn';
 
-type ButtonVariant = 'primary' | 'secondary';
+type ButtonVariant = 'primary' | 'secondary' | 'danger';
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
     'bg-blue-700 text-white hover:bg-blue-800 disabled:bg-slate-300 disabled:text-slate-600',
   secondary:
     'bg-white text-slate-900 ring-1 ring-control-border hover:bg-slate-100 disabled:text-slate-500',
+  danger:
+    'bg-red-700 text-white hover:bg-red-800 disabled:bg-slate-300 disabled:text-slate-600',
 };
 
 const BASE_CLASSES =
@@ -18,6 +20,8 @@ const BASE_CLASSES =
 const BRAND_VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary: 'bg-brand text-on-brand hover:bg-brand-hover disabled:bg-control-border disabled:text-surface',
   secondary: 'bg-surface text-ink ring-control-border hover:bg-canvas disabled:text-muted',
+  // Irreversible actions only (e.g. deleting the account).
+  danger: 'bg-danger text-on-brand hover:bg-danger/90 disabled:bg-control-border disabled:text-surface',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
