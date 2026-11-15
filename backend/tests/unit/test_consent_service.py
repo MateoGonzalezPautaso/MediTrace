@@ -67,9 +67,7 @@ async def _seed_grant(
     user_id: uuid.UUID | None = None,
     policy_version: str = POLICY_VERSION,
 ) -> ConsentRecord:
-    return await _persist(
-        db, build_grant(user_id or await _new_user_id(db), policy_version)
-    )
+    return await _persist(db, build_grant(user_id or await _new_user_id(db), policy_version))
 
 
 # --- AC2 and AC3: the acceptance has to be explicit and has to be the current one ---
@@ -104,13 +102,9 @@ def test_validate_registration_consent_rejects_an_outdated_version() -> None:
 def test_validate_registration_consent_refuses_before_the_version_check() -> None:
     """A refusal must not be rescued by also sending a valid version."""
     with pytest.raises(RequestValidationError) as error:
-        validate_registration_consent(
-            _grant(granted=False, policy_version=OTHER_VERSION)
-        )
+        validate_registration_consent(_grant(granted=False, policy_version=OTHER_VERSION))
 
-    assert [issue["loc"] for issue in error.value.errors()] == [
-        ("body", "consent", "granted")
-    ]
+    assert [issue["loc"] for issue in error.value.errors()] == [("body", "consent", "granted")]
 
 
 def test_the_granted_field_has_no_default() -> None:
@@ -191,8 +185,16 @@ async def test_a_revocation_wins_over_the_grant_it_cancels(
     assert status_.revocation.revoked_record_id == grant.id
 
 
-async def test_a_later_grant_reinstates_the_consent(db_session: AsyncSession) -> None:
+async def test_a_later_grant_reinstates_the_consent(
+    db_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Re-granting after a revocation must bring the state back."""
+    # Make "later" explicit: Windows can return the same wall-clock instant for
+    # consecutive writes, leaving their order to unrelated random UUIDs.
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    instants = iter(start + timedelta(seconds=offset) for offset in range(3))
+    monkeypatch.setattr("app.services.consent_service._utc_now", lambda: next(instants))
     user_id = await _new_user_id(db_session)
     grant = await _seed_grant(db_session, user_id)
     await _persist(db_session, build_revocation(grant))

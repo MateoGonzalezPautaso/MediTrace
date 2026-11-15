@@ -11,12 +11,12 @@ import { formatFrequency, formatPeriod, formatQuantity } from '../../utils/treat
  * The sections a summary includes, in the order the server sends them. The live
  * preview and a generated version use the same composition.
  */
-export function SummarySections({ content }: { content: SummaryContent }) {
+export function SummarySections({ content, shared = false }: { content: SummaryContent; shared?: boolean }) {
   const truncated = (category: SummaryCategory) => content.truncated_sections.includes(category);
   return (
     <>
       {content.personal_data !== null ? (
-        <PreviewSection id="resumen-nombre" icon={UserRound} title="Tu nombre">
+        <PreviewSection id="resumen-nombre" icon={UserRound} title={shared ? 'Nombre' : 'Tu nombre'}>
           <p className="break-words">{content.personal_data.full_name}</p>
         </PreviewSection>
       ) : null}

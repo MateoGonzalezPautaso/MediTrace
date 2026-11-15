@@ -17,10 +17,10 @@ export function ReadingPreferences() {
   }
 
   return (
-    <section className="privacy-card" aria-labelledby="reading-title">
-      <h2 id="reading-title" className="privacy-card-title">Lectura y accesibilidad</h2>
-      <p className="mt-3 text-sm text-muted">Estos ajustes se aplican a todas las pantallas de MediTrace en este navegador. No se guardan en tu cuenta.</p>
-      <form className="mt-5 flex flex-col gap-5" onSubmit={handleSubmit}>
+    // The group around this card (PrivacyPage) says that these settings belong to
+    // this browser and not to the account.
+    <div className="privacy-card">
+      <form className="privacy-block flex flex-col gap-5" onSubmit={handleSubmit}>
         <div>
           <label htmlFor="reading-size" className="block font-semibold">Tamaño de texto</label>
           <select id="reading-size" className="privacy-select mt-2" value={preferences.textSize} aria-describedby="reading-size-hint"
@@ -43,14 +43,18 @@ export function ReadingPreferences() {
             }} />
           <span className="font-semibold">Contraste reforzado</span>
         </label>
-        <p className="text-sm text-muted">Los estados incluyen texto e íconos; no dependen solo del color.</p>
-        <div><Button type="submit" appearance="brand" variant="secondary">Guardar preferencias</Button></div>
-        <p role="status" className="text-sm font-semibold text-focus">{feedback}</p>
+        <div className="flex flex-col items-start gap-2">
+          <Button type="submit" appearance="brand" variant="secondary">Guardar preferencias</Button>
+          <p role="status" className="text-sm font-semibold text-focus">{feedback}</p>
+        </div>
       </form>
-      <div className="privacy-info mt-5">
-        <h3 className="font-semibold">Navegación con teclado</h3>
-        <p className="mt-1 text-sm">Usá Tab para recorrer los controles y Enter o Espacio para activarlos. El contorno indica dónde está el foco.</p>
+      <div className="privacy-block flex flex-col gap-2 text-sm text-muted">
+        <p>Los estados incluyen texto e íconos; no dependen solo del color.</p>
+        <p>
+          <span className="font-semibold text-ink">Navegación con teclado:</span> usá Tab para recorrer
+          los controles y Enter o Espacio para activarlos. El contorno indica dónde está el foco.
+        </p>
       </div>
-    </section>
+    </div>
   );
 }

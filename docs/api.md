@@ -1,5 +1,45 @@
 # API de MediTrace
 
+## Enlaces temporales de resúmenes (HU27)
+
+| Método | Ruta | Acceso | Resultado |
+|---|---|---|---|
+| POST | `/summaries/{id}/share-links` | Propietario, consentimiento vigente | `201` con `{id, created_at, expires_at, url, email_available}` |
+| POST | `/summary-share-links/{id}/email` | Propietario, consentimiento vigente | `200` `{sent: true}` tras aceptación SMTP |
+| POST | `/shared-summaries/open` | Público con token y nombre | `200` snapshot de solo lectura, versión, `generated_at`, `expires_at`, `accessed_at` |
+| GET | `/summaries/{id}/share-links` | Propietario, sin exigir consentimiento | `200` enlaces de la versión con sus accesos (HU29) |
+
+Creación: `{expires_in_hours: 24}`, entero de 1 a 72. Correo: `{token, recipient}`.
+Lectura: `{token, viewer_name}`. El secreto va en el fragmento de `/resumen-compartido#TOKEN`
+y en cuerpos POST, nunca en rutas API. Se devuelve una sola vez en la creación.
+No se adjunta ni incluye una copia del resumen en el correo.
+
+Rechazos: `401` sin sesión en creación/correo; `403 consent_required`; `404` por
+recurso ajeno, token desconocido/vencido o cuenta no disponible; `422` de campos;
+`429` por límite de intentos; `503` sin SMTP y `502` ante fallo de envío. Los
+errores de correo conservan el enlace. Todas estas respuestas llevan `no-store`.
+La lectura pública registra solo fecha/hora de peticiones autorizadas y retorna
+la versión guardada de HU26. No devuelve selección ni ids de cuenta/resumen.
+Contrato, límites, consentimiento y trazabilidad: [HU27](hu27-enlace-temporal.md).
+
+**Accesos (HU29).** `viewer_name` es obligatorio al abrir: el servidor quita los
+espacios de los extremos, deja uno solo entre palabras y exige de 2 a 80
+caracteres, sin caracteres de control ni de formato invisibles. Un nombre inválido
+responde `422` en `["body", "viewer_name"]` y no registra el acceso. Se guarda junto
+a `accessed_at`; no se verifica, no se devuelve en la lectura pública y no va a la
+auditoría ni a los logs.
+
+`GET /summaries/{id}/share-links` devuelve los enlaces de una versión propia, el
+más nuevo primero: `{id, created_at, expires_at, status, status_label,
+access_count, accesses}`. `status` es `active` («Vigente») o `expired`
+(«Vencido»), calculado en el servidor. `accesses` lista `{accessed_at,
+viewer_name}`, el más reciente primero; `viewer_name` es `null` en los accesos
+registrados antes de HU29. No devuelve la URL, el token ni su huella: el enlace
+completo se muestra una sola vez, al crearlo. Una versión ajena o inexistente
+responde `404`. Leer no exige consentimiento vigente, como el resto de los
+resúmenes. No existe ningún endpoint para editar o borrar accesos: solo los borra
+la eliminación de la cuenta (HU31). Guía: [HU29](hu29-consultar-accesos.md).
+
 Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado; `/docs`, `/redoc` y `/openapi.json` solo se publican con `ENVIRONMENT=development`). Este documento resume el contrato al 05/11/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
 
 ## Convenciones

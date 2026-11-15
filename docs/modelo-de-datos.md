@@ -370,7 +370,7 @@ Registro de los inicios de sesión y de las acciones relevantes sobre cada cuent
 
 ## Planificado
 
-Los enlaces temporales y el registro de accesos a resúmenes (HU27–HU29) todavía no tienen tabla. Se agregarán en `app/models/summary.py`, que ya contiene `GeneratedSummary` (HU26), o como columnas nuevas de `generated_summaries`.
+Revocar un enlace (HU28) todavía no tiene columna en `summary_share_links`.
 
 El stock no tiene una tabla propia: son columnas de `medications` (HU18 y el umbral de HU20). El descuento de HU19 está en `doses.stock_deducted_quantity` y las alertas de HU20 en `stock_alerts`.
 
@@ -423,3 +423,24 @@ Reglas de corrección manual y transacciones: [HU19](hu19-stock-automatico.md).
 
 El downgrade a 0009 se rechaza si algún medicamento tiene stock informado; no
 descarta valores para volver al esquema anterior.
+
+
+## Enlaces temporales y accesos (HU27)
+
+Migración `0023_summary_share_links_and_access_records.py`: agrega
+`summary_share_links` y `summary_share_accesses`. El enlace pertenece a una versión
+inmutable mediante `summary_id` (FK CASCADE); guarda un UUID público de gestión,
+`token_hash` único de 64 caracteres, `created_at` y `expires_at`, ambas con zona.
+El check exige vencimiento posterior a la creación. La API exige 1–72 horas.
+
+Cada lectura autorizada inserta un acceso con UUID, `link_id` (FK CASCADE) y
+`accessed_at`; sin IP, identidad, destinatario ni secreto. No se guardan tokens en
+claro ni destinatarios del email. Borrar la cuenta borra versiones, enlaces y
+accesos, además de la auditoría identificable. Guía: [HU27](hu27-enlace-temporal.md).
+
+Migración `0024_summary_share_access_viewer_name.py` (HU29): agrega
+`summary_share_accesses.viewer_name` (`varchar(80)`, nulable), el nombre que
+escribe quien abre el enlace. Es nulo solo en los accesos anteriores a HU29; el
+check `ck_summary_share_access_viewer_name` rechaza un nombre vacío y la API
+exige de 2 a 80 caracteres normalizados. La persona dueña lo consulta, pero ningún
+endpoint lo modifica ni lo borra. Guía: [HU29](hu29-consultar-accesos.md).

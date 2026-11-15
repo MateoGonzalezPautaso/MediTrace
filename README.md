@@ -62,6 +62,12 @@ Proyecto del Grupo 05 para la materia Gestión del Desarrollo de Sistemas Inform
 
 Las migraciones se aplican solas: después de traer cambios con migraciones nuevas, alcanza con `docker compose up --build`. El contenedor del backend corre `scripts/start.sh`, que ejecuta `alembic upgrade head` y después levanta la API.
 
+El frontend también verifica sus dependencias al arrancar: `scripts/start.sh`
+compara `package.json` y `package-lock.json` con la huella guardada en el volumen
+de `node_modules`. Si cambian o el volumen es anterior a esta verificación, corre
+`npm ci` antes de iniciar Vite. Así un pull no conserva versiones incompatibles
+de React o de los íconos aunque el volumen se reutilice.
+
 > [!WARNING]
 > **Paso único si tu base de desarrollo es anterior a Alembic.** Si la creaste antes de que el proyecto tuviera migraciones, el backend no arranca hasta hacer una de estas dos cosas:
 >

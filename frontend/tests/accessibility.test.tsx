@@ -292,7 +292,7 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     await user.click(screen.getByRole('button', { name: /revocar el consentimiento/i }));
     await screen.findByRole('heading', { name: /revocar el consentimiento/i });
     // Audited with the consequences already on screen, before confirming (HU03).
-    await screen.findByRole('heading', { level: 3, name: 'Si revocás tu consentimiento' });
+    await screen.findByRole('heading', { level: 4, name: 'Si revocás tu consentimiento' });
 
     await audit(container);
   });

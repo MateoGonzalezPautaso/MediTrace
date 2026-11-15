@@ -21,8 +21,17 @@ const INCLUDED_DATA = [
   'Tus decisiones de consentimiento y la actividad de tu cuenta.',
 ];
 
-export function ExportDataSection() {
+interface ExportDataSectionProps {
+  /**
+   * Grows each time another part of the page asks to open this step (the
+   * «Exportar mis datos primero» shortcut of the account deletion).
+   */
+  openRequest?: number;
+}
+
+export function ExportDataSection({ openRequest = 0 }: ExportDataSectionProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [handledRequest, setHandledRequest] = useState(openRequest);
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,6 +46,16 @@ export function ExportDataSection() {
   const busy = useRef(false);
   const restoreFocus = useRef(false);
 
+  // Adjusting state while rendering (instead of in an effect) opens the step in
+  // the same render; the effect below then moves the focus to its heading.
+  if (openRequest !== handledRequest) {
+    setHandledRequest(openRequest);
+    if (!isOpen) {
+      setDownloadedFile(null);
+      setIsOpen(true);
+    }
+  }
+
   // Al cerrar con Cancelar o Escape el foco vuelve al botón que abrió el paso.
   useEffect(() => {
     if (!isOpen && restoreFocus.current) {
@@ -47,7 +66,7 @@ export function ExportDataSection() {
 
   useEffect(() => {
     if (isOpen) heading.current?.focus();
-  }, [isOpen]);
+  }, [isOpen, handledRequest]);
 
   // Un rechazo apunta al campo de la contraseña o, si no, al aviso de error.
   useEffect(() => {
