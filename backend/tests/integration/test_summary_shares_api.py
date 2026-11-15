@@ -278,6 +278,10 @@ async def test_a_corrupt_snapshot_never_leaks_values_to_logs_or_registers_access
     assert await count_accesses(db_session) == 0
 
 
+def links_path(summary: dict) -> str:
+    return f"/api/v1/summaries/{summary['id']}/share-links"
+
+
 @pytest.mark.parametrize(
     "name",
     [None, "", "   ", "A", "x" * 81, "Ana\u0000Ruiz", "Ana‮Ruiz", 12, ["Ana"]],
@@ -314,3 +318,111 @@ async def test_the_name_is_normalized_and_kept_with_the_access(
     assert (await client.post(OPEN, json=opening(link, "x" * 80))).status_code == 200
     events = (await db_session.scalars(select(AuditEvent))).all()
     assert "Ana Ruiz" not in repr([event.__dict__ for event in events]) + caplog.text
+
+
+async def test_the_owner_sees_each_link_with_its_accesses_newest_first(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers, summary, first = await prepare(client, 2)
+    monkeypatch.setattr(
+        summary_share_service, "utc_now", lambda: FROZEN_NOW + timedelta(minutes=10)
+    )
+    second = (
+        await client.post(links_path(summary), headers=headers, json={"expires_in_hours": 72})
+    ).json()
+    for minutes, name in ((20, "Dra. Ana Ruiz"), (50, "Juan Pérez")):
+        monkeypatch.setattr(
+            summary_share_service,
+            "utc_now",
+            lambda minutes=minutes: FROZEN_NOW + timedelta(minutes=minutes),
+        )
+        assert (await client.post(OPEN, json=opening(first, name))).status_code == 200
+
+    response = await client.get(links_path(summary), headers=headers)
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    listed = response.json()
+    assert [item["id"] for item in listed] == [second["id"], first["id"]]
+    assert set(listed[0]) == {
+        "id",
+        "created_at",
+        "expires_at",
+        "status",
+        "status_label",
+        "access_count",
+        "accesses",
+    }
+    assert listed[0]["access_count"] == 0 and listed[0]["accesses"] == []
+    assert listed[1]["status"] == "active" and listed[1]["status_label"] == "Vigente"
+    assert listed[1]["access_count"] == 2
+    assert listed[1]["accesses"] == [
+        {
+            "accessed_at": (FROZEN_NOW + timedelta(minutes=50)).isoformat().replace("+00:00", "Z"),
+            "viewer_name": "Juan Pérez",
+        },
+        {
+            "accessed_at": (FROZEN_NOW + timedelta(minutes=20)).isoformat().replace("+00:00", "Z"),
+            "viewer_name": "Dra. Ana Ruiz",
+        },
+    ]
+    assert token(first) not in response.text and token(second) not in response.text
+
+    monkeypatch.setattr(summary_share_service, "utc_now", lambda: FROZEN_NOW + timedelta(hours=2))
+    expired = (await client.get(links_path(summary), headers=headers)).json()
+    assert expired[1]["status"] == "expired" and expired[1]["status_label"] == "Vencido"
+    assert expired[1]["access_count"] == 2
+    assert expired[0]["status"] == "active"
+
+
+async def test_accesses_recorded_before_names_were_asked_are_listed_without_one(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    headers, summary, link = await prepare(client)
+    stored = await db_session.scalar(select(SummaryShareLink))
+    assert stored is not None
+    db_session.add(SummaryShareAccess(link_id=stored.id, accessed_at=FROZEN_NOW))
+    await db_session.commit()
+    listed = (await client.get(links_path(summary), headers=headers)).json()
+    assert listed[0]["accesses"][0]["viewer_name"] is None
+
+
+async def test_only_the_owner_reads_the_accesses_even_without_current_consent(
+    client: AsyncClient,
+) -> None:
+    headers, summary, link = await prepare(client)
+    assert (await client.post(OPEN, json=opening(link))).status_code == 200
+    other = await register(client, email="other.synthetic@example.com")
+    path = links_path(summary)
+    assert (await client.get(path)).status_code == 401
+    assert (await client.get(path, headers=other)).status_code == 404
+    missing = "/api/v1/summaries/00000000-0000-4000-8000-000000000000/share-links"
+    assert (await client.get(missing, headers=headers)).status_code == 404
+    assert (await client.get("/api/v1/summaries/x/share-links", headers=headers)).status_code == 422
+    assert (
+        await client.post("/api/v1/consent/revoke", headers=headers, json={})
+    ).status_code == 200
+    response = await client.get(path, headers=headers)
+    assert response.status_code == 200
+    assert response.json()[0]["access_count"] == 1
+
+
+async def test_the_owner_cannot_edit_or_delete_the_accesses(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    headers, summary, link = await prepare(client)
+    assert (await client.post(OPEN, json=opening(link))).status_code == 200
+    path = links_path(summary)
+    for method in ("PUT", "PATCH", "DELETE"):
+        response = await client.request(method, path, headers=headers, json=[])
+        assert response.status_code == 405, method
+    for method in ("PUT", "PATCH", "DELETE"):
+        response = await client.request(
+            method, f"/api/v1/summary-share-links/{link['id']}", headers=headers, json={}
+        )
+        assert response.status_code in (404, 405), method
+    access = await db_session.scalar(select(SummaryShareAccess))
+    assert access is not None and access.viewer_name == VIEWER
+    assert await count_accesses(db_session) == 1

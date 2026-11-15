@@ -2,7 +2,7 @@ import re
 import unicodedata
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
 
@@ -76,3 +76,29 @@ class SharedSummaryRead(SummarySnapshot):
     generated_at: datetime
     expires_at: datetime
     accessed_at: datetime
+
+
+class ShareLinkAccessRead(BaseModel):
+    """One successful read of a shared link (HU29): when, and the name typed."""
+
+    accessed_at: datetime
+    viewer_name: str | None = Field(
+        description=(
+            "Nombre que escribió quien abrió el enlace; `null` en accesos anteriores a HU29."
+        )
+    )
+
+
+class ShareLinkWithAccessesRead(BaseModel):
+    """A link of one version and its accesses, newest first (HU29).
+
+    Never includes the secret or its hash: the full link is shown only on creation.
+    """
+
+    id: uuid.UUID
+    created_at: datetime
+    expires_at: datetime
+    status: Literal["active", "expired"]
+    status_label: str
+    access_count: int
+    accesses: list[ShareLinkAccessRead]
