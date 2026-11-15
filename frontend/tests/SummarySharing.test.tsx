@@ -55,90 +55,120 @@ function owner() {
   return render(<MemoryRouter><SummarySharePanel summaryId="synthetic-summary" /></MemoryRouter>);
 }
 
+async function startSharing(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Crear enlace para compartir' }));
+}
+
+async function createLink(user: ReturnType<typeof userEvent.setup>) {
+  await startSharing(user);
+  await user.click(screen.getByRole('button', { name: 'Crear enlace' }));
+  return screen.findByRole('textbox', { name: 'Enlace para compartir' });
+}
+
 describe('HU27: sharing a generated version', () => {
-  it('creates a link without emailing and supports copying and explicit email', async () => {
+  it('replaces each step with the next one, creates a 24 h link, copies it and emails it on request', async () => {
     const user = userEvent.setup();
     const { container } = owner();
-    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
-    expect(screen.getByLabelText(/Duración del enlace/)).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    await startSharing(user);
+    expect(screen.queryByRole('button', { name: 'Crear enlace para compartir' })).not.toBeInTheDocument();
+    const day = screen.getByRole('radio', { name: '24 horas' });
+    expect(day).toBeChecked();
+    expect(day).toHaveFocus();
+    expect((await axe(container)).violations).toEqual([]);
+    await user.click(screen.getByRole('button', { name: 'Crear enlace' }));
     expect(service.createSummaryShare).toHaveBeenCalledWith('synthetic-summary', 24);
-    expect(await screen.findByLabelText(/Enlace temporal/)).toHaveValue(LINK.url);
+    const url = await screen.findByRole('textbox', { name: 'Enlace para compartir' });
+    expect(url).toHaveValue(LINK.url);
+    expect(url).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Enlace listo' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '24 horas' })).not.toBeInTheDocument();
     expect(service.emailSummaryShare).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'Copiar enlace' }));
+    await user.click(screen.getByRole('button', { name: 'Copiar' }));
     expect(await navigator.clipboard.readText()).toBe(LINK.url);
-    await user.type(screen.getByLabelText(/Email de destino/), 'synthetic@example.com');
+    expect(screen.getByRole('button', { name: 'Copiado' })).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/O enviarlo por email/), 'synthetic@example.com');
     await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
     expect(service.emailSummaryShare).toHaveBeenCalledWith(LINK, 'synthetic@example.com');
-    expect(await screen.findByText('Correo enviado con el enlace temporal.')).toBeInTheDocument();
-    await user.type(screen.getByLabelText(/Email de destino/), '.otro');
-    expect(screen.queryByText('Correo enviado con el enlace temporal.')).not.toBeInTheDocument();
+    expect(await screen.findByText('Correo enviado.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/O enviarlo por email/), '.otro');
+    expect(screen.queryByText('Correo enviado.')).not.toBeInTheDocument();
     expect((await axe(container)).violations).toEqual([]);
   });
 
-  it('validates expiration and recipient without losing the link', async () => {
+  it('offers quick durations and validates a custom one before creating', async () => {
     const user = userEvent.setup(); owner();
-    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
+    await startSharing(user);
+    await user.click(screen.getByRole('radio', { name: /72 horas/ }));
+    await user.click(screen.getByRole('button', { name: 'Crear enlace' }));
+    expect(service.createSummaryShare).toHaveBeenLastCalledWith('synthetic-summary', 72);
+    await screen.findByRole('heading', { name: 'Enlace listo' });
+    await user.click(screen.getByRole('button', { name: 'Crear otro enlace' }));
+    expect(screen.getByRole('radio', { name: '24 horas' })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: 'Otra' }));
     const hours = screen.getByLabelText(/Duración del enlace/);
+    expect(hours).toHaveFocus();
     await user.clear(hours); await user.type(hours, '73');
-    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
-    expect(hours).toHaveFocus(); expect(service.createSummaryShare).not.toHaveBeenCalled();
-    await user.clear(hours); await user.type(hours, '72');
-    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
-    await screen.findByLabelText(/Enlace temporal/);
-    await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
-    expect(screen.getByLabelText(/Email de destino/)).toHaveFocus();
-    expect(service.emailSummaryShare).not.toHaveBeenCalled();
-    expect(screen.getByLabelText(/Enlace temporal/)).toHaveValue(LINK.url);
+    await user.click(screen.getByRole('button', { name: 'Crear enlace' }));
+    expect(hours).toHaveFocus();
+    expect(hours).toHaveAttribute('aria-invalid', 'true');
+    expect(service.createSummaryShare).toHaveBeenCalledTimes(1);
+    await user.clear(hours); await user.type(hours, '5');
+    await user.click(screen.getByRole('button', { name: 'Crear enlace' }));
+    expect(service.createSummaryShare).toHaveBeenLastCalledWith('synthetic-summary', 5);
   });
 
   it('preserves the link on email failure and allows retry without another creation', async () => {
     const user = userEvent.setup(); owner();
     vi.mocked(service.emailSummaryShare).mockRejectedValueOnce(failure('Falla sintética de correo'));
-    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
-    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
-    await user.type(await screen.findByLabelText(/Email de destino/), 'synthetic@example.com');
+    const url = await createLink(user);
+    await user.type(screen.getByLabelText(/O enviarlo por email/), 'synthetic@example.com');
     await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
     await screen.findByText(/Falla sintética de correo/);
-    expect(screen.getByLabelText(/Enlace temporal/)).toHaveValue(LINK.url);
+    expect(url).toHaveValue(LINK.url);
     await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
-    await screen.findByText('Correo enviado con el enlace temporal.');
+    await screen.findByText('Correo enviado.');
     expect(service.createSummaryShare).toHaveBeenCalledTimes(1);
     expect(service.emailSummaryShare).toHaveBeenCalledTimes(2);
   });
 
-  it('explains unavailable SMTP and closes with Escape returning focus', async () => {
+  it('explains unavailable SMTP and returns focus to the start with Escape or «Listo»', async () => {
     vi.mocked(service.createSummaryShare).mockResolvedValue({ ...LINK, email_available: false });
     const user = userEvent.setup(); owner();
-    const opener = screen.getByRole('button', { name: 'Crear enlace temporal' });
-    await user.click(opener); await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
-    await screen.findByText(/El envío de correo no está configurado/);
+    await createLink(user);
+    expect(screen.getByText(/El envío por email no está configurado/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Enviar enlace por email' })).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
-    expect(opener).toHaveFocus(); expect(opener).toHaveAttribute('aria-expanded', 'false');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Crear enlace para compartir' })).toHaveFocus());
+    await createLink(user);
+    await user.click(screen.getByRole('button', { name: 'Listo' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Crear enlace para compartir' })).toHaveFocus());
+    await startSharing(user);
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Crear enlace para compartir' })).toHaveFocus());
+    expect(service.createSummaryShare).toHaveBeenCalledTimes(2);
   });
 
   it('focuses a recipient validation error from the server and retains the URL', async () => {
     vi.mocked(service.emailSummaryShare).mockRejectedValueOnce({ isAxiosError: true,
       response: { status: 422, data: { detail: [{ loc: ['body', 'recipient'], msg: 'Revisá este email.', type: 'value_error' }] } } });
     const user = userEvent.setup(); owner();
-    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
-    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
-    const recipient = await screen.findByLabelText(/Email de destino/);
+    const url = await createLink(user);
+    const recipient = screen.getByLabelText(/O enviarlo por email/);
     await user.type(recipient, 'synthetic@example.com');
     await user.click(screen.getByRole('button', { name: 'Enviar enlace por email' }));
     await waitFor(() => expect(recipient).toHaveFocus());
     expect(recipient).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getByLabelText(/Enlace temporal/)).toHaveValue(LINK.url);
+    expect(url).toHaveValue(LINK.url);
   });
 
   it('offers consent recovery after a rejected creation', async () => {
     vi.mocked(service.createSummaryShare).mockRejectedValueOnce({ isAxiosError: true,
       response: { status: 403, data: { detail: 'Revisá las condiciones.', code: 'consent_required' } } });
     const user = userEvent.setup(); owner();
-    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
-    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    await startSharing(user);
+    await user.click(screen.getByRole('button', { name: 'Crear enlace' }));
     expect(await screen.findByRole('link', { name: /Privacidad y consentimiento/ })).toHaveAttribute('href', '/privacidad');
+    expect(screen.getByRole('button', { name: 'Crear enlace' })).toBeInTheDocument();
   });
 });
 
@@ -274,9 +304,7 @@ describe('HU29: accesses to the shared links of a version', () => {
     const onLinkCreated = vi.fn();
     const user = userEvent.setup();
     render(<MemoryRouter><SummarySharePanel summaryId="synthetic-summary" onLinkCreated={onLinkCreated} /></MemoryRouter>);
-    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
-    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
-    await screen.findByLabelText(/Enlace temporal/);
+    await createLink(user);
     expect(onLinkCreated).toHaveBeenCalledTimes(1);
   });
 });
