@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
@@ -7,11 +7,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { SummarySharePanel } from '../src/features/summary/SummarySharePanel';
 import { SharedSummaryPage } from '../src/features/summary/SharedSummaryPage';
+import { SummaryShareAccesses } from '../src/features/summary/SummaryShareAccesses';
+import { useSummaryShareAccesses } from '../src/hooks/useSummaryShareAccesses';
 import * as service from '../src/services/summaryShareService';
-import type { SharedSummary, SummaryShareLink } from '../src/types/summaryShare';
+import type { SharedSummary, SummaryShareLink, SummaryShareLinkAccesses } from '../src/types/summaryShare';
 
 vi.mock('../src/services/summaryShareService', () => ({
-  createSummaryShare: vi.fn(), emailSummaryShare: vi.fn(), openSharedSummary: vi.fn(),
+  createSummaryShare: vi.fn(), emailSummaryShare: vi.fn(), openSharedSummary: vi.fn(), listSummaryShares: vi.fn(),
 }));
 
 const TOKEN = 'a'.repeat(43);
@@ -34,6 +36,7 @@ beforeEach(() => {
   vi.mocked(service.createSummaryShare).mockReset().mockResolvedValue(LINK);
   vi.mocked(service.emailSummaryShare).mockReset().mockResolvedValue(undefined);
   vi.mocked(service.openSharedSummary).mockReset().mockResolvedValue(SHARED);
+  vi.mocked(service.listSummaryShares).mockReset().mockResolvedValue([]);
 });
 
 const READER = 'Persona Lectora Sintética';
@@ -212,5 +215,68 @@ describe('HU27 and HU29: public read-only view', () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1050)); });
     await waitFor(() => expect(screen.queryByText('Persona Sintética HU27')).not.toBeInTheDocument());
     expect(screen.getByText(/Este enlace no está disponible o ya venció/)).toBeInTheDocument();
+  });
+});
+
+const LINKS: SummaryShareLinkAccesses[] = [
+  { id: '44444444-4444-4444-8444-444444444444', created_at: '2026-11-13T12:00:00Z', expires_at: '2026-11-16T12:00:00Z',
+    status: 'active', status_label: 'Vigente', access_count: 2, accesses: [
+      { accessed_at: '2026-11-14T11:30:00Z', viewer_name: 'Dra. Ana Ruiz Sintética' },
+      { accessed_at: '2026-11-13T13:45:00Z', viewer_name: null },
+    ] },
+  { id: '55555555-5555-4555-8555-555555555555', created_at: '2026-11-05T14:02:00Z', expires_at: '2026-11-06T14:02:00Z',
+    status: 'expired', status_label: 'Vencido', access_count: 0, accesses: [] },
+];
+
+function Accesses({ id = 'synthetic-summary' }: { id?: string }) {
+  return <SummaryShareAccesses accesses={useSummaryShareAccesses(id)} />;
+}
+
+describe('HU29: accesses to the shared links of a version', () => {
+  it('lists each link with its status in text and when, and by whom, it was opened', async () => {
+    vi.mocked(service.listSummaryShares).mockResolvedValue(LINKS);
+    const { container } = render(<Accesses />);
+    expect(await screen.findByText('2 enlaces, 2 accesos en total.')).toBeInTheDocument();
+    expect(service.listSummaryShares).toHaveBeenCalledWith('synthetic-summary');
+    const first = screen.getByRole('heading', { name: 'Enlace 2' }).closest('li') as HTMLElement;
+    expect(within(first).getByText('Vigente')).toBeInTheDocument();
+    expect(within(first).getByText('2 accesos')).toBeInTheDocument();
+    const accesses = within(first).getByRole('list', { name: /Accesos al enlace 2/ });
+    const items = within(accesses).getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Dra. Ana Ruiz Sintética');
+    expect(within(items[0]).getByText((_, node) => node?.tagName === 'TIME')).toHaveAttribute('dateTime', '2026-11-14T11:30:00Z');
+    expect(items[1]).toHaveTextContent('Sin nombre registrado');
+    const second = screen.getByRole('heading', { name: 'Enlace 1' }).closest('li') as HTMLElement;
+    expect(within(second).getByText('Vencido')).toBeInTheDocument();
+    expect(within(second).getByText(/Venció el/)).toBeInTheDocument();
+    expect(within(second).getByText('Nadie abrió este enlace antes de que venciera.')).toBeInTheDocument();
+    expect(screen.getByText(/Este registro no se puede modificar ni borrar/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Borrar|Eliminar|Editar/ })).not.toBeInTheDocument();
+    expect(container.textContent).not.toContain(TOKEN);
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('explains when the version has no links yet', async () => {
+    render(<Accesses />);
+    expect(await screen.findByText('Todavía no creaste enlaces para esta versión.')).toBeInTheDocument();
+  });
+
+  it('shows a focused error and refreshes on demand', async () => {
+    vi.mocked(service.listSummaryShares).mockRejectedValueOnce(failure('Falla sintética de accesos')).mockResolvedValue(LINKS);
+    const user = userEvent.setup(); render(<Accesses />);
+    expect(await screen.findByText(/Falla sintética de accesos/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Actualizar' }));
+    expect(await screen.findByText('Dra. Ana Ruiz Sintética')).toBeInTheDocument();
+    expect(screen.queryByText(/Falla sintética de accesos/)).not.toBeInTheDocument();
+  });
+
+  it('notifies the version page after creating a link, so its accesses refresh', async () => {
+    const onLinkCreated = vi.fn();
+    const user = userEvent.setup();
+    render(<MemoryRouter><SummarySharePanel summaryId="synthetic-summary" onLinkCreated={onLinkCreated} /></MemoryRouter>);
+    await user.click(screen.getByRole('button', { name: 'Crear enlace temporal' }));
+    await user.click(screen.getByRole('button', { name: 'Generar enlace' }));
+    await screen.findByLabelText(/Enlace temporal/);
+    expect(onLinkCreated).toHaveBeenCalledTimes(1);
   });
 });

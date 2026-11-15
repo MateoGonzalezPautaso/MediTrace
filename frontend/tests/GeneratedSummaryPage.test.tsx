@@ -18,6 +18,10 @@ vi.mock('../src/services/authService', async (importOriginal) => ({
   ...await importOriginal<typeof AuthServiceModule>(), refreshSession,
 }));
 vi.mock('../src/services/summaryService', () => service);
+vi.mock('../src/services/summaryShareService', () => ({
+  createSummaryShare: vi.fn(), emailSummaryShare: vi.fn(), openSharedSummary: vi.fn(),
+  listSummaryShares: vi.fn().mockResolvedValue([]),
+}));
 
 const SUMMARY_ID = '33333333-3333-4333-8333-333333333333';
 

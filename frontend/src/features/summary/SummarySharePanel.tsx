@@ -7,8 +7,8 @@ import { useSummarySharing } from '../../hooks/useSummarySharing';
 import { formatTimestamp } from '../../utils/date';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 
-export function SummarySharePanel({ summaryId }: { summaryId: string }) {
-  const form = useSummarySharing(summaryId);
+export function SummarySharePanel({ summaryId, onLinkCreated }: { summaryId: string; onLinkCreated?: () => void }) {
+  const form = useSummarySharing(summaryId, onLinkCreated);
   const [open, setOpen] = useState(false);
   const id = useId();
   useEffect(() => { if (open) form.hoursRef.current?.focus(); }, [open, form.hoursRef]);

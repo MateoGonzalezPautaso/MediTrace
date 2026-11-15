@@ -6,7 +6,7 @@ import type { SummaryShareLink } from '../types/summaryShare';
 import { EMAIL_PATTERN } from '../utils/credentials';
 import { useFocusOnFailure } from './useFocusOnFailure';
 
-export function useSummarySharing(summaryId: string) {
+export function useSummarySharing(summaryId: string, onCreated?: () => void) {
   const [hours, setHours] = useState('24');
   const [recipient, setRecipient] = useState('');
   const [link, setLink] = useState<SummaryShareLink | null>(null);
@@ -54,6 +54,7 @@ export function useSummarySharing(summaryId: string) {
     try {
       const created = await createSummaryShare(summaryId, Number(hours));
       setLink(created); setNotice('Enlace temporal creado.');
+      onCreated?.();
     } catch (failure) { fail(failure); }
     finally { sending.current = false; setPending(false); }
   }

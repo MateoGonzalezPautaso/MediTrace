@@ -5,10 +5,12 @@ import { Link, useParams } from 'react-router-dom';
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useGeneratedSummary } from '../../hooks/useGeneratedSummary';
+import { useSummaryShareAccesses } from '../../hooks/useSummaryShareAccesses';
 import type { GeneratedSummary } from '../../types/summary';
 import { formatTimestamp } from '../../utils/date';
 import { parseUuidRouteId } from '../../utils/routeId';
 import { SummarySections } from './SummarySections';
+import { SummaryShareAccesses } from './SummaryShareAccesses';
 import { SummarySharePanel } from './SummarySharePanel';
 
 /** One immutable generated version (HU26): what it included, and when it was created. */
@@ -91,6 +93,7 @@ function GeneratedSummaryDetail({ summary, headingRef }: {
   summary: GeneratedSummary;
   headingRef: (heading: HTMLHeadingElement | null) => void;
 }) {
+  const accesses = useSummaryShareAccesses(summary.id);
   return (
     <>
       <div className="agenda-page-heading mt-6">
@@ -114,7 +117,8 @@ function GeneratedSummaryDetail({ summary, headingRef }: {
           <SummarySections content={summary} />
         </div>
       </section>
-      <SummarySharePanel key={summary.id} summaryId={summary.id} />
+      <SummarySharePanel key={summary.id} summaryId={summary.id} onLinkCreated={accesses.reload} />
+      <SummaryShareAccesses accesses={accesses} />
     </>
   );
 }
