@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { extractErrorMessage, extractValidationIssues, isConsentRequiredError, issueRootField } from '../services/errors';
 import { createSummaryShare, emailSummaryShare } from '../services/summaryShareService';
@@ -6,7 +6,7 @@ import type { SummaryShareLink } from '../types/summaryShare';
 import { EMAIL_PATTERN } from '../utils/credentials';
 import { useFocusOnFailure } from './useFocusOnFailure';
 
-export function useSummarySharing(summaryId: string) {
+export function useSummarySharing(summaryId: string, onCreated?: () => void) {
   const [hours, setHours] = useState('24');
   const [recipient, setRecipient] = useState('');
   const [link, setLink] = useState<SummaryShareLink | null>(null);
@@ -16,6 +16,14 @@ export function useSummarySharing(summaryId: string) {
   const [recipientError, setRecipientError] = useState<string>();
   const [notice, setNotice] = useState('');
   const [consentRequired, setConsentRequired] = useState(false);
+  // The copy button says «Copiado» for a moment, next to where the person clicked.
+  const [copied, setCopied] = useState(false);
+  const [emailSent, setEmailSent] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2500);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const [failed, setFailed] = useState(0);
   const errorRef = useFocusOnFailure(failed);
   const hoursRef = useRef<HTMLInputElement>(null);
@@ -39,7 +47,7 @@ export function useSummarySharing(summaryId: string) {
     if (!fieldError) setFailed((count) => count + 1);
   }
   function resetFeedback() {
-    setError(null); setNotice(''); setConsentRequired(false);
+    setError(null); setNotice(''); setConsentRequired(false); setEmailSent(false);
     setHoursError(undefined); setRecipientError(undefined);
   }
   function changeHours(value: string) { setHours(value); resetFeedback(); }
@@ -53,7 +61,8 @@ export function useSummarySharing(summaryId: string) {
     sending.current = true; setPending(true);
     try {
       const created = await createSummaryShare(summaryId, Number(hours));
-      setLink(created); setNotice('Enlace temporal creado.');
+      setLink(created); setNotice('Enlace creado. Copialo antes de salir de esta pantalla.');
+      onCreated?.();
     } catch (failure) { fail(failure); }
     finally { sending.current = false; setPending(false); }
   }
@@ -66,7 +75,7 @@ export function useSummarySharing(summaryId: string) {
     sending.current = true; setPending(true);
     try {
       await emailSummaryShare(link, recipient.trim());
-      setNotice('Correo enviado con el enlace temporal.');
+      setNotice('Correo enviado con el enlace temporal.'); setEmailSent(true);
       requestAnimationFrame(() => recipientRef.current?.focus());
     } catch (failure) { fail(failure); }
     finally { sending.current = false; setPending(false); }
@@ -74,9 +83,13 @@ export function useSummarySharing(summaryId: string) {
   async function copy() {
     if (link === null) return;
     setError(null);
-    try { await navigator.clipboard.writeText(link.url); setNotice('Enlace copiado.'); }
+    try { await navigator.clipboard.writeText(link.url); setNotice('Enlace copiado.'); setCopied(true); }
     catch { setNotice('Seleccioná el enlace y copialo con el teclado.'); urlRef.current?.focus(); urlRef.current?.select(); }
   }
-  return { hours, setHours: changeHours, recipient, setRecipient: changeRecipient, link, pending, error, hoursError, recipientError,
+  /** Back to choosing a duration, to create another link. The previous one keeps working. */
+  function reset() {
+    resetFeedback(); setLink(null); setRecipient(''); setCopied(false);
+  }
+  return { hours, setHours: changeHours, copied, emailSent, reset, recipient, setRecipient: changeRecipient, link, pending, error, hoursError, recipientError,
     notice, consentRequired, errorRef, hoursRef, recipientRef, urlRef, create, email, copy };
 }

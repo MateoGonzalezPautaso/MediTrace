@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-import type { SharedSummary, SummaryShareLink } from '../types/summaryShare';
+import type { SharedSummary, SummaryShareLink, SummaryShareLinkAccesses } from '../types/summaryShare';
 import { api, API_BASE_URL, REQUEST_TIMEOUT_MS } from './api';
 
 // A public capability read must not wait for login or use auth retry interceptors.
@@ -15,6 +15,11 @@ export async function emailSummaryShare(link: SummaryShareLink, recipient: strin
   await api.post(`/summary-share-links/${encodeURIComponent(link.id)}/email`, { token, recipient });
 }
 
-export async function openSharedSummary(token: string): Promise<SharedSummary> {
-  return (await publicApi.post<SharedSummary>('/shared-summaries/open', { token })).data;
+export async function openSharedSummary(token: string, viewerName: string): Promise<SharedSummary> {
+  return (await publicApi.post<SharedSummary>('/shared-summaries/open', { token, viewer_name: viewerName })).data;
+}
+
+/** HU29: the links of one version and when each one was opened, read-only. */
+export async function listSummaryShares(id: string): Promise<SummaryShareLinkAccesses[]> {
+  return (await api.get<SummaryShareLinkAccesses[]>(`/summaries/${encodeURIComponent(id)}/share-links`)).data;
 }

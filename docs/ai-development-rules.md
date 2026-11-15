@@ -52,7 +52,7 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Resúmenes compartibles sin PDF en el servidor | Parcial | HU25 (Sprint 4): elegir qué incluir y ver la vista previa (`POST /summaries/preview`). HU26 (Sprint 4): generar y consultar versiones inmutables en JSON (`POST /summaries`, `GET /summaries`, `GET /summaries/{id}`). Los enlaces y accesos son HU27–HU29; hoy no se genera ningún PDF. |
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |
 | Revocación explícita del enlace compartido | Pendiente | HU28 (Sprint 4). |
-| Registro de accesos al resumen, no modificable por el usuario | Pendiente | HU29 (Sprint 4). |
+| Registro de accesos al resumen, no modificable por el usuario | Implementado en rama | HU29 (Sprint 4): fecha, hora y nombre declarado de cada lectura; consulta de solo lectura en `GET /summaries/{id}/share-links`. Ver `docs/hu29-consultar-accesos.md`. |
 | Auditoría de inicios de sesión y acciones relevantes (prometida en el aviso de privacidad) | Implementado en backend | Trabajo técnico sin HU: `audit_events` y `GET /auth/me/activity`. Falta conectar la pantalla de actividad en el frontend. |
 | Exportar mis datos | Pendiente | HU30 (Sprint 4). |
 | Eliminar cuenta y datos | Implementado | HU31 (Sprint 4, PR #52): hard delete, auditoría identificable incluida, confirmación y contraseña, sin consentimiento vigente requerido. Ver `docs/hu31-eliminar-mis-datos.md`. |

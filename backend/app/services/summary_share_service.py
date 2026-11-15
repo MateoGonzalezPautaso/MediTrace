@@ -17,12 +17,18 @@ from app.models.summary import GeneratedSummary
 from app.models.summary_share import SummaryShareAccess, SummaryShareLink
 from app.models.user import User
 from app.schemas.summary import SummarySnapshot
-from app.schemas.summary_share import SharedSummaryRead, ShareLinkRead
+from app.schemas.summary_share import (
+    SharedSummaryRead,
+    ShareLinkAccessRead,
+    ShareLinkRead,
+    ShareLinkWithAccessesRead,
+)
 from app.services import notifications
 from app.services.audit_service import record_audit
 from app.services.consent_service import get_consent_status
 
 UNAVAILABLE = "Este enlace no está disponible o ya venció."
+STATUS_LABELS = {"active": "Vigente", "expired": "Vencido"}
 
 
 def token_hash(token: str) -> str:
@@ -90,7 +96,7 @@ async def _available_link(
     return row.SummaryShareLink, row.GeneratedSummary, row.User
 
 
-async def open_summary(db: AsyncSession, token: str) -> SharedSummaryRead:
+async def open_summary(db: AsyncSession, token: str, viewer_name: str) -> SharedSummaryRead:
     link, summary, _ = await _available_link(db, token)
     now = utc_now()
     try:
@@ -99,7 +105,8 @@ async def open_summary(db: AsyncSession, token: str) -> SharedSummaryRead:
         # ValidationError includes input values in its repr. Never let a corrupt
         # snapshot put health data into the unexpected-error logger.
         raise HTTPException(500, "No pudimos leer este resumen. Pedí una nueva versión.") from None
-    # Only successful reads are accesses. No IP, recipient, user agent or token.
+    # Only successful reads are accesses. No IP, recipient, user agent or token: just
+    # the instant and the name the reader typed (HU29), which is never verified.
     result = SharedSummaryRead(
         **content.model_dump(),
         version=summary.version,
@@ -107,8 +114,62 @@ async def open_summary(db: AsyncSession, token: str) -> SharedSummaryRead:
         expires_at=as_utc(link.expires_at),
         accessed_at=now,
     )
-    db.add(SummaryShareAccess(link_id=link.id, accessed_at=now))
+    db.add(SummaryShareAccess(link_id=link.id, accessed_at=now, viewer_name=viewer_name))
     await db.commit()
+    return result
+
+
+async def list_links(
+    db: AsyncSession, user: User, summary_id: uuid.UUID
+) -> list[ShareLinkWithAccessesRead]:
+    """The links of one owned version with their accesses, newest first (HU29).
+
+    Read-only: nothing in the API edits or deletes an access. A version of another
+    account is 404, like one that does not exist.
+    """
+    owned = await db.scalar(
+        select(GeneratedSummary.id).where(
+            GeneratedSummary.id == summary_id,
+            GeneratedSummary.user_id == user.id,
+        )
+    )
+    if owned is None:
+        raise HTTPException(404, "Resumen no encontrado.")
+    links = list(
+        await db.scalars(
+            select(SummaryShareLink)
+            .where(SummaryShareLink.summary_id == summary_id)
+            .order_by(SummaryShareLink.created_at.desc(), SummaryShareLink.id)
+        )
+    )
+    accesses: dict[uuid.UUID, list[ShareLinkAccessRead]] = {link.id: [] for link in links}
+    if links:
+        rows = await db.scalars(
+            select(SummaryShareAccess)
+            .where(SummaryShareAccess.link_id.in_(accesses))
+            .order_by(SummaryShareAccess.accessed_at.desc(), SummaryShareAccess.id)
+        )
+        for access in rows:
+            accesses[access.link_id].append(
+                ShareLinkAccessRead(
+                    accessed_at=as_utc(access.accessed_at), viewer_name=access.viewer_name
+                )
+            )
+    now = utc_now()
+    result = []
+    for link in links:
+        status = "active" if as_utc(link.expires_at) > now else "expired"
+        result.append(
+            ShareLinkWithAccessesRead(
+                id=link.id,
+                created_at=as_utc(link.created_at),
+                expires_at=as_utc(link.expires_at),
+                status=status,
+                status_label=STATUS_LABELS[status],
+                access_count=len(accesses[link.id]),
+                accesses=accesses[link.id],
+            )
+        )
     return result
 
 
