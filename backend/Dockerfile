@@ -1,7 +1,11 @@
 FROM python:3.11-slim
 
+# PYTHONPATH: los scripts de backend/scripts (demo_seed.py, consent_demo.py) se
+# corren como `python /app/scripts/<script>.py`; sin esto, Python busca módulos
+# solo en /app/scripts y no encuentra el paquete `app`.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
