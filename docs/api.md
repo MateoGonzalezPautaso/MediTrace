@@ -8,6 +8,7 @@
 | POST | `/summary-share-links/{id}/email` | Propietario, consentimiento vigente | `200` `{sent: true}` tras aceptación SMTP |
 | POST | `/shared-summaries/open` | Público con token y nombre | `200` snapshot de solo lectura, versión, `generated_at`, `expires_at`, `accessed_at` |
 | GET | `/summaries/{id}/share-links` | Propietario, sin exigir consentimiento | `200` enlaces de la versión con sus accesos (HU29) |
+| POST | `/summary-share-links/{id}/revoke` | Propietario, sin exigir consentimiento | `200` `{id, revoked_at}` (HU28) |
 
 Creación: `{expires_in_hours: 24}`, entero de 1 a 72. Correo: `{token, recipient}`.
 Lectura: `{token, viewer_name}`. El secreto va en el fragmento de `/resumen-compartido#TOKEN`
@@ -15,7 +16,7 @@ y en cuerpos POST, nunca en rutas API. Se devuelve una sola vez en la creación.
 No se adjunta ni incluye una copia del resumen en el correo.
 
 Rechazos: `401` sin sesión en creación/correo; `403 consent_required`; `404` por
-recurso ajeno, token desconocido/vencido o cuenta no disponible; `422` de campos;
+recurso ajeno, token desconocido/vencido/revocado o cuenta no disponible; `422` de campos;
 `429` por límite de intentos; `503` sin SMTP y `502` ante fallo de envío. Los
 errores de correo conservan el enlace. Todas estas respuestas llevan `no-store`.
 La lectura pública registra solo fecha/hora de peticiones autorizadas y retorna
@@ -30,15 +31,26 @@ a `accessed_at`; no se verifica, no se devuelve en la lectura pública y no va a
 auditoría ni a los logs.
 
 `GET /summaries/{id}/share-links` devuelve los enlaces de una versión propia, el
-más nuevo primero: `{id, created_at, expires_at, status, status_label,
-access_count, accesses}`. `status` es `active` («Vigente») o `expired`
-(«Vencido»), calculado en el servidor. `accesses` lista `{accessed_at,
+más nuevo primero: `{id, created_at, expires_at, revoked_at, status, status_label,
+access_count, accesses}`. `status` es `active` («Vigente»), `revoked`
+(«Revocado», HU28) o `expired` («Vencido»), calculado en el servidor; un enlace
+revocado sigue siendo `revoked` después de su vencimiento. `revoked_at` es `null`
+si nunca se revocó. `accesses` lista `{accessed_at,
 viewer_name}`, el más reciente primero; `viewer_name` es `null` en los accesos
 registrados antes de HU29. No devuelve la URL, el token ni su huella: el enlace
 completo se muestra una sola vez, al crearlo. Una versión ajena o inexistente
 responde `404`. Leer no exige consentimiento vigente, como el resto de los
 resúmenes. No existe ningún endpoint para editar o borrar accesos: solo los borra
 la eliminación de la cuenta (HU31). Guía: [HU29](hu29-consultar-accesos.md).
+
+**Revocación (HU28).** `POST /summary-share-links/{id}/revoke`, sin cuerpo, hace
+que el enlace deje de abrir antes de vencer. Solo marca `revoked_at`: no borra el
+enlace, sus accesos ni la versión. Desde ese momento la lectura pública y el envío
+por correo responden `404` con el mismo texto que un enlace vencido. Revocar otra
+vez devuelve la misma fecha y no registra otro evento; un enlace vencido responde
+`409`. Un enlace ajeno o inexistente responde `404`. No exige consentimiento
+vigente: dejar de compartir tiene que ser siempre posible. Auditoría
+`summary_link_revoked`. Guía: [HU28](hu28-revocar-resumen.md).
 
 Base: `/api/v1` (en desarrollo, `http://localhost:8000/api/v1`). El detalle de cada schema, con ejemplos, está en Swagger: http://localhost:8000/docs (con el backend levantado; `/docs`, `/redoc` y `/openapi.json` solo se publican con `ENVIRONMENT=development`). Este documento resume el contrato al 05/11/2026; la fuente de verdad es el código de `backend/app/api/v1/endpoints/`.
 
