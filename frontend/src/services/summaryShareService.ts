@@ -15,6 +15,6 @@ export async function emailSummaryShare(link: SummaryShareLink, recipient: strin
   await api.post(`/summary-share-links/${encodeURIComponent(link.id)}/email`, { token, recipient });
 }
 
-export async function openSharedSummary(token: string): Promise<SharedSummary> {
-  return (await publicApi.post<SharedSummary>('/shared-summaries/open', { token })).data;
+export async function openSharedSummary(token: string, viewerName: string): Promise<SharedSummary> {
+  return (await publicApi.post<SharedSummary>('/shared-summaries/open', { token, viewer_name: viewerName })).data;
 }

@@ -36,6 +36,18 @@ beforeEach(() => {
   vi.mocked(service.openSharedSummary).mockReset().mockResolvedValue(SHARED);
 });
 
+const READER = 'Persona Lectora Sintética';
+
+function publicPage(strict = false) {
+  const page = <MemoryRouter initialEntries={[`/resumen-compartido#${TOKEN}`]}><SharedSummaryPage /></MemoryRouter>;
+  return render(strict ? <StrictMode>{page}</StrictMode> : page);
+}
+
+async function identify(user: ReturnType<typeof userEvent.setup>, name = READER) {
+  await user.type(screen.getByLabelText(/Tu nombre/), name);
+  await user.click(screen.getByRole('button', { name: 'Ver resumen' }));
+}
+
 function owner() {
   return render(<MemoryRouter><SummarySharePanel summaryId="synthetic-summary" /></MemoryRouter>);
 }
@@ -127,35 +139,74 @@ describe('HU27: sharing a generated version', () => {
   });
 });
 
-describe('HU27: public read-only view', () => {
-  it('reads without a session, deduplicates StrictMode and renders only included content', async () => {
-    const { container } = render(<StrictMode><MemoryRouter initialEntries={[`/resumen-compartido#${TOKEN}`]}><SharedSummaryPage /></MemoryRouter></StrictMode>);
+describe('HU27 and HU29: public read-only view', () => {
+  it('asks for a name first, then reads once without a session and shows only included content', async () => {
+    const user = userEvent.setup();
+    const { container } = publicPage(true);
+    expect(screen.getByRole('heading', { name: 'Antes de ver el resumen' })).toBeInTheDocument();
+    expect(screen.getByText(/va a ver tu nombre junto a la fecha y la hora/)).toBeInTheDocument();
+    expect(service.openSharedSummary).not.toHaveBeenCalled();
+    expect((await axe(container)).violations).toEqual([]);
+    await identify(user, `  Persona   Lectora\tSintética `);
     expect(await screen.findByText('Persona Sintética HU27')).toBeInTheDocument();
     expect(service.openSharedSummary).toHaveBeenCalledTimes(1);
-    expect(service.openSharedSummary).toHaveBeenCalledWith(TOKEN);
+    expect(service.openSharedSummary).toHaveBeenCalledWith(TOKEN, READER);
+    expect(screen.getByText(`Esta consulta quedó registrada a nombre de «${READER}».`)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Tu nombre/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Editar|Guardar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Medicamentos actuales' })).not.toBeInTheDocument();
     expect((await axe(container)).violations).toEqual([]);
   });
 
-  it('does not request missing or malformed tokens', async () => {
+  it('does not open the summary without a name and focuses the field', async () => {
+    const user = userEvent.setup(); publicPage();
+    await user.click(screen.getByRole('button', { name: 'Ver resumen' }));
+    const field = screen.getByLabelText(/Tu nombre/);
+    expect(field).toHaveFocus();
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Escribí tu nombre para ver el resumen.')).toBeInTheDocument();
+    await user.type(field, ' ');
+    await user.click(screen.getByRole('button', { name: 'Ver resumen' }));
+    expect(service.openSharedSummary).not.toHaveBeenCalled();
+    await user.type(field, 'Ana');
+    expect(screen.queryByText('Escribí tu nombre para ver el resumen.')).not.toBeInTheDocument();
+  });
+
+  it('asks again for the name when the server rejects it', async () => {
+    vi.mocked(service.openSharedSummary).mockRejectedValueOnce({ isAxiosError: true,
+      response: { status: 422, data: { detail: [{ loc: ['body', 'viewer_name'], msg: 'El nombre tiene caracteres que no se pueden usar.', type: 'value_error' }] } } });
+    const user = userEvent.setup(); publicPage();
+    await identify(user);
+    const field = await screen.findByLabelText(/Tu nombre/);
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(screen.getByText('El nombre tiene caracteres que no se pueden usar.')).toBeInTheDocument();
+    await user.clear(field);
+    await identify(user, 'Ana Ruiz');
+    expect(await screen.findByText('Persona Sintética HU27')).toBeInTheDocument();
+    expect(service.openSharedSummary).toHaveBeenLastCalledWith(TOKEN, 'Ana Ruiz');
+  });
+
+  it('does not ask a name nor request missing or malformed tokens', async () => {
     render(<MemoryRouter initialEntries={['/resumen-compartido']}><SharedSummaryPage /></MemoryRouter>);
     expect(screen.getByText(/Este enlace no está disponible o ya venció/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Tu nombre/)).not.toBeInTheDocument();
     expect(service.openSharedSummary).not.toHaveBeenCalled();
   });
 
-  it('shows an accessible error and retries a failed read', async () => {
+  it('shows an accessible error and retries a failed read with the same name', async () => {
     vi.mocked(service.openSharedSummary).mockRejectedValueOnce(failure('Falla sintética de red'));
-    const user = userEvent.setup();
-    render(<MemoryRouter initialEntries={[`/resumen-compartido#${TOKEN}`]}><SharedSummaryPage /></MemoryRouter>);
+    const user = userEvent.setup(); publicPage();
+    await identify(user);
     await screen.findByText(/Falla sintética de red/);
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
     expect(await screen.findByText('Persona Sintética HU27')).toBeInTheDocument();
+    expect(service.openSharedSummary).toHaveBeenNthCalledWith(2, TOKEN, READER);
   });
 
   it('removes displayed health content at expiration', async () => {
     vi.mocked(service.openSharedSummary).mockResolvedValue({ ...SHARED, expires_at: '2026-11-13T15:00:01Z' });
-    render(<MemoryRouter initialEntries={[`/resumen-compartido#${TOKEN}`]}><SharedSummaryPage /></MemoryRouter>);
+    const user = userEvent.setup(); publicPage();
+    await identify(user);
     await screen.findByText('Persona Sintética HU27');
     // A short real deadline exercises the actual timer without faking axe or async rendering.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 1050)); });
