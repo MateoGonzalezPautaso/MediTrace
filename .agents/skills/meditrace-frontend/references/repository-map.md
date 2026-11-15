@@ -216,3 +216,24 @@ y `.medication-product-compact`, sin cambios de tokens, endpoints o dependencias
 ## Hard delete (HU31)
 
 `features/privacy/DeleteAccountSection.tsx` usa `services/userDataService.ts` y `types/userData.ts`. El contrato expone consecuencias versionadas y confirma eliminación con contraseña y casilla. `SessionController.deleteAccount` coordina con el candado de refresh, invalida respuestas tardías y limpia sesión/push tras éxito; `services/sessionEvents.ts` comunica el borrado entre pestañas sin persistir identificadores. El interceptor no reintenta automáticamente el POST de eliminación. Los tests de contextos incluyen `deleteAccount`; no simular persistencia de producción.
+
+
+## Enlaces temporales de resúmenes (HU27)
+
+`/resumenes/:id` integra `SummarySharePanel` con `useSummarySharing` y
+`services/summaryShareService.ts`: crear (1–72 h), copiar y enviar explícitamente
+por email. URL completa solo en memoria; no persistir tokens ni destinatarios.
+La ruta pública `/resumen-compartido#TOKEN` usa `SharedSummaryPage` y
+`useSharedSummary`; POST público con token en cuerpo y cliente sin interceptores
+de sesión. `SummarySections` tiene una prop `shared` optativa, con default privado.
+`MainLayout` agrega título de documento sin encuadre privado. Se preservan las
+rutas protegidas, auth y los contratos de HU25/HU26. Backend guarda la huella y
+registra lecturas autorizadas sin IP. Tests: `SummarySharing.test.tsx` y regresión
+de `GeneratedSummaryPage.test.tsx`. Guía/limitación de QA visual:
+`docs/hu27-enlace-temporal.md`. HU28 sigue pendiente.
+
+HU29: `SharedSummaryPage` pide «Tu nombre» antes de abrir (`useSharedSummary.open`,
+sin pedido ni registro hasta tener un nombre válido). `/resumenes/:id` suma
+`SummaryShareAccesses` con `useSummaryShareAccesses` (`listSummaryShares`), de solo
+lectura; `SummarySharePanel` acepta `onLinkCreated` para refrescarla. Tests en
+`SummarySharing.test.tsx`. Guía: `docs/hu29-consultar-accesos.md`.

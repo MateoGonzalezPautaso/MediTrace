@@ -38,6 +38,16 @@ class ApiResponseMiddleware(BaseHTTPMiddleware):
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("X-Frame-Options", "DENY")
+        if any(
+            part in request.url.path
+            for part in (
+                "/summaries",
+                "/summary-share-links",
+                "/shared-summaries",
+            )
+        ):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
         if not request.url.path.startswith(DOCS_PATHS):
             response.headers.setdefault("Content-Security-Policy", API_CSP)
         return response

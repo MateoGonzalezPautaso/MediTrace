@@ -1,14 +1,18 @@
-import { ArrowLeft, RefreshCw } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Lock, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { useGeneratedSummary } from '../../hooks/useGeneratedSummary';
+import { useSummaryShareAccesses } from '../../hooks/useSummaryShareAccesses';
 import type { GeneratedSummary } from '../../types/summary';
 import { formatTimestamp } from '../../utils/date';
 import { parseUuidRouteId } from '../../utils/routeId';
+import { CATEGORIES } from './categories';
 import { SummarySections } from './SummarySections';
+import { SummaryShareAccesses } from './SummaryShareAccesses';
+import { SummarySharePanel } from './SummarySharePanel';
 
 /** One immutable generated version (HU26): what it included, and when it was created. */
 export function GeneratedSummaryPage() {
@@ -90,29 +94,50 @@ function GeneratedSummaryDetail({ summary, headingRef }: {
   summary: GeneratedSummary;
   headingRef: (heading: HTMLHeadingElement | null) => void;
 }) {
+  const accesses = useSummaryShareAccesses(summary.id);
+  const included = CATEGORIES.filter(({ key }) => summary.selection.categories[key]);
   return (
     <>
-      <div className="agenda-page-heading mt-6">
-        <div>
+      <header className="summary-detail-header">
+        <div className="summary-detail-title">
           <h1 ref={headingRef} tabIndex={-1} className="rounded text-3xl font-semibold tracking-tight sm:text-4xl">
             Resumen generado
           </h1>
-          <p className="mt-2 text-muted">
-            Versión {summary.version} · Generado el <time dateTime={summary.generated_at}>{formatTimestamp(summary.generated_at)}</time>
-          </p>
-          <p className="mt-2 max-w-2xl text-sm text-muted">
+          <span className="summary-version-tag">Versión {summary.version}</span>
+        </div>
+        <p className="summary-detail-meta">
+          <CalendarClock className="size-4 shrink-0" aria-hidden="true" />
+          <span>Generado el <time dateTime={summary.generated_at}>{formatTimestamp(summary.generated_at)}</time></span>
+        </p>
+        <p className="summary-detail-meta">
+          <Lock className="size-4 shrink-0" aria-hidden="true" />
+          <span>
             Esta es una copia del resumen tal como estaba en ese momento. No cambia aunque después edites tus medicamentos
             o tratamientos.
-          </p>
-        </div>
-      </div>
+          </span>
+        </p>
+        {included.length > 0 ? (
+          <div className="summary-detail-includes">
+            <p id="summary-detail-includes" className="text-sm font-semibold">Incluye</p>
+            <ul className="summary-chip-list" role="list" aria-labelledby="summary-detail-includes">
+              {included.map(({ key, label }) => <li key={key} className="summary-chip">{label}</li>)}
+            </ul>
+          </div>
+        ) : null}
+      </header>
 
-      <section aria-labelledby="resumen-contenido" className="summary-panel summary-detail-panel">
-        <h2 id="resumen-contenido" className="sr-only">Contenido de la versión {summary.version}</h2>
-        <div className="summary-sections">
-          <SummarySections content={summary} />
-        </div>
-      </section>
+      <div className="summary-detail-layout">
+        {/* Share first, the document, then who opened the links: the reading order on a phone.
+            From 64rem the document takes the left column and the other two stack on the right. */}
+        <SummarySharePanel key={summary.id} summaryId={summary.id} onLinkCreated={accesses.reload} />
+        <section aria-labelledby="resumen-contenido" className="summary-panel summary-detail-panel">
+          <h2 id="resumen-contenido" className="sr-only">Contenido de la versión {summary.version}</h2>
+          <div className="summary-sections">
+            <SummarySections content={summary} />
+          </div>
+        </section>
+        <SummaryShareAccesses accesses={accesses} />
+      </div>
     </>
   );
 }

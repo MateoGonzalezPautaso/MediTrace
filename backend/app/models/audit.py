@@ -44,6 +44,8 @@ class AuditAction(StrEnum):
     CAREGIVER_DATA_VIEWED = "caregiver_data_viewed"
     CAREGIVER_ALERT_SENT = "caregiver_alert_sent"
     SUMMARY_GENERATED = "summary_generated"
+    SUMMARY_LINK_CREATED = "summary_link_created"
+    SUMMARY_LINK_EMAILED = "summary_link_emailed"
     DATA_EXPORTED = "data_exported"
 
 

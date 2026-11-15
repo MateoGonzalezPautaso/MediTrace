@@ -1,6 +1,6 @@
 # Arquitectura de MediTrace
 
-Estado al 14/11/2026 (Sprint 4 en curso). Describe el código actual; lo planificado se marca como tal.
+Estado al 15/11/2026 (Sprint 4 en curso). Describe el código actual; lo planificado se marca como tal.
 
 ## Contenedores
 
@@ -48,7 +48,7 @@ flowchart TB
 
 - **Endpoints** validan con schemas, resuelven dependencias y delegan en servicios. No hay repositorios: los servicios usan la sesión async directamente.
 - **Propiedad de los datos:** cada consulta filtra por `user_id` de la cuenta autenticada. Un recurso ajeno responde 404, igual que uno inexistente.
-- **Resúmenes:** HU25 agrega `POST /summaries/preview`. HU26 agrega `POST /summaries`, `GET /summaries` y `GET /summaries/{id}`, que guardan y consultan versiones inmutables en `generated_summaries`; la generación no modifica tratamientos ni historial y no completa tomas faltantes. Los enlaces y los accesos (HU27–HU29) siguen pendientes. Ver [`estado-historias.md`](estado-historias.md).
+- **Resúmenes:** HU25 agrega `POST /summaries/preview`. HU26 agrega `POST /summaries`, `GET /summaries` y `GET /summaries/{id}`, que guardan y consultan versiones inmutables en `generated_summaries`; la generación no modifica tratamientos ni historial y no completa tomas faltantes. HU27 agrega los enlaces temporales y HU29 la consulta de sus accesos (ver más abajo); la revocación (HU28) sigue pendiente. Ver [`estado-historias.md`](estado-historias.md).
 - **Exportación (HU30):** `POST /user-data/export` vuelve a pedir la contraseña, permite 3 pedidos cada 10 minutos y devuelve un PDF armado en el servidor con WeasyPrint (`app/services/export_pdf_service.py`), en variante PDF/UA-1 (etiquetado, en español) y con `Cache-Control: no-store`. El PDF no se guarda en el servidor.
 - **Auditoría:** los servicios llaman a `record_audit` (`app/services/audit_service.py`) en cada inicio de sesión y en cada cambio de datos de la cuenta. El evento entra en la misma transacción que el cambio. Ver la tabla `audit_events` en [`modelo-de-datos.md`](modelo-de-datos.md).
 - **Tareas:** `app/tasks/expiration_cleaner.py` purga los refresh tokens vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` y los eventos de auditoría de más de `AUDIT_RETENTION_DAYS`. Se ejecuta de forma oportunista en cada login.
@@ -76,7 +76,7 @@ frontend/src/
 └── utils/                  utilidades (authNavigation, credentials, date, …)
 ```
 
-Rutas públicas: `/`, `/login`, `/registro`, `/invitacion-cuidador`, `/confirmar-correo`. Privadas (bajo `ProtectedRoute`): `/agenda`, `/historial`, `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:id/editar`, `/tratamientos/:treatmentId/horarios`, `/medicamentos`, `/privacidad`, `/cuidadores`, `/personas-que-cuido`, `/personas-que-cuido/:id`, `/resumenes`, `/resumenes/:id`. Cualquier otra ruta redirige a `/`. El comportamiento de navegación vigente está resumido en [`ui-decisions.md`](ui-decisions.md#estado-vigente-22102026).
+Rutas públicas: `/`, `/login`, `/registro`, `/invitacion-cuidador`, `/confirmar-correo`, `/resumen-compartido`. Privadas (bajo `ProtectedRoute`): `/agenda`, `/historial`, `/tratamientos`, `/tratamientos/nuevo`, `/tratamientos/:id`, `/tratamientos/:id/editar`, `/tratamientos/:treatmentId/horarios`, `/medicamentos`, `/privacidad`, `/cuidadores`, `/personas-que-cuido`, `/personas-que-cuido/:id`, `/resumenes`, `/resumenes/:id`. Cualquier otra ruta redirige a `/`. El comportamiento de navegación vigente está resumido en [`ui-decisions.md`](ui-decisions.md#estado-vigente-22102026).
 
 HU15 y HU16 comparten `/historial` y una respuesta de `GET /doses/history`, mediante `services/doseService.ts` y `hooks/useDoseHistory.ts`. El servidor valida días cerrados en la zona de la cuenta y obtiene recuentos globales y página del detalle en una sentencia SQL. La pantalla de `features/doses/` conserva el borrador del calendario separado del período confirmado y agrupa la timeline por fecha/hora programadas en la zona de la cuenta. «Cargar más» acumula diez tomas por pedido, une horarios e IDs repetidos y conserva lo visible ante fallos de carga adicional. Las revisiones de período/pedido descartan respuestas tardías; confirmar un período reinicia juntos resumen y detalle. El calendario de Agenda incorpora un modo rango con máximo configurable; Día/Semana conservan futuro. El resumen representa los cuatro estados guardados, sin evaluación clínica ni entidades de resumen compartible. Ver [Historial y seguimiento](../frontend/src/features/doses/README.md).
 
@@ -155,3 +155,26 @@ Contrato y decisiones: [HU19](hu19-stock-automatico.md).
 ## Eliminación de cuenta (HU31)
 
 `user_data_service.delete_account` elimina el grafo personal y la auditoría identificable dentro de una transacción. `get_db` fija la conexión y mantiene un advisory lock PostgreSQL compartido durante toda la petición. `delete_own_account` arranca sin el lock y, recién después de validar el pedido y la contraseña, toma el exclusivo con `pg_try_advisory_lock` cada 50 ms: así esperar no hace esperar a nadie más (un lock exclusivo en cola sí lo haría) y, si en 15 s no se libera, responde `503`. `POST /medications/scan-photo` es la excepción (`UNPINNED_ROUTES`): solo lee el catálogo después de autenticar, así que no toma el lock y devuelve la conexión al pool (`release_connection`) mientras espera y corre el OCR, que puede tardar decenas de segundos. El scheduler usa el mismo `account_data_session`, de modo que los commits de reclamo no liberan la protección durante los envíos. La cuenta desaparece físicamente: bearer y refresh dejan de autorizar. El frontend descarta renovaciones tardías, limpia la sesión/push local y notifica otras pestañas sin persistir identificadores. Ver [HU31](hu31-eliminar-mis-datos.md).
+
+
+## Compartir una versión generada (HU27)
+
+`summary_share_service` crea capacidades temporales de lectura sobre HU26, sin
+regenerar el contenido. El router autentica al propietario al crear o enviar;
+la lectura pública valida el token, plazo, cuenta y consentimiento antes de
+registrar su acceso y retornar el snapshot. Usa el gate compartido de `get_db`,
+incluido el envío SMTP, para coordinarse con HU31. La auditoría conserva ids;
+el destinatario y el token en claro son transitorios.
+
+En frontend, `SummarySharePanel` y `useSummarySharing` manejan creación, copia y
+correo. `/resumen-compartido#TOKEN` usa `SharedSummaryPage`, `useSharedSummary` y
+un cliente HTTP sin interceptores de sesión. `SummarySections` conserva su uso
+privado y permite un título neutral para el nombre en la lectura pública.
+`MainLayout` solo agrega el título de la ruta pública; no cambia el encuadre de
+otras pantallas. Contrato y verificación: [HU27](hu27-enlace-temporal.md).
+
+HU29 pide el nombre en `SharedSummaryPage` antes del POST público y lo guarda con
+el acceso. `summary_share_service.list_links` arma, para la dueña, los enlaces de
+una versión con sus accesos y el estado calculado en el servidor; en frontend lo
+leen `useSummaryShareAccesses` y `SummaryShareAccesses`, en `/resumenes/:id`.
+Contrato: [HU29](hu29-consultar-accesos.md).
