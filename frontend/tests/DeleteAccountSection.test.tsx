@@ -11,8 +11,8 @@ const deleteAccount = vi.hoisted(() => vi.fn());
 vi.mock('../src/services/userDataService', () => ({ getAccountDeletionInfo: getInfo }));
 const INFO = { policy_version: '1.0', consequences: ['La eliminación es definitiva.', 'Cerramos todas tus sesiones.'] };
 
-function renderSection() {
-  return render(<AuthContext.Provider value={{ status: 'authenticated', user: null, login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn(), deleteAccount }}><DeleteAccountSection /></AuthContext.Provider>);
+function renderSection(onExportFirst?: () => void) {
+  return render(<AuthContext.Provider value={{ status: 'authenticated', user: null, login: vi.fn(), logout: vi.fn(), getValidAccessToken: vi.fn(), deleteAccount }}><DeleteAccountSection onExportFirst={onExportFirst} /></AuthContext.Provider>);
 }
 
 beforeEach(() => { getInfo.mockReset().mockResolvedValue(INFO); deleteAccount.mockReset().mockResolvedValue(undefined); });
@@ -87,6 +87,9 @@ describe('account deletion confirmation', () => {
     reject({ isAxiosError: true, response: { status: 422, data: { detail: [{ loc: ['body', 'password'], type: 'value_error', msg: 'La contraseña no es correcta.' }] } } });
     await waitFor(() => expect(screen.getByLabelText(/Contraseña actual/)).toHaveFocus());
     expect(screen.getByLabelText(/Contraseña actual/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/Contraseña actual/)).toHaveAccessibleDescription(/La contraseña no es correcta/);
+    // The message is said once, next to its field.
+    expect(screen.queryByText('No pudimos confirmar la eliminación')).not.toBeInTheDocument();
   });
 
   it('requires reviewing changed consequences and confirming again', async () => {
@@ -99,5 +102,29 @@ describe('account deletion confirmation', () => {
     await screen.findByText('Consecuencias nuevas.');
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(screen.getByLabelText(/Contraseña actual/)).toHaveValue('');
+  });
+
+  it('offers to export first: closes the step, discards the password and does not delete', async () => {
+    const onExportFirst = vi.fn();
+    const user = userEvent.setup();
+    renderSection(onExportFirst);
+    await user.click(screen.getByRole('button', { name: 'Eliminar mi cuenta' }));
+    await screen.findByText('Cerramos todas tus sesiones.');
+    await user.type(screen.getByLabelText(/Contraseña actual/), 'Synthetic#2026');
+
+    await user.click(screen.getByRole('button', { name: 'Exportar mis datos primero' }));
+
+    expect(onExportFirst).toHaveBeenCalledTimes(1);
+    expect(deleteAccount).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText(/Contraseña actual/)).not.toBeInTheDocument();
+    // The focus is left to the export step, not returned to «Eliminar mi cuenta».
+    expect(screen.getByRole('button', { name: 'Eliminar mi cuenta' })).not.toHaveFocus();
+  });
+
+  it('places Cancel before the destructive button', async () => {
+    await open();
+    const cancel = screen.getByRole('button', { name: 'Cancelar eliminación' });
+    const destroy = screen.getByRole('button', { name: 'Eliminar definitivamente mi cuenta' });
+    expect(cancel.compareDocumentPosition(destroy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

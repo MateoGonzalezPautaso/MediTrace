@@ -113,6 +113,9 @@ export function PrivacyPage() {
   const revokeHeadingRef = useRef<HTMLHeadingElement>(null);
   const revokeActionRef = useRef<HTMLDivElement>(null);
   const actionErrorRef = useFocusOnFailure(actionFailureCount);
+  // «Exportar mis datos primero» in the deletion step opens the export step.
+  const [exportRequest, setExportRequest] = useState(0);
+  const requestExport = useCallback(() => setExportRequest((current) => current + 1), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -646,8 +649,8 @@ export function PrivacyPage() {
         title="Tu información y tu cuenta"
         description="Descargá una copia de tu información o eliminá tu cuenta."
       >
-        <ExportDataSection />
-        <DeleteAccountSection />
+        <ExportDataSection openRequest={exportRequest} />
+        <DeleteAccountSection onExportFirst={requestExport} />
       </PrivacyGroup>
 
       <p className="agenda-footer">MediTrace organiza lo que vos cargás. No realiza diagnósticos ni ajusta dosis. Consultá a tu profesional de salud.</p>

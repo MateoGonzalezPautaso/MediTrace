@@ -365,4 +365,18 @@ describe('PrivacyPage', () => {
     expect(within(consent).getByRole('heading', { level: 3, name: 'Condiciones de privacidad' })).toBeInTheDocument();
     expect(within(consent).getByRole('heading', { level: 3, name: 'Historial de decisiones' })).toBeInTheDocument();
   });
+
+  it('moves from the account deletion to the export step without deleting', async () => {
+    const user = userEvent.setup();
+    const { container } = renderPage();
+    await user.click(await screen.findByRole('button', { name: 'Eliminar mi cuenta' }));
+    await screen.findByText('Consecuencia sintética de eliminar.');
+    expect((await axe(container)).violations).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Exportar mis datos primero' }));
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Qué incluye tu copia' })).toHaveFocus());
+    expect(screen.queryByRole('heading', { name: 'Antes de eliminar tu cuenta' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Eliminar mi cuenta' })).toBeVisible();
+  });
 });
