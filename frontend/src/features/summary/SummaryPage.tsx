@@ -1,4 +1,4 @@
-import { ArrowRight, FileCheck2, Info, RefreshCw } from 'lucide-react';
+import { ArrowRight, FileCheck2, Info, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -25,7 +25,7 @@ import { SummarySections } from './SummarySections';
  * exactly that, and generates an immutable version. Nothing is shared from this page.
  */
 export function SummaryPage() {
-  const { selection, setCategories, setIncluded, hasCategories, medications, preview, isLoading, error, retry } = useSummaryPreview();
+  const { selection, setCategories, setIncluded, hasCategories, medications, preview, shownPreview, isStale, isLoading, error, retry } = useSummaryPreview();
   const { summaries, isLoading: isLoadingSummaries, loadError: summariesError, reload: reloadSummaries, prepend } = useGeneratedSummaries();
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateError, setGenerateError] = useState<string | null>(null);
@@ -83,7 +83,7 @@ export function SummaryPage() {
       </div>
 
       <div className="summary-columns">
-        <section aria-labelledby="resumen-elegir" className="summary-panel">
+        <section aria-labelledby="resumen-elegir" className="summary-panel summary-choose">
           <h2 id="resumen-elegir" className="text-xl font-semibold">Qué incluir</h2>
           <CategoriesFields value={selection.categories} onChange={setCategories} />
           {hasCategories && medications.length > 0 ? (
@@ -94,7 +94,11 @@ export function SummaryPage() {
         <section aria-labelledby="resumen-vista-previa" aria-busy={isLoading} className="summary-panel summary-preview">
           <div className="summary-preview-heading">
             <h2 id="resumen-vista-previa" className="text-xl font-semibold">Vista previa</h2>
-            {isLoading ? <p className="text-sm text-muted">Actualizando…</p> : null}
+            {/* Always in the layout, so showing it never moves the title or the content. */}
+            <p className="summary-preview-status" aria-hidden="true">
+              <LoaderCircle className="summary-preview-spinner size-4 shrink-0" />
+              Actualizando
+            </p>
           </div>
           <p className="mt-1 text-sm text-muted">Esto es todo lo que incluiría el resumen, tal como está hoy.</p>
           <div className="mt-5">
@@ -111,8 +115,12 @@ export function SummaryPage() {
                   Reintentar
                 </Button>
               </div>
-            ) : preview !== null ? (
-              <PreviewContent preview={preview} />
+            ) : shownPreview !== null ? (
+              // While it updates, the previous preview stays in place, dimmed and hidden from
+              // assistive technology, so the page keeps its size instead of jumping.
+              <div className="summary-preview-body" data-stale={isStale} inert={isStale}>
+                <PreviewContent preview={shownPreview} />
+              </div>
             ) : (
               <p className="text-muted">Cargando la vista previa…</p>
             )}
@@ -149,6 +157,10 @@ export function SummaryPage() {
                   Guardamos una copia de este resumen el {formatTimestamp(generated.generated_at)}. No cambia aunque después
                   edites tus medicamentos o tratamientos.
                 </p>
+                <Link to={`/resumenes/${generated.id}`} className="summary-version-link">
+                  Ver y compartir la versión {generated.version}
+                  <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                </Link>
               </Alert>
             </div>
           ) : null}
@@ -158,55 +170,58 @@ export function SummaryPage() {
             <span>Generar no modifica tus tratamientos, medicamentos ni historial. Nada se comparte desde esta pantalla.</span>
           </p>
         </section>
+
+        <section aria-labelledby="resumen-versiones" className="summary-panel summary-versions">
+          <h2 id="resumen-versiones" className="text-xl font-semibold">Versiones generadas</h2>
+          <p className="mt-1 text-sm text-muted">
+            Cada versión quedó guardada tal como estaba en ese momento. Se conserva hasta que elimines tu cuenta.
+          </p>
+
+          <div className="mt-5">
+            {isLoadingSummaries ? (
+              <p role="status" className="text-muted">Cargando versiones…</p>
+            ) : summariesError !== null ? (
+              <div className="flex flex-col items-start gap-4">
+                <Alert tone="error" title="No pudimos cargar las versiones" focusRef={summariesErrorRef}>
+                  <p>{summariesError}</p>
+                </Alert>
+                <Button appearance="brand" variant="secondary" onClick={reloadSummaries}>
+                  <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
+                  Reintentar
+                </Button>
+              </div>
+            ) : summaries.length === 0 ? (
+              <div className="summary-empty">
+                <p className="font-semibold">Todavía no generaste ningún resumen</p>
+                <p className="mt-1 text-muted">Cuando generes uno, va a aparecer acá para consultarlo cuando quieras.</p>
+              </div>
+            ) : (
+              <ul className="summary-version-list" role="list">
+                {summaries.map((summary) => (
+                  <li key={summary.id} className="summary-version">
+                    <div className="summary-version-text">
+                      <p className="font-semibold">
+                      Versión {summary.version}
+                      {summary.id === generated?.id ? <span className="summary-new-tag">Nueva</span> : null}
+                    </p>
+                      <p className="text-sm text-muted">{formatTimestamp(summary.generated_at)}</p>
+                      <p className="mt-1 text-sm break-words">{categoryNames(summary.categories)}</p>
+                    </div>
+                    <Link
+                      to={`/resumenes/${summary.id}`}
+                      className="summary-version-link"
+                      aria-label={`Ver resumen de la versión ${summary.version}`}
+                    >
+                      Ver resumen
+                      <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
       </div>
-
-      <section aria-labelledby="resumen-versiones" className="summary-panel summary-versions">
-        <h2 id="resumen-versiones" className="text-xl font-semibold">Versiones generadas</h2>
-        <p className="mt-1 text-sm text-muted">
-          Cada versión quedó guardada tal como estaba en ese momento. Se conserva hasta que elimines tu cuenta.
-        </p>
-
-        <div className="mt-5">
-          {isLoadingSummaries ? (
-            <p role="status" className="text-muted">Cargando versiones…</p>
-          ) : summariesError !== null ? (
-            <div className="flex flex-col items-start gap-4">
-              <Alert tone="error" title="No pudimos cargar las versiones" focusRef={summariesErrorRef}>
-                <p>{summariesError}</p>
-              </Alert>
-              <Button appearance="brand" variant="secondary" onClick={reloadSummaries}>
-                <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
-                Reintentar
-              </Button>
-            </div>
-          ) : summaries.length === 0 ? (
-            <div className="summary-empty">
-              <p className="font-semibold">Todavía no generaste ningún resumen</p>
-              <p className="mt-1 text-muted">Cuando generes uno, va a aparecer acá para consultarlo cuando quieras.</p>
-            </div>
-          ) : (
-            <ul className="summary-version-list" role="list">
-              {summaries.map((summary) => (
-                <li key={summary.id} className="summary-version">
-                  <div className="summary-version-text">
-                    <p className="font-semibold">Versión {summary.version}</p>
-                    <p className="text-sm text-muted">{formatTimestamp(summary.generated_at)}</p>
-                    <p className="mt-1 text-sm break-words">{categoryNames(summary.categories)}</p>
-                  </div>
-                  <Link
-                    to={`/resumenes/${summary.id}`}
-                    className="summary-version-link"
-                    aria-label={`Ver resumen de la versión ${summary.version}`}
-                  >
-                    Ver resumen
-                    <ArrowRight className="size-4 shrink-0" aria-hidden="true" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </section>
 
       <div role="status" aria-atomic="true" className="sr-only">
         {isGenerating ? 'Generando el resumen…' : isLoading ? 'Actualizando la vista previa…' : hasCategories && error === null && preview !== null

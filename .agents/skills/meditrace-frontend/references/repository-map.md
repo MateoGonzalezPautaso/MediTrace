@@ -230,4 +230,10 @@ de sesión. `SummarySections` tiene una prop `shared` optativa, con default priv
 rutas protegidas, auth y los contratos de HU25/HU26. Backend guarda la huella y
 registra lecturas autorizadas sin IP. Tests: `SummarySharing.test.tsx` y regresión
 de `GeneratedSummaryPage.test.tsx`. Guía/limitación de QA visual:
-`docs/hu27-enlace-temporal.md`. HU28 y la consulta de accesos HU29 siguen pendientes.
+`docs/hu27-enlace-temporal.md`. HU28 sigue pendiente.
+
+HU29: `SharedSummaryPage` pide «Tu nombre» antes de abrir (`useSharedSummary.open`,
+sin pedido ni registro hasta tener un nombre válido). `/resumenes/:id` suma
+`SummaryShareAccesses` con `useSummaryShareAccesses` (`listSummaryShares`), de solo
+lectura; `SummarySharePanel` acepta `onLinkCreated` para refrescarla. Tests en
+`SummarySharing.test.tsx`. Guía: `docs/hu29-consultar-accesos.md`.
