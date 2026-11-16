@@ -53,6 +53,6 @@ Marco normativo: Ley 25.326 (protección de datos personales) y Ley 26.529 (dere
 | Enlaces temporales inmutables con vencimiento de hasta 72 horas | Pendiente | HU27 (Sprint 4). |
 | Revocación explícita del enlace compartido | Implementado en rama | HU28 (Sprint 4): `POST /summary-share-links/{id}/revoke` marca `revoked_at` sin borrar el enlace ni sus accesos; un enlace revocado no se abre. Ver `docs/hu28-revocar-resumen.md`. |
 | Registro de accesos al resumen, no modificable por el usuario | Implementado en rama | HU29 (Sprint 4): fecha, hora y nombre declarado de cada lectura; consulta de solo lectura en `GET /summaries/{id}/share-links`. Ver `docs/hu29-consultar-accesos.md`. |
-| Auditoría de inicios de sesión y acciones relevantes (prometida en el aviso de privacidad) | Implementado en backend | Trabajo técnico sin HU: `audit_events` y `GET /auth/me/activity`. Falta conectar la pantalla de actividad en el frontend. |
+| Auditoría de inicios de sesión y acciones relevantes (prometida en el aviso de privacidad) | Implementado | Trabajo técnico sin HU: `audit_events` y `GET /auth/me/activity`. En el frontend, «Actividad de tu cuenta» en Privacidad (`features/privacy/AccountActivitySection.tsx`). |
 | Exportar mis datos | Pendiente | HU30 (Sprint 4). |
 | Eliminar cuenta y datos | Implementado | HU31 (Sprint 4, PR #52): hard delete, auditoría identificable incluida, confirmación y contraseña, sin consentimiento vigente requerido. Ver `docs/hu31-eliminar-mis-datos.md`. |

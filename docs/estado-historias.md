@@ -72,7 +72,7 @@ Brechas conocidas de historias finalizadas:
 ## Notas de Sprint 2
 
 - **Definition of Done:** como en Sprint 1, el ítem «desplegada en el entorno de prueba y demostrable al PO» sigue pendiente para HU08–HU17 aunque estén finalizadas en el backlog: todavía no hay entorno de prueba ni despliegue.
-- **Registro de auditoría (trabajo técnico, sin HU):** el aviso de privacidad declara como obligatorio el registro de «cada inicio de sesión y de las acciones relevantes sobre tus datos». Ya está implementado: tabla `audit_events` y `GET /auth/me/activity`. Falta la pantalla «Actividad de tu cuenta» en el frontend, que se acuerda con el equipo antes de implementarla.
+- **Registro de auditoría (trabajo técnico, sin HU):** el aviso de privacidad declara como obligatorio el registro de «cada inicio de sesión y de las acciones relevantes sobre tus datos». Ya está implementado: tabla `audit_events` y `GET /auth/me/activity`. Desde el 16/11 el frontend lo muestra en Privacidad, en la tarjeta «Actividad de tu cuenta» del grupo «Tu información y tu cuenta».
 - **HU17:** implementada con `schedule_type` (`fixed` / `as_needed`), frecuencia nula para según necesidad, sin generación ni recordatorios automáticos, y tomas manuales con `occurred_at` en la misma tabla de HU08. HU15 las consulta por su hora declarada y el resumen de HU16 las cuenta como realizadas, junto con las programadas. El equipo la revisó y se mergeó en el PR #33.
 
 ## Notas de Sprint 3
