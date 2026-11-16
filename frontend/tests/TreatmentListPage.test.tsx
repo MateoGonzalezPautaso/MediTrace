@@ -59,6 +59,7 @@ describe('TreatmentListPage', () => {
     expect(screen.getByRole('button', { name: 'Ver detalle de Medicamento activo' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'Configurar horarios' })).toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(screen.getByRole('link', { name: 'Abrir detalle completo' })).toHaveAttribute('href', '/tratamientos/1');
+    expect(screen.queryByText(/en progreso/i)).not.toBeInTheDocument();
     expect(document.title).toBe('Mis tratamientos | MediTrace');
     expect((await axe(container)).violations).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Finalizados · 1' }));

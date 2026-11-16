@@ -5,6 +5,7 @@ import { Button } from '../../components/ui/Button';
 import type { useNextReminder } from '../../hooks/useNextReminder';
 import type { DayDoses, Dose } from '../../types/dose';
 import { browserTimeZone } from '../../utils/timeZone';
+import { StockStatusText } from '../stock/StockStatusText';
 import { AsNeededSection } from './AsNeededSection';
 import { AgendaDaySummary } from './AgendaDaySummary';
 import { AgendaNextReminder } from './AgendaNextReminder';
@@ -30,8 +31,9 @@ export function AgendaWeekSupport({ today, nextReminder, onAsNeededRegistered, .
           <AgendaNextReminder compact today={today} next={nextReminder.next} isLoading={nextReminder.isLoading} error={nextReminder.error} onRetry={nextReminder.reload} />
           <section className="agenda-week-tool" aria-labelledby="agenda-week-stock-title">
             <h3 id="agenda-week-stock-title"><Package size={20} aria-hidden="true" /> Stock y reposición</h3>
+            <StockStatusText className="agenda-week-stock-status" />
             <p id="agenda-week-stock-help">La cantidad disponible se descuenta al registrar cada toma realizada. Si definís un umbral, te avisamos cuando queden pocas tomas.</p>
-            <Button asChild appearance="brand" variant="secondary"><Link to="/medicamentos" aria-describedby="agenda-week-stock-help">Ver stock en Medicamentos</Link></Button>
+            <Button asChild appearance="brand" variant="secondary"><Link to="/stock" aria-describedby="agenda-week-stock-help">Ver stock y reposición</Link></Button>
           </section>
           <AsNeededSection ready={props.day !== null} timeZone={props.day?.timezone ?? browserTimeZone() ?? 'UTC'} onRegistered={onAsNeededRegistered} />
         </div>

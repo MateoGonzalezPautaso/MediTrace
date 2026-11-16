@@ -40,8 +40,9 @@ from app.services.notifications import ReminderMessage
 
 # Alerts sent per scheduler run; the rest wait for the next one.
 DISPATCH_BATCH = 200
-# Where the notification and the email take the person (frontend route).
-STOCK_PATH = "/medicamentos"
+# Where the notification and the email take the person: «Stock y reposición»,
+# the frontend route with the alerts and the quantity of each medication.
+STOCK_PATH = "/stock"
 
 
 @dataclass(frozen=True)
@@ -236,7 +237,7 @@ def build_alert_message(alert: PendingAlert) -> ReminderMessage:
             f"{alert.threshold_doses} tomas.",
             "Este aviso no compra nada ni cambia tu stock: la reposición la gestionás vos.",
         ),
-        email_link_text="Ver mis medicamentos",
+        email_link_text="Ver stock y reposición",
         email_footer=reminder_service.EMAIL_FOOTER,
     )
 

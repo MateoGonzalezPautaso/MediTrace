@@ -185,7 +185,9 @@ it('distinguishes imported and manual records and keeps the imported product ide
   expect(within(item).getByText('ENVASE SINTÉTICO '.repeat(20).trim())).toBeInTheDocument();
   expect(within(item).getByText('Laboratorio Sintético')).toBeInTheDocument();
   expect(within(item).getByText(/Composición incompleta/)).toBeInTheDocument();
-  expect(within(item).getByRole('button', { name: /^Editar/ })).toBeInTheDocument();
+  // Its name and presentation come from the catalog and the stock changes in «Stock y reposición».
+  expect(within(item).queryByRole('button', { name: /^Editar/ })).not.toBeInTheDocument();
+  expect(within(item).getByRole('link', { name: `Actualizar stock de ${imported.name}` })).toHaveAttribute('href', '/stock?medicamento=3');
   expect(within(item).getByRole('button', { name: /^Eliminar/ })).toBeInTheDocument();
   const manual = listItemOf(screen.getByRole('heading', { name: 'Registro manual sintético' }));
   expect(within(manual).getByText('Carga manual')).toBeInTheDocument();
@@ -436,50 +438,7 @@ describe('MedicationsPage', () => {
     expect(await screen.findByRole('button', { name: 'Editar Sintetizol' })).toBeInTheDocument();
   });
 
-  it('updates only the stock, leaving the name and presentation out of the payload', async () => {
-    const user = userEvent.setup();
-    updateMedication.mockResolvedValue(medication(2, 'Sintetizol', 'Comprimidos 500 mg', '12.5'));
-    renderPage();
-    await waitForList();
-
-    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
-    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
-    const stock = within(form).getByLabelText(/^cantidad disponible/i);
-    expect(stock).toHaveValue(null);
-    await user.type(stock, '12.5');
-    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
-
-    expect(await screen.findByText('Se guardaron los cambios de «Sintetizol».')).toBeInTheDocument();
-    expect(updateMedication).toHaveBeenCalledExactlyOnceWith(2, { stock_quantity: '12.5' });
-    expect(listItemOf(screen.getByRole('heading', { name: 'Sintetizol' }))).toHaveTextContent(
-      'Cantidad disponible: 12,5 unidades',
-    );
-  });
-
-  it('clears an informed stock back to "Sin informar"', async () => {
-    const user = userEvent.setup();
-    listMedications.mockResolvedValue([
-      medication(2, 'Sintetizol', 'Comprimidos 500 mg', '20.000'),
-    ]);
-    updateMedication.mockResolvedValue(medication(2, 'Sintetizol', 'Comprimidos 500 mg', null));
-    renderPage();
-    await waitForList();
-
-    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
-    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
-    const stock = within(form).getByLabelText(/^cantidad disponible/i);
-    expect(stock).toHaveValue(20);
-    await user.clear(stock);
-    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
-
-    expect(await screen.findByText('Se guardaron los cambios de «Sintetizol».')).toBeInTheDocument();
-    expect(updateMedication).toHaveBeenCalledExactlyOnceWith(2, { stock_quantity: null });
-    expect(listItemOf(screen.getByRole('heading', { name: 'Sintetizol' }))).toHaveTextContent(
-      'Cantidad disponible: Sin informar',
-    );
-  });
-
-  it('does not resend a stock that only differs in trailing zeros', async () => {
+  it('shows the stock without editing it and links to its update in Stock y reposición', async () => {
     const user = userEvent.setup();
     listMedications.mockResolvedValue([
       medication(2, 'Sintetizol', 'Comprimidos 500 mg', '20.000'),
@@ -487,13 +446,15 @@ describe('MedicationsPage', () => {
     renderPage();
     await waitForList();
 
-    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
-    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
-    expect(within(form).getByLabelText(/^cantidad disponible/i)).toHaveValue(20);
-    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    const item = listItemOf(screen.getByRole('heading', { name: 'Sintetizol' }));
+    expect(item).toHaveTextContent('Cantidad disponible: 20 unidades');
+    expect(within(item).getByRole('link', { name: 'Actualizar stock de Sintetizol' })).toHaveAttribute('href', '/stock?medicamento=2');
 
+    await user.click(within(item).getByRole('button', { name: 'Editar Sintetizol' }));
+    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
+    expect(within(form).queryByLabelText(/^cantidad disponible/i)).not.toBeInTheDocument();
+    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
     expect(updateMedication).not.toHaveBeenCalled();
-    expect(await screen.findByRole('button', { name: 'Editar Sintetizol' })).toBeInTheDocument();
   });
 
   it('asks for confirmation, starts on the safe option and can cancel', async () => {
@@ -602,7 +563,7 @@ describe('MedicationsPage', () => {
     await waitFor(() => expect(within(item).getByText(detail).closest('[tabindex="-1"]')).toHaveFocus());
     expect(screen.queryByRole('group', { name: /confirmar eliminación/i })).not.toBeInTheDocument();
     // Not a consent problem: no link to the consent screen inside the item.
-    expect(within(item).queryByRole('link')).not.toBeInTheDocument();
+    expect(within(item).queryByRole('link', { name: /privacidad/i })).not.toBeInTheDocument();
     expect((await axe(container)).violations).toEqual([]);
   });
 
@@ -774,9 +735,7 @@ describe('MedicationItem', () => {
     expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
   });
 
-  it('shows the stock of a catalog medication and edits only that value', async () => {
-    const user = userEvent.setup();
-    const onUpdate = vi.fn().mockResolvedValue(undefined);
+  it('shows the stock of a catalog medication with nothing to edit in the list', () => {
     const imported: Medication = {
       ...medication(6, 'Producto de catálogo', 'Caja de 30', '3.000'),
       catalog_medication_id: 12,
@@ -784,7 +743,7 @@ describe('MedicationItem', () => {
     render(
       <MemoryRouter>
         <ul>
-          <MedicationItem medication={imported} onUpdate={onUpdate} onDelete={vi.fn()} />
+          <MedicationItem medication={imported} onUpdate={vi.fn()} onDelete={vi.fn()} />
         </ul>
       </MemoryRouter>,
     );
@@ -792,20 +751,7 @@ describe('MedicationItem', () => {
     const item = listItemOf(screen.getByRole('heading', { name: imported.name }));
     expect(item).toHaveTextContent('Cantidad disponible: 3 unidades');
     expect(within(item).getByText('Solo lectura')).toBeInTheDocument();
-
-    await user.click(within(item).getByRole('button', { name: `Editar ${imported.name}` }));
-    const name = screen.getByLabelText(/^nombre del medicamento/i);
-    const presentation = screen.getByLabelText(/^presentación/i);
-    const stock = screen.getByLabelText(/^cantidad disponible/i);
-    expect(name).toHaveAttribute('readonly');
-    expect(presentation).toHaveAttribute('readonly');
-    expect(stock).not.toHaveAttribute('readonly');
-    expect(stock).toHaveFocus();
-
-    await user.clear(stock);
-    await user.type(stock, '4');
-    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-
-    expect(onUpdate).toHaveBeenCalledExactlyOnceWith(6, { stock_quantity: '4' });
+    expect(within(item).queryByRole('button', { name: `Editar ${imported.name}` })).not.toBeInTheDocument();
+    expect(within(item).getByRole('link', { name: `Actualizar stock de ${imported.name}` })).toHaveAttribute('href', '/stock?medicamento=6');
   });
 });

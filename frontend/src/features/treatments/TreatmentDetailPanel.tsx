@@ -1,4 +1,4 @@
-import { Clock, Info, Pencil } from 'lucide-react';
+import { Clock, Pencil } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { useTreatmentSchedule } from '../../hooks/useTreatmentSchedule';
 import type { TreatmentDetail } from '../../types/treatment';
 import { formatEffectiveDate } from '../../utils/date';
+import { describeStock } from '../../utils/medication';
 import { formatFrequency, formatQuantity } from '../../utils/treatment';
 
 interface TreatmentDetailPanelProps {
@@ -42,6 +43,11 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
           <div>
             <dt className="text-sm font-medium text-muted">Frecuencia</dt>
             <dd className="mt-1 text-2xl font-semibold">{formatFrequency(treatment.frequency_hours)}</dd>
+          </div>
+          <div>
+            <dt className="text-sm font-medium text-muted">Cantidad disponible</dt>
+            <dd className="mt-1 text-lg font-semibold">{describeStock(treatment.medication.stock_quantity)}</dd>
+            <dd><Link to={`/stock?medicamento=${treatment.medication.id}`} className="history-text-link min-h-11" aria-label={`Actualizar stock de ${treatment.medication.name}`}>Actualizar stock</Link></dd>
           </div>
         </dl>
         <div className="mt-5" aria-live="polite" aria-busy={isLoading}>
@@ -85,13 +91,6 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
             </Button>
           ) : treatment.status === 'finished' ? <p className="text-sm text-muted">Este tratamiento finalizó. Podés consultar sus datos y horarios.</p> : null}
           <Link className="treatment-text-link" to={`/tratamientos/${treatment.id}`}>Abrir detalle completo</Link>
-        </div>
-      </div>
-      <div className="treatment-availability-note">
-        <Info size={21} className="mt-0.5 shrink-0" aria-hidden="true" />
-        <div>
-          <h3 className="font-semibold">Funciones en progreso</h3>
-          <p className="mt-1 text-sm">La indicación transcripta todavía no está disponible.</p>
         </div>
       </div>
     </section>

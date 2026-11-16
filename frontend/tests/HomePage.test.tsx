@@ -77,7 +77,7 @@ describe('Public landing page', () => {
       token: { access_token: 'synthetic-test-token', token_type: 'bearer', expires_in: 900 },
     });
     renderHome();
-    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { level: 1, name: /Más claridad/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Crear cuenta' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');

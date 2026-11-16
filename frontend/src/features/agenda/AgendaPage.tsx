@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Construction, Package } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Package } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -6,11 +6,14 @@ import { Button } from '../../components/ui/Button';
 import { AuthContext } from '../../context/AuthContext';
 import { useDayDoses } from '../../hooks/useDayDoses';
 import { useNextReminder } from '../../hooks/useNextReminder';
+import { useStockAlerts } from '../../hooks/useStockAlerts';
 import type { Dose } from '../../types/dose';
 import { doseInstant } from '../../utils/dose';
 import { browserTimeZone } from '../../utils/timeZone';
 import { PendingInvitationsNotice } from '../caregivers/PendingInvitationsNotice';
 import { historyDate } from '../doses/historyDates';
+import { StockAlertsNotice } from '../stock/StockAlertsNotice';
+import { StockStatusText } from '../stock/StockStatusText';
 import { AsNeededSection } from './AsNeededSection';
 import { AgendaDaySummary } from './AgendaDaySummary';
 import { AgendaDosesSection } from './AgendaDosesSection';
@@ -44,6 +47,8 @@ export function AgendaPage() {
   const today = day?.today ?? historyDate(new Date(), accountZone);
   const [doseUpdates, setDoseUpdates] = useState(0);
   const nextReminder = useNextReminder(doseUpdates);
+  // A taken dose deducts the stock and may open (or an undo close) a low-stock alert (HU19–HU20).
+  const { reload: reloadStockAlerts } = useStockAlerts();
   const dayHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusDayOnOpen = useRef(false);
   const date = parseLocalDate(selectedDate);
@@ -74,12 +79,14 @@ export function AgendaPage() {
   function handleDoseUpdated(dose: Dose) {
     replaceDose(dose);
     setDoseUpdates((current) => current + 1);
+    reloadStockAlerts();
   }
 
   function handleAsNeededRegistered(dose: Dose) {
     setSelectedDate(historyDate(doseInstant(dose), day?.timezone ?? browserTimeZone() ?? 'UTC'));
     reloadDoses();
     setDoseUpdates((current) => current + 1);
+    reloadStockAlerts();
   }
 
   function openDay(value: string) {
@@ -98,6 +105,7 @@ export function AgendaPage() {
       </div>
 
       <PendingInvitationsNotice />
+      <StockAlertsNotice />
 
       <div className="agenda-toolbar" data-view={view}>
         <div className="agenda-view-switch" role="group" aria-label="Vista de la agenda">
@@ -116,14 +124,6 @@ export function AgendaPage() {
       <p id="agenda-period-title" className="sr-only" aria-live="polite" aria-atomic="true">
         {isWeekView ? `Semana del ${formatWeekRange(weekDates)}. Día seleccionado: ${formatFullDate(selectedDate)}.` : formatFullDate(selectedDate)}
       </p>
-
-      {!isWeekView && <section className="agenda-progress-notice" aria-labelledby="agenda-progress-title">
-        <Construction size={22} aria-hidden="true" className="shrink-0" />
-        <div>
-          <h2 id="agenda-progress-title" className="font-semibold">Trabajo en progreso</h2>
-          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos, recibir sus recordatorios y registrar si las tomaste, las omitiste o las pospusiste. En Medicamentos indicás la cantidad disponible y ves los avisos de stock bajo; cada toma realizada que registrás la descuenta.</p>
-        </div>
-      </section>}
 
       {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today}
         selectedDay={{ day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses }} onSelectDay={setSelectedDate} onOpenDay={openDay} />}
@@ -148,10 +148,11 @@ export function AgendaPage() {
               <Package size={22} className="shrink-0" aria-hidden="true" />
               <div>
                 <h2 id="agenda-stock-title" className="font-semibold">Stock y reposición</h2>
+                <StockStatusText className="mt-1 text-sm font-semibold" />
                 <p id="agenda-stock-help" className="mt-1 text-sm text-muted">La cantidad disponible se descuenta al registrar cada toma realizada. Si definís un umbral, te avisamos cuando queden pocas tomas.</p>
               </div>
             </section>
-            <Button asChild appearance="brand" variant="secondary" className="w-full"><Link to="/medicamentos" aria-describedby="agenda-stock-help">Ver stock en Medicamentos</Link></Button>
+            <Button asChild appearance="brand" variant="secondary" className="w-full"><Link to="/stock" aria-describedby="agenda-stock-help">Ver stock y reposición</Link></Button>
           </div>
 
           <section className="agenda-card" aria-labelledby="agenda-choice-title">

@@ -1,4 +1,4 @@
-import { Bell, Package, Pencil, Pill, Trash2 } from 'lucide-react';
+import { AlertTriangle, Bell, Info, Package, Pencil, Pill, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -7,7 +7,8 @@ import { Button } from '../../components/ui/Button';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
 import type { Medication, MedicationPayload } from '../../types/medication';
-import { describeStock, describeThreshold, isSameStock, stockInputValue } from '../../utils/medication';
+import type { StockAlert } from '../../types/stockAlert';
+import { describeDoses, describeStock, describeThreshold } from '../../utils/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
 import { MedicationDetails } from './MedicationDetails';
@@ -22,9 +23,12 @@ export interface MedicationItemProps {
   onDelete: (medication: Medication) => Promise<void>;
   /** An active treatment uses it: the API refuses to delete it, so the item says so first. */
   inActiveTreatment?: boolean;
+  /** Open low-stock alert of this medication (HU20), if any. */
+  lowStock?: StockAlert;
 }
 
-export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatment = false }: MedicationItemProps) {
+export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatment = false, lowStock }: MedicationItemProps) {
+  const isFromCatalog = medication.catalog_medication_id != null;
   const [mode, setMode] = useState<ItemMode>('view');
   const [actionError, setActionError] = useState<string | null>(null);
   const [requiresConsent, setRequiresConsent] = useState(false);
@@ -57,25 +61,12 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
   }
 
   async function handleUpdate(payload: MedicationPayload): Promise<void> {
-    // Send only what changed: stock can be corrected while a treatment is active,
-    // but changing the name or presentation there is still rejected (409).
+    // Mi lista only edits what identifies the medication; the stock and its
+    // threshold change in «Stock y reposición». Send only what changed.
     const changes: Partial<MedicationPayload> = {};
     if (payload.name !== medication.name) changes.name = payload.name;
     if (payload.presentation !== medication.presentation) {
       changes.presentation = payload.presentation;
-    }
-    if ('stock_quantity' in payload) {
-      const nextStock = payload.stock_quantity ?? null;
-      if (!isSameStock(medication.stock_quantity, nextStock)) {
-        changes.stock_quantity = nextStock;
-      }
-    }
-
-    if ('low_stock_threshold' in payload) {
-      const nextThreshold = payload.low_stock_threshold ?? null;
-      if (nextThreshold !== medication.low_stock_threshold) {
-        changes.low_stock_threshold = nextThreshold;
-      }
     }
 
     if (Object.keys(changes).length > 0) {
@@ -115,12 +106,10 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           initialValues={{
             name: medication.name,
             presentation: medication.presentation,
-            stock_quantity: stockInputValue(medication.stock_quantity),
-            low_stock_threshold: medication.low_stock_threshold === null ? '' : String(medication.low_stock_threshold),
+            stock_quantity: '',
+            low_stock_threshold: '',
           }}
-          // A medication copied from the shared catalog keeps its name and
-          // presentation read-only (409 in the API); the stock is still personal.
-          profileReadOnly={medication.catalog_medication_id != null}
+          fields="profile"
           focusOnMount
           onSubmit={handleUpdate}
           onCancel={() => backToView('edit')}
@@ -151,16 +140,27 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           <Package className="size-4 shrink-0" aria-hidden="true" />
           <span>
             <span className="font-semibold">Cantidad disponible:</span>{' '}
-            {describeStock(medication.stock_quantity)}
+            {medication.stock_quantity === null ? <OptionalValue text={describeStock(null)} /> : describeStock(medication.stock_quantity)}
           </span>
         </p>
+
         <p className="medication-item-stock">
           <Bell className="size-4 shrink-0" aria-hidden="true" />
           <span>
             <span className="font-semibold">Aviso de stock bajo:</span>{' '}
-            {describeThreshold(medication.low_stock_threshold)}
+            {medication.low_stock_threshold === null ? <OptionalValue text={describeThreshold(null)} /> : describeThreshold(medication.low_stock_threshold)}
           </span>
         </p>
+        {lowStock ? (
+          <p className="stock-status stock-status-low medication-item-stock-status">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <span>Stock bajo: {describeDoses(lowStock.remaining_doses)}</span>
+          </p>
+        ) : null}
+        <Link to={`/stock?medicamento=${medication.id}`} className="history-text-link medication-item-stock-link"
+          aria-label={`Actualizar stock de ${medication.name}`}>
+          Actualizar stock
+        </Link>
       </div>
 
       <div aria-live="assertive" className="medication-item-feedback">
@@ -245,7 +245,9 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
         </div>
       ) : (
         <div className="medication-item-actions">
-          <Button
+          {/* A catalog medication keeps its name and presentation (409 in the API):
+              with the stock in «Stock y reposición», there is nothing to edit here. */}
+          {isFromCatalog ? null : <Button
             appearance="brand"
             data-action="edit"
             type="button"
@@ -259,7 +261,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           >
             <Pencil className="size-4 shrink-0" aria-hidden="true" />
             Editar
-          </Button>
+          </Button>}
           <Button
             appearance="brand"
             data-action="delete"
@@ -278,5 +280,15 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
         </div>
       )}
     </li>
+  );
+}
+
+/** An optional stock value not set up yet: informative, not a warning (HU18, HU20). */
+function OptionalValue({ text }: { text: string }) {
+  return (
+    <span className="stock-optional-chip">
+      <Info className="size-3.5 shrink-0" aria-hidden="true" />
+      {text} (opcional)
+    </span>
   );
 }

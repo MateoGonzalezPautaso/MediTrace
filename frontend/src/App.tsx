@@ -17,6 +17,7 @@ const CaredPersonPage = lazy(() => import('./features/caregivers/CaredPersonPage
 const CaregiversPage = lazy(() => import('./features/caregivers/CaregiversPage').then((module) => ({ default: module.CaregiversPage })));
 const DoseHistoryPage = lazy(() => import('./features/doses/DoseHistoryPage').then((module) => ({ default: module.DoseHistoryPage })));
 const RegisterPage = lazy(() => import('./features/auth/RegisterPage').then((module) => ({ default: module.RegisterPage })));
+const StockPage = lazy(() => import('./features/stock/StockPage').then((module) => ({ default: module.StockPage })));
 const MedicationsPage = lazy(() => import('./features/medications/MedicationPage').then((module) => ({ default: module.MedicationsPage })));
 const ConfirmEmailPage = lazy(() => import('./features/privacy/ConfirmEmailPage').then((module) => ({ default: module.ConfirmEmailPage })));
 const PrivacyPage = lazy(() => import('./features/privacy/PrivacyPage').then((module) => ({ default: module.PrivacyPage })));
@@ -91,6 +92,7 @@ export function App() {
             <Route path="/agenda" element={<Page><AgendaPage /></Page>} />
             <Route path="/historial" element={<Page><DoseHistoryPage /></Page>} />
             <Route path="/medicamentos" element={<Page><MedicationsPage /></Page>} />
+            <Route path="/stock" element={<Page><StockPage /></Page>} />
             <Route path="/tratamientos/nuevo" element={<Page><TreatmentPage /></Page>} />
             <Route path="/tratamientos" element={<Page><TreatmentListPage /></Page>} />
             <Route path="/tratamientos/:id" element={<Page><TreatmentDetailPage /></Page>} />

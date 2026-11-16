@@ -7,15 +7,19 @@ export interface StockAlertsProps {
   alerts: StockAlert[];
   loadError: string | null;
   onRetry: () => void;
-  /** Takes the person to the medication so they can update the stock. */
-  onView: (medicationId: number) => void;
+  /** Opens the stock update of that medication. */
+  onUpdate: (medicationId: number) => void;
 }
 
-export function StockAlerts({ alerts, loadError, onRetry, onView }: StockAlertsProps) {
+/**
+ * The open low-stock alerts (HU20) of «Stock y reposición», inside its own section
+ * and heading. Each one only informs: nothing is bought and the stock does not change.
+ */
+export function StockAlerts({ alerts, loadError, onRetry, onUpdate }: StockAlertsProps) {
   if (loadError === null && alerts.length === 0) return null;
 
   return (
-    <section aria-label="Avisos de stock bajo" aria-live="polite" className="mb-6 mt-4 flex flex-col gap-3">
+    <div aria-live="polite" className="flex flex-col gap-3">
       {loadError !== null ? (
         <Alert tone="error" title="No pudimos revisar tus avisos de stock">
           <p>{loadError}</p>
@@ -35,13 +39,13 @@ export function StockAlerts({ alerts, loadError, onRetry, onView }: StockAlertsP
             appearance="brand"
             variant="secondary"
             className="mt-3 px-3 py-2 text-sm"
-            aria-label={`Ver ${alert.medication_name} en mi lista`}
-            onClick={() => onView(alert.medication_id)}
+            aria-label={`Actualizar stock de ${alert.medication_name}`}
+            onClick={() => onUpdate(alert.medication_id)}
           >
-            Ver en mi lista
+            Actualizar stock
           </Button>
         </Alert>
       ))}
-    </section>
+    </div>
   );
 }

@@ -19,6 +19,9 @@
   --color-agenda-border: #d7e1e3;
   --color-agenda-warning: #805000;
   --color-agenda-warning-surface: #fbf3e4;
+  /* Information about something optional the person has not set up (not a warning). */
+  --color-info: #1f5f8b;
+  --color-info-surface: #edf4fa;
 }
 
 @layer components {
@@ -687,8 +690,7 @@ body {
   .agenda-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; min-height: 4.75rem; padding: 1rem 2.5rem; border-bottom: 1px solid var(--color-agenda-border); background: var(--color-surface); color: var(--color-muted); font-size: .875rem; }
   .agenda-content { max-width: 88rem; padding: 2.5rem; margin-inline: auto; container-type: inline-size; container-name: agenda-content; }
   .agenda-page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1.5rem; }
-  .agenda-progress-notice { display: flex; align-items: flex-start; gap: .875rem; padding: 1rem 1.25rem; margin-block: 1.75rem; border-left: 3px solid var(--color-focus); border-radius: .375rem; background: var(--color-landing-soft); }
-  .agenda-columns { display: grid; grid-template-columns: minmax(0, 1fr) 18.75rem; gap: 1.75rem; align-items: start; }
+  .agenda-columns { display: grid; grid-template-columns: minmax(0, 1fr) 18.75rem; gap: 1.75rem; align-items: start; margin-top: 1.75rem; }
   .agenda-reminder { padding: 1.5rem; border-radius: .625rem; background: var(--color-brand); color: var(--color-on-brand); }
   .agenda-eyebrow { font-size: .875rem; font-weight: 600; }
   .agenda-reminder .agenda-eyebrow { color: var(--color-accent); }
@@ -874,7 +876,6 @@ body {
     .agenda-columns { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
     .agenda-page-heading { align-items: flex-start; gap: 1rem; }
     .agenda-card, .agenda-reminder { padding: min(1.25rem, 5vw); }
-    .agenda-progress-notice { padding: 1rem; }
     .agenda-toolbar { gap: .75rem; }
     .agenda-dose-placeholder { padding-block: 1.5rem; }
     .agenda-registration-preview { padding: min(.875rem, 4vw); }
@@ -945,7 +946,6 @@ body {
   .treatment-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; margin-top: 1.25rem; }
   .treatment-schedule-empty { display: flex; align-items: start; gap: .875rem; padding: 1.25rem; border-left: 4px solid var(--color-agenda-warning); border-radius: .5rem; background: var(--color-agenda-warning-surface); color: var(--color-agenda-warning); }
   .treatment-schedule-empty[data-active="false"] { border-color: var(--color-brand); background: var(--color-agenda-soft); color: var(--color-ink); }
-  .treatment-availability-note { display: flex; align-items: start; gap: .75rem; margin-top: 1.5rem; padding: 1.25rem; border-radius: .625rem; background: var(--color-agenda-soft); }
   .treatment-empty { padding: 2rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
 
   @container agenda-content (max-width: 48rem) {
@@ -988,6 +988,31 @@ body {
   .privacy-conditions summary { display: inline-flex; min-height: 2.75rem; align-items: center; padding-block: .5rem; cursor: pointer; border-radius: .25rem; font-weight: 600; color: var(--color-focus); }
   .privacy-page :is(summary, select, input, textarea, button, a, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
   .privacy-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+  /* Account activity: one row per event; a failed one adds an icon, a text and a side rule. */
+  .activity-list { margin-top: .75rem; }
+  .activity-event { display: grid; gap: .125rem; padding-block: .75rem; border-top: 1px solid var(--color-agenda-border); }
+  .activity-event:first-child { border-top: 0; }
+  .activity-event[data-outcome="failure"] { padding-inline-start: .75rem; border-left: 3px solid var(--color-danger); }
+  .activity-time { color: var(--color-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+  .activity-failure { display: flex; align-items: center; gap: .375rem; color: var(--color-danger); font-size: .875rem; font-weight: 600; }
+  .activity-load-more { display: flex; justify-content: center; margin-top: 1rem; }
+  .activity-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-top: .75rem; padding-top: 1rem; border-top: 1px solid var(--color-agenda-border); }
+  /* The whole activity over the page: the title and «Cerrar» stay, only the list scrolls. */
+  .activity-dialog { width: min(40rem, calc(100% - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); margin: auto; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--color-control-border); border-radius: .875rem; background: var(--color-surface); color: var(--color-ink); overflow: hidden; overflow-wrap: anywhere; }
+  .activity-dialog[open] { display: flex; flex-direction: column; }
+  .activity-dialog::backdrop { background: rgb(27 62 80 / 45%); }
+  .activity-dialog-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--color-agenda-border); }
+  .activity-dialog-heading > button { flex-shrink: 0; }
+  .activity-dialog-heading > div { flex: 1 1 auto; min-width: 0; }
+  .activity-dialog > * { flex-shrink: 0; }
+  .activity-dialog > .activity-dialog-body { flex-shrink: 1; }
+  .activity-dialog-body { min-height: 0; margin-top: .25rem; padding: .25rem .25rem .5rem; overflow-y: auto; overscroll-behavior: contain; }
+  .activity-dialog-body .activity-list { margin-top: 0; }
+  /* Inside the scrolling list the ring is drawn inward, so the scroll box does not cut it. */
+  .activity-dialog-body .activity-event { padding-inline: .5rem; }
+  .activity-dialog-body .activity-event[data-outcome="failure"] { padding-inline-start: .75rem; }
+  .activity-dialog-body .activity-event:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+  .activity-end { margin-top: 1rem; color: var(--color-muted); font-size: .875rem; text-align: center; }
   /* Account deletion: the card stays neutral like the rest of the page; only the
      open confirmation is tinted, as in the caregiver and medication confirmations. */
   .privacy-danger-step { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 1.25rem; padding: 1.25rem; border: 1px solid var(--color-danger); border-radius: .5rem; background: var(--color-danger-surface); }
@@ -1411,4 +1436,62 @@ html[data-high-contrast="true"] {
     .catalog-workspace-columns { padding: 1rem; }
     .medication-page-heading > button { width: 100%; }
   }
+}
+
+/* Stock y reposición (HU18–HU20): cantidad disponible y avisos de stock bajo. */
+@layer components {
+  .agenda-navigation-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 1.5rem; margin-left: auto; padding: .125rem .4375rem; border: 1px solid var(--color-agenda-warning); border-radius: 1rem; background: var(--color-agenda-warning-surface); color: var(--color-agenda-warning); font-size: .75rem; font-weight: 700; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .stock-notice { display: flex; gap: .875rem; margin-top: 1.5rem; padding: 1.25rem; border: 1px solid var(--color-agenda-border); border-left: 4px solid var(--color-agenda-warning); border-radius: .5rem; background: var(--color-agenda-warning-surface); color: var(--color-ink); }
+  .stock-notice > svg { color: var(--color-agenda-warning); }
+  .stock-notice-list { display: grid; gap: .25rem; margin-top: .375rem; font-size: .875rem; overflow-wrap: anywhere; }
+  .stock-notice-link { display: inline-flex; align-items: center; min-height: 2.75rem; border-radius: .25rem; color: var(--color-ink); font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+  .stock-notice-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .stock-status { display: inline-flex; align-items: flex-start; gap: .375rem; max-width: 100%; padding: .25rem .625rem; border: 1px solid; border-radius: .375rem; font-size: .875rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+  .stock-status > svg { margin-top: .125rem; }
+  .stock-status-low { border-color: var(--color-agenda-warning); background: var(--color-agenda-warning-surface); color: var(--color-agenda-warning); }
+  .medication-item-stock-status { grid-column: 2; justify-self: start; }
+  .medication-item-stock-link { grid-column: 2; justify-self: start; }
+  .stock-status-text[data-low="true"] { color: var(--color-agenda-warning); }
+  .agenda-week-stock-status { font-size: .875rem; font-weight: 600; }
+  .stock-page-heading { padding-bottom: .25rem; }
+  .stock-page-notice:empty { display: none; }
+  .stock-page-notice { margin-top: 1.25rem; }
+  .stock-section { margin-top: 2rem; }
+  .stock-section-state { display: flex; align-items: flex-start; gap: .625rem; margin-top: 1rem; padding: 1rem 1.25rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); color: var(--color-muted); }
+  .stock-section-state-clear { color: var(--color-ink); }
+  .stock-section-state-clear > svg { margin-top: .125rem; color: var(--color-focus); }
+  .stock-list-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem 1rem; }
+  .stock-list-heading h2:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; border-radius: .25rem; }
+  .stock-list { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1rem; margin-top: 1rem; }
+  .stock-item { display: flex; flex-direction: column; gap: .875rem; min-width: 0; padding: 1.25rem; border: 1px solid var(--color-agenda-border); border-radius: .75rem; background: var(--color-surface); }
+  .stock-item[data-low="true"] { border-color: var(--color-agenda-warning); border-left-width: 4px; }
+  .stock-item-heading { display: grid; gap: .125rem; min-width: 0; }
+  .stock-item-quantity { display: flex; align-items: flex-start; gap: .625rem; color: var(--color-ink); }
+  .stock-item-quantity > svg { margin-top: .25rem; color: var(--color-focus); }
+  .stock-item-label { display: block; color: var(--color-muted); font-size: .8125rem; font-weight: 500; }
+  .stock-item-value { display: block; font-size: 1.25rem; font-weight: 700; line-height: 1.35; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .stock-item-status { display: flex; flex-direction: column; align-items: flex-start; gap: .375rem; }
+  .stock-item-meta { display: flex; align-items: flex-start; gap: .375rem; color: var(--color-muted); font-size: .875rem; }
+  .stock-item-meta > svg { margin-top: .125rem; }
+  .stock-item-meta-plain { display: block; }
+  .stock-item-form { padding-top: 1rem; border-top: 1px solid var(--color-agenda-border); }
+  .stock-help { display: flex; gap: .875rem; margin-top: 2.5rem; padding: 1.25rem; border-radius: .5rem; background: var(--color-landing-soft); color: var(--color-ink); }
+  .stock-help > svg { color: var(--color-focus); }
+  .stock-help-list { display: grid; gap: .375rem; margin-top: .5rem; padding-left: 1.125rem; list-style: disc; font-size: .875rem; }
+  @container agenda-content (min-width: 52rem) {
+    .stock-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @container agenda-content (max-width: 51.99rem) {
+    .medication-item-stock-status, .medication-item-stock-link { grid-column: 1 / -1; }
+  }
+  @media (max-width: 47.99rem) {
+    .stock-item, .stock-notice, .stock-help { padding: 1rem; }
+  }
+  /* Optional stock data not set up yet: informative blue, never the amber of a low stock. */
+  .stock-optional-notes { display: grid; gap: .5rem; width: 100%; }
+  .stock-optional-note { display: flex; align-items: flex-start; gap: .625rem; padding: .625rem .75rem; border: 1px solid var(--color-info); border-radius: .5rem; background: var(--color-info-surface); color: var(--color-ink); font-size: .875rem; line-height: 1.45; }
+  .stock-optional-note > svg { margin-top: .125rem; color: var(--color-info); }
+  .stock-optional-note-title { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; font-weight: 600; color: var(--color-info); }
+  .stock-optional-tag { display: inline-flex; padding: 0 .4375rem; border: 1px solid var(--color-info); border-radius: 1rem; background: var(--color-surface); color: var(--color-info); font-size: .75rem; font-weight: 600; line-height: 1.5; }
+  .stock-optional-chip { display: inline-flex; align-items: center; gap: .3125rem; max-width: 100%; padding: 0 .5rem; border: 1px solid var(--color-info); border-radius: 1rem; background: var(--color-info-surface); color: var(--color-info); font-weight: 600; overflow-wrap: anywhere; }
 }

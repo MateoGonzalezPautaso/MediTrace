@@ -2,9 +2,10 @@ import { startTransition, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../../context/AuthContext';
+import { StockAlertsProvider } from '../../context/StockAlertsProvider';
 import { AgendaShell } from '../../features/agenda/AgendaShell';
 
-type WorkspaceSection = 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history' | 'caregivers' | 'cared-people' | 'summary';
+type WorkspaceSection = 'agenda' | 'treatments' | 'privacy' | 'medications' | 'stock' | 'history' | 'caregivers' | 'cared-people' | 'summary';
 
 /**
  * Title and section of each route, also with a trailing slash or capitals in the URL.
@@ -19,6 +20,7 @@ const ROUTES: { pattern: RegExp; title: string; section: WorkspaceSection | null
   { pattern: /^\/agenda\/?$/i, title: 'Agenda', section: 'agenda' },
   { pattern: /^\/historial\/?$/i, title: 'Historial y seguimiento', section: 'history' },
   { pattern: /^\/medicamentos\/?$/i, title: 'Medicamentos', section: 'medications' },
+  { pattern: /^\/stock\/?$/i, title: 'Stock y reposición', section: 'stock' },
   { pattern: /^\/privacidad\/?$/i, title: 'Configuración y privacidad', section: 'privacy' },
   { pattern: /^\/cuidadores\/?$/i, title: 'Mis cuidadores', section: 'caregivers' },
   { pattern: /^\/personas-que-cuido\/?$/i, title: 'Personas que cuido', section: 'cared-people' },
@@ -93,9 +95,11 @@ export function MainLayout() {
 
       <div className="flex-1">
         {section !== null && (status === 'authenticated' || isLoggingOut) ? (
-          <AgendaShell activeSection={section} isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
-            <Outlet context={{ isLoggingOut }} />
-          </AgendaShell>
+          <StockAlertsProvider>
+            <AgendaShell activeSection={section} isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
+              <Outlet context={{ isLoggingOut }} />
+            </AgendaShell>
+          </StockAlertsProvider>
         ) : <Outlet context={{ isLoggingOut }} />}
       </div>
     </div>

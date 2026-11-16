@@ -11,6 +11,8 @@ import type { MedicationPayload } from '../../types/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import type { ScanProposal } from '../../types/medicationScan';
 
+export type MedicationFormFields = 'all' | 'profile' | 'stock';
+
 export interface MedicationFormProps {
   label: string;
   submitLabel: string;
@@ -21,10 +23,11 @@ export interface MedicationFormProps {
     /** Values read from a photo of the box. Only the fields that are not null are applied. */
   suggestion?: ScanProposal | null;
   /**
-   * Name and presentation come from the shared catalog: show them without
-   * allowing changes, so only the personal stock can be edited (HU18).
+   * Which fields to show (the others keep their initial values): everything when
+   * creating, name and presentation when editing in Mi lista, and only the stock
+   * and the threshold in «Stock y reposición», the one place where they change.
    */
-  profileReadOnly?: boolean;
+  fields?: MedicationFormFields;
   onSubmit: (payload: MedicationPayload) => Promise<void>;
   onCancel?: () => void;
 }
@@ -36,7 +39,7 @@ export function MedicationForm({
   initialValues,
   resetOnSuccess = false,
   focusOnMount = false,
-  profileReadOnly = false,
+  fields = 'all',
   suggestion,
   onSubmit,
   onCancel,
@@ -61,11 +64,14 @@ export function MedicationForm({
   const stockRef = useRef<HTMLInputElement>(null);
   const thresholdRef = useRef<HTMLInputElement>(null);
 
+  const showProfile = fields !== 'stock';
+  const showStock = fields !== 'profile';
+
   useEffect(() => {
     if (focusOnMount) {
-      (profileReadOnly ? stockRef : nameRef).current?.focus();
+      (showProfile ? nameRef : stockRef).current?.focus();
     }
-  }, [focusOnMount, profileReadOnly]);
+  }, [focusOnMount, showProfile]);
 
   useEffect(() => {
     if (firstInvalidField === 'name') {
@@ -109,73 +115,76 @@ export function MedicationForm({
       onSubmit={(event) => void handleSubmit(event)}
       className="medication-form flex flex-col gap-5"
     >
-      <TextField
-        label="Nombre del medicamento"
-        appearance="brand"
-        name="name"
-        autoComplete="off"
-        hint={profileReadOnly ? 'Este dato viene del catálogo compartido y es de solo lectura.' : undefined}
-        value={values.name}
-        onChange={(next) => handleChange('name', next)}
-        error={errors.name}
-        isSubmitting={isSubmitting}
-        readOnly={profileReadOnly}
-        inputRef={nameRef}
-      />
+      {showProfile ? (
+        <>
+          <TextField
+            label="Nombre del medicamento"
+            appearance="brand"
+            name="name"
+            autoComplete="off"
+            value={values.name}
+            onChange={(next) => handleChange('name', next)}
+            error={errors.name}
+            isSubmitting={isSubmitting}
+            inputRef={nameRef}
+          />
 
-      <TextField
-        label="Presentación"
-        appearance="brand"
-        name="presentation"
-        autoComplete="off"
-        hint={profileReadOnly
-          ? 'Esta presentación viene del catálogo compartido y es de solo lectura.'
-          : 'Por ejemplo: Comprimidos 500 mg, Jarabe 120 ml, Ampollas 1 ml. Copiá la presentación del envase; no es la cantidad indicada para cada toma.'}
-        value={values.presentation}
-        onChange={(next) => handleChange('presentation', next)}
-        error={errors.presentation}
-        isSubmitting={isSubmitting}
-        readOnly={profileReadOnly}
-        inputRef={presentationRef}
-      />
+          <TextField
+            label="Presentación"
+            appearance="brand"
+            name="presentation"
+            autoComplete="off"
+            hint="Por ejemplo: Comprimidos 500 mg, Jarabe 120 ml, Ampollas 1 ml. Copiá la presentación del envase; no es la cantidad indicada para cada toma."
+            value={values.presentation}
+            onChange={(next) => handleChange('presentation', next)}
+            error={errors.presentation}
+            isSubmitting={isSubmitting}
+            inputRef={presentationRef}
+          />
+        </>
+      ) : null}
 
-      <TextField
-        label="Cantidad disponible"
-        appearance="brand"
-        name="stock_quantity"
-        type="number"
-        inputMode="decimal"
-        autoComplete="off"
-        min="0"
-        max="999999999.999"
-        step="0.001"
-        optional
-        hint="Unidades que tenés ahora. Dejalo vacío si no querés indicarlo; 0 significa que no te queda ninguna. No es la cantidad indicada para cada toma."
-        value={values.stock_quantity}
-        onChange={(next) => handleChange('stock_quantity', next)}
-        error={errors.stock_quantity}
-        isSubmitting={isSubmitting}
-        inputRef={stockRef}
-      />
+      {showStock ? (
+        <>
+          <TextField
+            label="Cantidad disponible"
+            appearance="brand"
+            name="stock_quantity"
+            type="number"
+            inputMode="decimal"
+            autoComplete="off"
+            min="0"
+            max="999999999.999"
+            step="0.001"
+            optional
+            hint={`Unidades que tenés ahora. Dejalo vacío si no querés indicarlo; 0 significa que no te queda ninguna. No es la cantidad indicada para cada toma.${fields === 'all' ? ' Después la actualizás en Stock y reposición.' : ''}`}
+            value={values.stock_quantity}
+            onChange={(next) => handleChange('stock_quantity', next)}
+            error={errors.stock_quantity}
+            isSubmitting={isSubmitting}
+            inputRef={stockRef}
+          />
 
-      <TextField
-        label="Avisarme cuando queden (tomas)"
-        appearance="brand"
-        name="low_stock_threshold"
-        type="number"
-        inputMode="numeric"
-        autoComplete="off"
-        min="1"
-        max="365"
-        step="1"
-        optional
-        hint="Te avisamos cuando tu stock alcance para esta cantidad de tomas o menos. Se calcula con la cantidad por toma de tus tratamientos activos, así que también necesitás cargar la cantidad disponible. El aviso no compra nada. Dejalo vacío si no querés aviso."
-        value={values.low_stock_threshold}
-        onChange={(next) => handleChange('low_stock_threshold', next)}
-        error={errors.low_stock_threshold}
-        isSubmitting={isSubmitting}
-        inputRef={thresholdRef}
-      />
+          <TextField
+            label="Avisarme cuando queden (tomas)"
+            appearance="brand"
+            name="low_stock_threshold"
+            type="number"
+            inputMode="numeric"
+            autoComplete="off"
+            min="1"
+            max="365"
+            step="1"
+            optional
+            hint="Te avisamos cuando tu stock alcance para esta cantidad de tomas o menos. Se calcula con la cantidad por toma de tus tratamientos activos, así que también necesitás cargar la cantidad disponible. El aviso no compra nada. Dejalo vacío si no querés aviso."
+            value={values.low_stock_threshold}
+            onChange={(next) => handleChange('low_stock_threshold', next)}
+            error={errors.low_stock_threshold}
+            isSubmitting={isSubmitting}
+            inputRef={thresholdRef}
+          />
+        </>
+      ) : null}
 
       <div aria-live="assertive" className="medication-form-feedback">
         {formError !== null ? (
