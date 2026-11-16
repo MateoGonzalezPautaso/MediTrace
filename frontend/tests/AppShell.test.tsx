@@ -9,6 +9,7 @@ import { AuthContext } from '../src/context/AuthContext';
 import { CaredPeopleContext } from '../src/context/CaredPeopleContext';
 import { StockAlertsContext } from '../src/context/StockAlertsContext';
 import { AgendaShell } from '../src/features/agenda/AgendaShell';
+import { ProfilePage } from '../src/features/profile/ProfilePage';
 import type { UseCaredPeopleResult } from '../src/hooks/useCaredPeople';
 import type { CaredPerson } from '../src/types/caregiver';
 import type { StockAlert } from '../src/types/stockAlert';
@@ -89,6 +90,7 @@ describe('Workspace shell', () => {
     await user.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('elena.rios@example.invalid')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mi perfil' })).toHaveAttribute('href', '/perfil');
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(onLogout).toHaveBeenCalledTimes(1);
 
@@ -163,6 +165,23 @@ describe('Workspace shell', () => {
     expect((await axe(container)).violations).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Cuenta de Elena Ríos' }));
     expect((await axe(container)).violations).toEqual([]);
+  });
+});
+
+describe('Profile page', () => {
+  it('shows the account data read only, with no edit buttons', () => {
+    render(
+      <AuthContext.Provider value={{ status: 'authenticated', user: ACCOUNT, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
+        <MemoryRouter><ProfilePage /></MemoryRouter>
+      </AuthContext.Provider>,
+    );
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Mi perfil' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Elena Ríos' })).toBeInTheDocument();
+    expect(screen.getByText('America/Argentina/Buenos_Aires')).toBeInTheDocument();
+    expect(screen.getByText('9 de octubre de 2026')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Privacidad y consentimiento/ })).toHaveAttribute('href', '/privacidad');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });
 

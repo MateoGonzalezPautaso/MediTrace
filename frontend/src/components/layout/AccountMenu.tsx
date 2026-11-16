@@ -1,4 +1,4 @@
-import { ChevronDown, LockKeyhole, LogOut } from 'lucide-react';
+import { ChevronDown, CircleUserRound, LockKeyhole, LogOut } from 'lucide-react';
 import { useId } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -40,6 +40,11 @@ export function AccountMenu({ isLoggingOut, onLogout, isProfileActive }: Account
             </div>
           </div>
           <ul className="shell-popover-list">
+            <li>
+              <Link to="/perfil" className="shell-popover-link" aria-current={isProfileActive ? 'page' : undefined}>
+                <CircleUserRound size={18} aria-hidden="true" /> Mi perfil
+              </Link>
+            </li>
             <li>
               <Link to="/privacidad" className="shell-popover-link">
                 <LockKeyhole size={18} aria-hidden="true" /> Privacidad y consentimiento

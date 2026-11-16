@@ -20,6 +20,7 @@ const RegisterPage = lazy(() => import('./features/auth/RegisterPage').then((mod
 const StockPage = lazy(() => import('./features/stock/StockPage').then((module) => ({ default: module.StockPage })));
 const MedicationsPage = lazy(() => import('./features/medications/MedicationPage').then((module) => ({ default: module.MedicationsPage })));
 const ConfirmEmailPage = lazy(() => import('./features/privacy/ConfirmEmailPage').then((module) => ({ default: module.ConfirmEmailPage })));
+const ProfilePage = lazy(() => import('./features/profile/ProfilePage').then((module) => ({ default: module.ProfilePage })));
 const PrivacyPage = lazy(() => import('./features/privacy/PrivacyPage').then((module) => ({ default: module.PrivacyPage })));
 const SchedulePage = lazy(() => import('./features/treatments/SchedulePage').then((module) => ({ default: module.SchedulePage })));
 const TreatmentEditPage = lazy(() => import('./features/treatments/TreatmentEditPage').then((module) => ({ default: module.TreatmentEditPage })));
@@ -99,6 +100,7 @@ export function App() {
             <Route path="/tratamientos/:id/editar" element={<Page><TreatmentEditPage /></Page>} />
             <Route path="/tratamientos/:treatmentId/horarios" element={<Page><SchedulePage /></Page>} />
             <Route path="/privacidad" element={<Page><PrivacyPage /></Page>} />
+            <Route path="/perfil" element={<Page><ProfilePage /></Page>} />
             <Route path="/cuidadores" element={<Page><CaregiversPage /></Page>} />
             <Route path="/personas-que-cuido" element={<Page><CaredPeoplePage /></Page>} />
             <Route path="/personas-que-cuido/:id" element={<Page><CaredPersonPage /></Page>} />

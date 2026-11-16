@@ -1,0 +1,55 @@
+import { ChevronRight, LockKeyhole } from 'lucide-react';
+import { Link } from 'react-router-dom';
+
+import { InitialsAvatar } from '../../components/ui/InitialsAvatar';
+import { useAuth } from '../../context/AuthContext';
+import { formatDay } from '../../utils/date';
+
+/**
+ * The account as the API returns it (`GET /auth/me`), read only: there is no
+ * endpoint to change the name, the email or to store a photo yet, so this page
+ * offers no edit buttons.
+ */
+export function ProfilePage() {
+  const { user } = useAuth();
+  const fullName = user?.full_name.trim() ?? '';
+  const email = user?.email ?? '';
+
+  return (
+    <main id="contenido-principal" tabIndex={-1} className="agenda-content profile-page">
+      <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Mi perfil</h1>
+      <p className="mt-2 max-w-2xl text-muted">Los datos con los que creaste tu cuenta.</p>
+
+      <section className="profile-identity" aria-labelledby="perfil-nombre">
+        <InitialsAvatar fullName={fullName} email={email} size="lg" />
+        <div className="min-w-0">
+          <h2 id="perfil-nombre" className="text-2xl font-semibold">{fullName || 'Tu cuenta'}</h2>
+          {email !== '' ? <p className="mt-1 text-muted">{email}</p> : null}
+        </div>
+      </section>
+
+      <section className="privacy-card profile-card" aria-labelledby="perfil-datos">
+        <h2 id="perfil-datos" className="privacy-card-title">Datos de la cuenta</h2>
+        <dl className="profile-facts">
+          <div><dt>Nombre</dt><dd>{fullName || 'Sin datos'}</dd></div>
+          <div><dt>Correo electrónico</dt><dd>{email || 'Sin datos'}</dd></div>
+          <div><dt>Zona horaria</dt><dd>{user?.timezone ?? 'Sin datos'}</dd></div>
+          <div><dt>Cuenta creada</dt><dd>{user?.created_at ? formatDay(user.created_at) : 'Sin datos'}</dd></div>
+        </dl>
+        <p className="mt-4 text-sm text-muted">Por ahora estos datos no se pueden cambiar desde MediTrace. Los horarios de las tomas se calculan en tu zona horaria.</p>
+      </section>
+
+      <section className="privacy-card profile-card" aria-labelledby="perfil-relacionado">
+        <h2 id="perfil-relacionado" className="privacy-card-title">También en tu cuenta</h2>
+        <Link to="/privacidad" className="profile-link">
+          <LockKeyhole size={20} aria-hidden="true" className="shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">Privacidad y consentimiento</span>
+            <span className="block text-sm text-muted">Consentimiento, recordatorios, actividad de la cuenta y tus datos.</span>
+          </span>
+          <ChevronRight size={20} aria-hidden="true" className="shrink-0" />
+        </Link>
+      </section>
+    </main>
+  );
+}
