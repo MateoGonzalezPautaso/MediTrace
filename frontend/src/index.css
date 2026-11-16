@@ -996,6 +996,23 @@ body {
   .activity-time { color: var(--color-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
   .activity-failure { display: flex; align-items: center; gap: .375rem; color: var(--color-danger); font-size: .875rem; font-weight: 600; }
   .activity-load-more { display: flex; justify-content: center; margin-top: 1rem; }
+  .activity-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1rem; margin-top: .75rem; padding-top: 1rem; border-top: 1px solid var(--color-agenda-border); }
+  /* The whole activity over the page: the title and «Cerrar» stay, only the list scrolls. */
+  .activity-dialog { width: min(40rem, calc(100% - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); margin: auto; padding: clamp(1rem, 4vw, 2rem); border: 1px solid var(--color-control-border); border-radius: .875rem; background: var(--color-surface); color: var(--color-ink); overflow: hidden; overflow-wrap: anywhere; }
+  .activity-dialog[open] { display: flex; flex-direction: column; }
+  .activity-dialog::backdrop { background: rgb(27 62 80 / 45%); }
+  .activity-dialog-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--color-agenda-border); }
+  .activity-dialog-heading > button { flex-shrink: 0; }
+  .activity-dialog-heading > div { flex: 1 1 auto; min-width: 0; }
+  .activity-dialog > * { flex-shrink: 0; }
+  .activity-dialog > .activity-dialog-body { flex-shrink: 1; }
+  .activity-dialog-body { min-height: 0; margin-top: .25rem; padding: .25rem .25rem .5rem; overflow-y: auto; overscroll-behavior: contain; }
+  .activity-dialog-body .activity-list { margin-top: 0; }
+  /* Inside the scrolling list the ring is drawn inward, so the scroll box does not cut it. */
+  .activity-dialog-body .activity-event { padding-inline: .5rem; }
+  .activity-dialog-body .activity-event[data-outcome="failure"] { padding-inline-start: .75rem; }
+  .activity-dialog-body .activity-event:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+  .activity-end { margin-top: 1rem; color: var(--color-muted); font-size: .875rem; text-align: center; }
   /* Account deletion: the card stays neutral like the rest of the page; only the
      open confirmation is tinted, as in the caregiver and medication confirmations. */
   .privacy-danger-step { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 1.25rem; padding: 1.25rem; border: 1px solid var(--color-danger); border-radius: .5rem; background: var(--color-danger-surface); }
