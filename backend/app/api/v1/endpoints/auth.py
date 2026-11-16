@@ -13,7 +13,9 @@ from app.schemas.user import (
     UserLoginRequest,
     UserRead,
     UserRegisterRequest,
+    UserUpdateRequest,
 )
+from app.services.account_service import update_account
 from app.services.audit_service import list_account_activity
 from app.services.auth_service import (
     INVALID_SESSION_DETAIL,
@@ -183,3 +185,20 @@ async def read_own_activity(
     """
     events = await list_account_activity(db, current_user.id, limit=limit, offset=offset)
     return [AuditEventRead.model_validate(event) for event in events]
+
+
+@router.patch(
+    "/me",
+    response_model=UserRead,
+    summary="Cambiar los datos de la cuenta propia",
+    responses={422: {"description": "Falta un dato para cambiar o un valor no es válido."}},
+)
+async def update_me(
+    payload: UserUpdateRequest, current_user: CurrentUser, db: DbSession
+) -> UserRead:
+    """Cambia el nombre o el color del avatar, solo los campos enviados.
+
+    `avatar_color: null` vuelve al color de siempre. El correo y la zona horaria no
+    se cambian desde acá.
+    """
+    return await update_account(db, current_user, payload)

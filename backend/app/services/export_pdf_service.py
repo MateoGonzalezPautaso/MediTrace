@@ -66,6 +66,16 @@ th { background: #e6e6e6; }
 tr { break-inside: avoid; }
 """
 
+# Names of app.models.user.AVATAR_COLORS, as «Mi perfil» shows them.
+AVATAR_COLOR_LABELS = {
+    "teal": "Turquesa",
+    "blue": "Azul",
+    "green": "Verde",
+    "amber": "Ámbar",
+    "rose": "Rosa",
+    "violet": "Violeta",
+}
+
 
 def _esc(value: object) -> str:
     return html.escape(str(value), quote=True)
@@ -110,10 +120,14 @@ def build_export_html(export: UserDataExport) -> str:
     def medication(medication_id: int) -> str:
         return medication_names.get(medication_id, EMPTY)
 
+    avatar_color = AVATAR_COLOR_LABELS.get(
+        export.account.avatar_color or "", "Turquesa (el de siempre)"
+    )
     account = _pairs_table([
         ("Correo electrónico", export.account.email),
         ("Nombre y apellido", export.account.full_name),
         ("Zona horaria", export.account.timezone),
+        ("Color de las iniciales", avatar_color),
         ("Cuenta creada el", _dt(export.account.created_at, zone)),
     ])
 

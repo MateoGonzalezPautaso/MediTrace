@@ -77,9 +77,14 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | POST | `/auth/refresh` | Cookie | — | `200` `{user, token}` + cookie rotada | `401` sin cookie, token desconocido, vencido o reutilizado (revoca la familia) · `429` |
 | POST | `/auth/logout` | Cookie (opcional) | — | `200` `{message}` y borra la cookie | Idempotente: sin cookie o con cookie desconocida también responde `200` |
 | GET | `/auth/me` | Sí | — | `200` `UserRead` | — |
+| PATCH | `/auth/me` | Sí | No | `200` `UserRead` | `422` sin campos, nombre vacío, color fuera de la paleta o campo desconocido |
 | GET | `/auth/me/activity` | Sí | No | `200` lista de `AuditEventRead`, más reciente primero | `422` paginación inválida |
 
 `token` es `{access_token, token_type: "bearer", expires_in}` (segundos).
+
+`UserRead` es `{id, email, full_name, is_active, timezone, created_at, avatar_color}`. `avatar_color` es `null` (color de siempre) o uno de `teal`, `blue`, `green`, `amber`, `rose` y `violet`; el frontend define los colores de cada nombre.
+
+`PATCH /auth/me` cambia solo los campos enviados: `full_name` (2 a 120 caracteres, sin espacios a los costados) y `avatar_color` (`null` vuelve al color de siempre). El correo y la zona horaria no se cambian por acá. Registra `account_updated`.
 
 `/auth/me/activity` devuelve los inicios de sesión (también los fallidos) y las acciones sobre la cuenta: `{id, action, action_label, outcome, reason, resource_type, resource_id, created_at}`. `action_label` es el texto en español para mostrar, `outcome` es `success` o `failure` y `reason` es un código como `invalid_credentials`. Acepta `limit` (1 a 200, por defecto 50) y `offset`. Funciona aunque el consentimiento esté revocado.
 

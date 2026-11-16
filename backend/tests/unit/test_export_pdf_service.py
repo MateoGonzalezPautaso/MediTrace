@@ -20,6 +20,7 @@ def export_data():
         email="usuario@ejemplo.com",
         full_name="Usuario de Prueba",
         timezone="America/Argentina/Buenos_Aires",
+        avatar_color="violet",
         created_at=now - timedelta(days=100),
     )
 

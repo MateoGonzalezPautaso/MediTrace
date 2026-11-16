@@ -15,6 +15,7 @@ class AuditAction(StrEnum):
     LOGIN = "login"
     LOGOUT = "logout"
     SESSION_REUSE_DETECTED = "session_reuse_detected"
+    ACCOUNT_UPDATED = "account_updated"
     CONSENT_GRANTED = "consent_granted"
     CONSENT_REVOKED = "consent_revoked"
     MEDICATION_CREATED = "medication_created"
