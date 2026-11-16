@@ -266,7 +266,7 @@ describe('accesibilidad WCAG 2.2 AA', () => {
     refreshSessionMock.mockReset().mockResolvedValue(AUTHENTICATED_SESSION);
     const { container } = renderApp('/login');
 
-    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
     // Let the agenda finish its requests inside act(), before the audit.
     await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
     await audit(container);

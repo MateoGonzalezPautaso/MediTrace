@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Construction, Package } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Package } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
@@ -124,14 +124,6 @@ export function AgendaPage() {
       <p id="agenda-period-title" className="sr-only" aria-live="polite" aria-atomic="true">
         {isWeekView ? `Semana del ${formatWeekRange(weekDates)}. Día seleccionado: ${formatFullDate(selectedDate)}.` : formatFullDate(selectedDate)}
       </p>
-
-      {!isWeekView && <section className="agenda-progress-notice" aria-labelledby="agenda-progress-title">
-        <Construction size={22} aria-hidden="true" className="shrink-0" />
-        <div>
-          <h2 id="agenda-progress-title" className="font-semibold">Trabajo en progreso</h2>
-          <p className="mt-1 text-sm">Ya podés ver las tomas que se generan con los horarios de tus tratamientos, recibir sus recordatorios y registrar si las tomaste, las omitiste o las pospusiste. En Stock y reposición ves cuánto te queda de cada medicamento y sus avisos de stock bajo; cada toma realizada que registrás la descuenta.</p>
-        </div>
-      </section>}
 
       {isWeekView && <AgendaWeek dates={weekDates} selectedDate={selectedDate} today={today}
         selectedDay={{ day, isLoading: dosesLoading, loadError: dosesError, reload: reloadDoses }} onSelectDay={setSelectedDate} onOpenDay={openDay} />}

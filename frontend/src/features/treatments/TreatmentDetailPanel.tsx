@@ -1,4 +1,4 @@
-import { Clock, Info, Pencil } from 'lucide-react';
+import { Clock, Pencil } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -91,13 +91,6 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
             </Button>
           ) : treatment.status === 'finished' ? <p className="text-sm text-muted">Este tratamiento finalizó. Podés consultar sus datos y horarios.</p> : null}
           <Link className="treatment-text-link" to={`/tratamientos/${treatment.id}`}>Abrir detalle completo</Link>
-        </div>
-      </div>
-      <div className="treatment-availability-note">
-        <Info size={21} className="mt-0.5 shrink-0" aria-hidden="true" />
-        <div>
-          <h3 className="font-semibold">Funciones en progreso</h3>
-          <p className="mt-1 text-sm">La indicación transcripta todavía no está disponible.</p>
         </div>
       </div>
     </section>
