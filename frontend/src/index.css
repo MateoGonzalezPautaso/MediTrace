@@ -934,6 +934,7 @@ body {
   .treatment-create-actions { display: flex; flex-direction: column; align-items: start; gap: 1rem; padding-top: 1.5rem; border-top: 1px solid var(--color-agenda-border); }
   .treatment-create-actions > [aria-live]:empty { display: none; }
   .treatment-create-buttons { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .treatment-catalog-trigger { align-self: flex-start; }
   @container agenda-content (min-width: 38rem) {
     .treatment-create-fields,
     .treatment-type-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1381,30 +1382,26 @@ html[data-high-contrast="true"] {
   .catalog-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--color-agenda-border); }
   .catalog-pagination > div { display: flex; flex-wrap: wrap; gap: .75rem; }
   .catalog-page-number { color: var(--color-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
-  .catalog-treatment { min-width: 0; }
-  .catalog-treatment-summary { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .5rem .875rem; border: 1px solid var(--color-control-border); border-radius: .375rem; background: var(--color-surface); color: var(--color-focus); font-weight: 600; cursor: pointer; list-style: none; }
-  .catalog-treatment-summary::-webkit-details-marker { display: none; }
-  .catalog-treatment-summary:hover { background: var(--color-canvas); }
-  .catalog-treatment-summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-  .catalog-treatment-summary[aria-disabled="true"] { cursor: not-allowed; color: var(--color-muted); }
-  .catalog-treatment-chevron { transition: transform 150ms; }
-  .catalog-treatment[open] .catalog-treatment-chevron { transform: rotate(180deg); }
-  .catalog-treatment-panel { margin-top: .75rem; padding: 1.25rem; border: 1px solid var(--color-agenda-border); border-radius: .5rem; background: var(--color-canvas); }
-  .catalog-treatment .catalog-search-controls { margin-top: 0; }
-  .catalog-treatment .catalog-search-hint { margin-top: .5rem; }
-  @media (prefers-reduced-motion: reduce) {
-    .catalog-treatment-chevron { transition: none; }
-  }
+  /* Catalog search over the treatment form: the heading stays, the body scrolls. */
+  .catalog-picker-dialog { width: min(46rem, calc(100% - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 1px solid var(--color-control-border); border-radius: .875rem; background: var(--color-surface); color: var(--color-ink); overflow: hidden; overflow-wrap: anywhere; box-shadow: 0 1rem 3rem #1b3e5026; }
+  .catalog-picker-dialog[open] { display: flex; flex-direction: column; }
+  .catalog-picker-dialog::backdrop { background: rgb(27 62 80 / 45%); }
+  .catalog-picker-heading { display: flex; flex-shrink: 0; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.25rem 1.5rem 1rem; border-bottom: 1px solid var(--color-agenda-border); }
+  .catalog-picker-body { flex: 1 1 auto; min-height: 0; padding: 1.25rem 1.5rem 1.5rem; overflow-y: auto; overscroll-behavior: contain; }
+  .catalog-picker-body .catalog-search-controls { margin-top: 0; }
+  .catalog-picker-body .catalog-search-hint { margin-top: .5rem; }
+  .catalog-picker-dialog :is(button, input, a, summary):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
   @container medication-product (min-width: 28rem) {
     .medication-product-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 30rem) {
     .catalog-result { padding: 1rem; }
     .catalog-result-actions > button { width: 100%; }
-    .catalog-treatment-panel { padding: 1rem; }
-    .catalog-treatment-summary { display: flex; width: 100%; }
-    .catalog-treatment-chevron { margin-left: auto; }
-    .catalog-treatment .catalog-search-controls > button { width: 100%; }
+    .catalog-picker-dialog { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); }
+    .catalog-picker-heading { padding: 1rem 1rem .875rem; }
+    .catalog-picker-body { padding: 1rem; }
+    .catalog-picker-body .catalog-search-controls > button,
+    .treatment-catalog-trigger { width: 100%; }
     .medication-page-heading > button { max-width: 100%; }
   }
 }

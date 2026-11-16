@@ -103,15 +103,16 @@ describe('TreatmentPage', () => {
     expect(within(alert).getByRole('link', { name: /privacidad y consentimiento/i })).toBeInTheDocument();
   });
 
-  it('keeps the catalog one click away when there are personal medications and offers a way back', async () => {
+  it('keeps the catalog one click away in a dialog and offers a way back', async () => {
     const user = userEvent.setup();
     renderPage();
     await screen.findByLabelText(/^medicamento/i);
-    const summary = screen.getByText('Buscar otro medicamento en el catálogo');
-    expect(summary.closest('details')).not.toHaveAttribute('open');
-    await user.click(summary);
-    expect(summary.closest('details')).toHaveAttribute('open');
-    expect(screen.getByLabelText('Buscar en el catálogo')).toBeVisible();
+    expect(screen.queryByLabelText('Buscar en el catálogo')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Buscar otro medicamento en el catálogo' }));
+    expect(screen.getByRole('dialog', { name: 'Elegir un medicamento del catálogo' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Buscar en el catálogo')).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Cerrar la búsqueda' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Volver a mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
     expect(screen.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/tratamientos');
   });
@@ -121,8 +122,7 @@ describe('TreatmentPage', () => {
     renderPage();
     expect(await screen.findByRole('link', { name: 'Ir a mis medicamentos' })).toHaveAttribute('href', '/medicamentos');
     expect(screen.getByRole('form', { name: 'Crear tratamiento' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Buscar en el catálogo')).toBeVisible();
-    expect(screen.getByText('Buscar el medicamento en el catálogo').closest('details')).toHaveAttribute('open');
+    expect(screen.getByRole('button', { name: 'Buscar el medicamento en el catálogo' })).toBeEnabled();
     expect(createTreatment).not.toHaveBeenCalled();
   });
 

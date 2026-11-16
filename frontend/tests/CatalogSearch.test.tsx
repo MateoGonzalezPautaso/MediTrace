@@ -166,15 +166,21 @@ describe('CatalogSearch', () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     const { container } = render(<MemoryRouter><TreatmentForm medications={[]} onSubmit={onSubmit} /></MemoryRouter>);
+    const trigger = screen.getByRole('button', { name: 'Buscar el medicamento en el catálogo' });
+    await user.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: 'Elegir un medicamento del catálogo' });
+    expect(screen.getByLabelText('Buscar en el catálogo')).toHaveFocus();
+    expect((await axe(container)).violations).toEqual([]);
     await search(user);
     await user.click(screen.getByRole('button', { name: /^Usar en el tratamiento:/ }));
     await waitFor(() => expect(screen.getByLabelText(/^Medicamento/)).toHaveValue('81'));
+    expect(dialog).not.toBeInTheDocument();
     expect(addCatalogMedication).toHaveBeenCalledExactlyOnceWith(12);
     expect(screen.getByLabelText(/^Cantidad por toma/)).toHaveValue(null);
     expect(screen.getByLabelText(/^Frecuencia/)).toHaveValue(null);
     expect(onSubmit).not.toHaveBeenCalled();
     expect(screen.getByText(/Presentación seleccionada para el tratamiento:/)).toBeVisible();
-    expect(screen.getByText('Buscar otro medicamento en el catálogo').closest('details')).not.toHaveAttribute('open');
+    expect(screen.getByRole('button', { name: 'Buscar otro medicamento en el catálogo' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText(/^Medicamento/)).toHaveFocus());
     expect((await axe(container)).violations).toEqual([]);
   });
@@ -185,12 +191,29 @@ describe('CatalogSearch', () => {
     vi.mocked(addCatalogMedication).mockReturnValueOnce(new Promise((done) => { resolve = done; }));
     const onSubmit = vi.fn();
     render(<MemoryRouter><TreatmentForm medications={[]} onSubmit={onSubmit} /></MemoryRouter>);
+    await user.click(screen.getByRole('button', { name: 'Buscar el medicamento en el catálogo' }));
     await search(user);
     await user.click(screen.getByRole('button', { name: /^Usar en el tratamiento:/ }));
     expect(screen.getByRole('button', { name: 'Crear tratamiento' })).toBeDisabled();
+    // The search cannot be closed while the presentation is being added.
+    expect(screen.getByRole('button', { name: 'Cerrar la búsqueda' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Elegir un medicamento del catálogo' })).toBeInTheDocument();
     expect(screen.getByLabelText(/^Cantidad por toma/)).toBeDisabled();
     await act(async () => { resolve(PERSONAL); });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Crear tratamiento' })).toBeEnabled());
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('closes the treatment catalog search with Escape and returns the focus to its button', async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><TreatmentForm medications={[PERSONAL]} onSubmit={vi.fn()} /></MemoryRouter>);
+    const trigger = screen.getByRole('button', { name: 'Buscar otro medicamento en el catálogo' });
+    await user.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'Elegir un medicamento del catálogo' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+    expect(searchCatalog).not.toHaveBeenCalled();
   });
 });

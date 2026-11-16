@@ -1,12 +1,13 @@
-import { AlertCircle, ChevronDown, Search } from 'lucide-react';
+import { AlertCircle, Search } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { Button } from '../../components/ui/Button';
 import { TextField } from '../../components/ui/TextField';
 import { MAX_FREQUENCY_HOURS, MAX_TREATMENT_DATE, MIN_TREATMENT_DATE } from '../../hooks/useTreatmentForm';
 import type { TreatmentFormErrors, TreatmentFormField, TreatmentFormValues } from '../../hooks/useTreatmentForm';
 import type { Medication } from '../../types/medication';
 import { addCatalogMedication } from '../../services/catalogService';
-import { CatalogSearch } from '../medications/CatalogSearch';
+import { CatalogPickerDialog } from './CatalogPickerDialog';
 
 interface TreatmentFieldsProps {
   allowScheduleType?: boolean;
@@ -34,8 +35,7 @@ const SCHEDULE_TYPE_OPTIONS: ReadonlyArray<{ value: ScheduleType; label: string;
 export function TreatmentFields({ medications, values, errors, isSubmitting, onChange, onCatalogBusyChange, allowScheduleType = false }: TreatmentFieldsProps) {
   const id = useId();
   const [addedMedications, setAddedMedications] = useState<Medication[]>([]);
-  // With an empty personal list the catalog is the only way to choose; otherwise it stays one click away.
-  const [catalogOpen, setCatalogOpen] = useState(medications.length === 0);
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [catalogSelection, setCatalogSelection] = useState<Medication | null>(null);
   const medicationRef = useRef<HTMLSelectElement>(null);
   const options = [...new Map([...medications, ...addedMedications].map((item) => [item.id, item])).values()];
@@ -80,26 +80,21 @@ export function TreatmentFields({ medications, values, errors, isSubmitting, onC
             </div>
             {catalogSelection && String(catalogSelection.id) === values.medication_id
               ? <p role="status" className="text-sm font-medium">Presentación seleccionada para el tratamiento: {catalogSelection.name}.</p> : null}
-            <details className="catalog-treatment" open={catalogOpen}
-              onToggle={(event) => setCatalogOpen(event.currentTarget.open)}>
-              <summary aria-disabled={isSubmitting} onClick={(event) => { if (isSubmitting) event.preventDefault(); }}
-                className="catalog-treatment-summary">
-                <Search className="size-5 shrink-0" aria-hidden="true" />
-                <span>{options.length === 0 ? 'Buscar el medicamento en el catálogo' : 'Buscar otro medicamento en el catálogo'}</span>
-                <ChevronDown className="catalog-treatment-chevron size-5 shrink-0" aria-hidden="true" />
-              </summary>
-              <div className="catalog-treatment-panel">
-                <CatalogSearch disabled={isSubmitting} onBusyChange={onCatalogBusyChange}
-                  actionLabel="Usar en el tratamiento"
-                  onSelect={async (item) => {
-                    const medication = await addCatalogMedication(item.id);
-                    setAddedMedications((current) => [...current.filter((entry) => entry.id !== medication.id), medication]);
-                    onChange('medication_id', String(medication.id));
-                    setCatalogSelection(medication);
-                    setCatalogOpen(false);
-                  }} />
-              </div>
-            </details>
+            <Button appearance="brand" type="button" variant="secondary" className="treatment-catalog-trigger"
+              disabled={isSubmitting} onClick={() => setCatalogOpen(true)}>
+              <Search className="size-5 shrink-0" aria-hidden="true" />
+              {options.length === 0 ? 'Buscar el medicamento en el catálogo' : 'Buscar otro medicamento en el catálogo'}
+            </Button>
+            {catalogOpen ? (
+              <CatalogPickerDialog onBusyChange={onCatalogBusyChange} onClose={() => setCatalogOpen(false)}
+                onSelect={async (item) => {
+                  const medication = await addCatalogMedication(item.id);
+                  setAddedMedications((current) => [...current.filter((entry) => entry.id !== medication.id), medication]);
+                  onChange('medication_id', String(medication.id));
+                  setCatalogSelection(medication);
+                  setCatalogOpen(false);
+                }} />
+            ) : null}
           </div>
           {allowScheduleType ? (
             <fieldset className="min-w-0">
