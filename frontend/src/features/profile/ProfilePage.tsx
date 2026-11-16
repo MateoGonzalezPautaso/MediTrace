@@ -1,9 +1,17 @@
 import { ChevronRight, LockKeyhole } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { Alert } from '../../components/ui/Alert';
 import { InitialsAvatar } from '../../components/ui/InitialsAvatar';
 import { useAuth } from '../../context/AuthContext';
 import { formatDay } from '../../utils/date';
+import { browserTimeZone, isSameTimeZone, timeZoneName } from '../../utils/timeZone';
+
+/** «Hora estándar de Argentina (America/Argentina/Buenos_Aires)», or the IANA name alone. */
+function describeZone(zone: string): string {
+  const name = timeZoneName(zone);
+  return name === null ? zone : `${name} (${zone})`;
+}
 
 /**
  * The account as the API returns it (`GET /auth/me`), read only: there is no
@@ -14,6 +22,9 @@ export function ProfilePage() {
   const { user } = useAuth();
   const fullName = user?.full_name.trim() ?? '';
   const email = user?.email ?? '';
+  const accountZone = user?.timezone;
+  const deviceZone = browserTimeZone();
+  const zoneDiffers = accountZone !== undefined && deviceZone !== undefined && !isSameTimeZone(accountZone, deviceZone);
 
   return (
     <main id="contenido-principal" tabIndex={-1} className="agenda-content profile-page">
@@ -33,9 +44,17 @@ export function ProfilePage() {
         <dl className="profile-facts">
           <div><dt>Nombre</dt><dd>{fullName || 'Sin datos'}</dd></div>
           <div><dt>Correo electrónico</dt><dd>{email || 'Sin datos'}</dd></div>
-          <div><dt>Zona horaria</dt><dd>{user?.timezone ?? 'Sin datos'}</dd></div>
+          <div><dt>Zona horaria</dt><dd>{accountZone !== undefined ? describeZone(accountZone) : 'Sin datos'}</dd></div>
           <div><dt>Cuenta creada</dt><dd>{user?.created_at ? formatDay(user.created_at) : 'Sin datos'}</dd></div>
         </dl>
+        {zoneDiffers ? (
+          <Alert tone="info" title="Este dispositivo está en otra zona horaria" className="mt-4">
+            <p>
+              Usa {describeZone(deviceZone)}. Los horarios de las tomas y los recordatorios siguen la zona de tu cuenta,
+              así que pueden no coincidir con la hora de este dispositivo.
+            </p>
+          </Alert>
+        ) : null}
         <p className="mt-4 text-sm text-muted">Por ahora estos datos no se pueden cambiar desde MediTrace. Los horarios de las tomas se calculan en tu zona horaria.</p>
       </section>
 

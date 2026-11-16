@@ -169,20 +169,36 @@ describe('Workspace shell', () => {
   });
 });
 
+function renderProfile(account: User = ACCOUNT) {
+  return render(
+    <AuthContext.Provider value={{ status: 'authenticated', user: account, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
+      <MemoryRouter><ProfilePage /></MemoryRouter>
+    </AuthContext.Provider>,
+  );
+}
+
+const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 describe('Profile page', () => {
   it('shows the account data read only, with no edit buttons', () => {
-    render(
-      <AuthContext.Provider value={{ status: 'authenticated', user: ACCOUNT, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
-        <MemoryRouter><ProfilePage /></MemoryRouter>
-      </AuthContext.Provider>,
-    );
+    renderProfile({ ...ACCOUNT, timezone: DEVICE_ZONE });
 
     expect(screen.getByRole('heading', { level: 1, name: 'Mi perfil' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Elena Ríos' })).toBeInTheDocument();
-    expect(screen.getByText('America/Argentina/Buenos_Aires')).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`\\(${DEVICE_ZONE}\\)|^${DEVICE_ZONE}$`))).toBeInTheDocument();
     expect(screen.getByText('9 de octubre de 2026')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Privacidad y consentimiento/ })).toHaveAttribute('href', '/privacidad');
+    expect(screen.queryByText('Este dispositivo está en otra zona horaria')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Privacidad y consentimiento/ })).toHaveAttribute('href', '/privacidad');
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('says when this device is in another time zone than the account', () => {
+    const otherZone = DEVICE_ZONE === 'Asia/Tokyo' ? 'Europe/Madrid' : 'Asia/Tokyo';
+    renderProfile({ ...ACCOUNT, timezone: otherZone });
+
+    expect(screen.getByText(new RegExp(`\\(${otherZone}\\)`))).toBeInTheDocument();
+    expect(screen.getByText('Este dispositivo está en otra zona horaria')).toBeInTheDocument();
+    expect(screen.getByText(/siguen la zona de tu cuenta/)).toBeInTheDocument();
   });
 });
 
