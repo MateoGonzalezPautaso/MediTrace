@@ -9,13 +9,31 @@ export interface StockAlertsProps {
   onRetry: () => void;
   /** Takes the person to the medication so they can update the stock. */
   onView: (medicationId: number) => void;
+  /** Text of each alert's button; the accessible name adds the medication. */
+  actionLabel?: string;
+  /** Accessible name of each alert's button, e.g. "Ver X en mi lista". */
+  actionName?: (medicationName: string) => string;
+  /** Inside a section that already has its own heading: no landmark or outer margins. */
+  embedded?: boolean;
 }
 
-export function StockAlerts({ alerts, loadError, onRetry, onView }: StockAlertsProps) {
+export function StockAlerts({
+  alerts,
+  loadError,
+  onRetry,
+  onView,
+  actionLabel = 'Ver en mi lista',
+  actionName = (name) => `Ver ${name} en mi lista`,
+  embedded = false,
+}: StockAlertsProps) {
   if (loadError === null && alerts.length === 0) return null;
+  const Wrapper = embedded ? 'div' : 'section';
+  const wrapperProps = embedded
+    ? { 'aria-live': 'polite' as const, className: 'flex flex-col gap-3' }
+    : { 'aria-label': 'Avisos de stock bajo', 'aria-live': 'polite' as const, className: 'mb-6 mt-4 flex flex-col gap-3' };
 
   return (
-    <section aria-label="Avisos de stock bajo" aria-live="polite" className="mb-6 mt-4 flex flex-col gap-3">
+    <Wrapper {...wrapperProps}>
       {loadError !== null ? (
         <Alert tone="error" title="No pudimos revisar tus avisos de stock">
           <p>{loadError}</p>
@@ -35,13 +53,13 @@ export function StockAlerts({ alerts, loadError, onRetry, onView }: StockAlertsP
             appearance="brand"
             variant="secondary"
             className="mt-3 px-3 py-2 text-sm"
-            aria-label={`Ver ${alert.medication_name} en mi lista`}
+            aria-label={actionName(alert.medication_name)}
             onClick={() => onView(alert.medication_id)}
           >
-            Ver en mi lista
+            {actionLabel}
           </Button>
         </Alert>
       ))}
-    </section>
+    </Wrapper>
   );
 }

@@ -1,4 +1,4 @@
-import { Bell, Package, Pencil, Pill, Trash2 } from 'lucide-react';
+import { Bell, Package, Pencil, Pill, Trash2, AlertTriangle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -7,7 +7,8 @@ import { Button } from '../../components/ui/Button';
 import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
 import type { Medication, MedicationPayload } from '../../types/medication';
-import { describeStock, describeThreshold, isSameStock, stockInputValue } from '../../utils/medication';
+import type { StockAlert } from '../../types/stockAlert';
+import { describeDoses, describeStock, describeThreshold, isSameStock, stockInputValue } from '../../utils/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
 import { MedicationDetails } from './MedicationDetails';
@@ -22,9 +23,11 @@ export interface MedicationItemProps {
   onDelete: (medication: Medication) => Promise<void>;
   /** An active treatment uses it: the API refuses to delete it, so the item says so first. */
   inActiveTreatment?: boolean;
+  /** Open low-stock alert of this medication (HU20), if any. */
+  lowStock?: StockAlert;
 }
 
-export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatment = false }: MedicationItemProps) {
+export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatment = false, lowStock }: MedicationItemProps) {
   const [mode, setMode] = useState<ItemMode>('view');
   const [actionError, setActionError] = useState<string | null>(null);
   const [requiresConsent, setRequiresConsent] = useState(false);
@@ -154,6 +157,12 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
             {describeStock(medication.stock_quantity)}
           </span>
         </p>
+        {lowStock ? (
+          <p className="stock-status stock-status-low medication-item-stock-status">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <span>Stock bajo: {describeDoses(lowStock.remaining_doses)}</span>
+          </p>
+        ) : null}
         <p className="medication-item-stock">
           <Bell className="size-4 shrink-0" aria-hidden="true" />
           <span>

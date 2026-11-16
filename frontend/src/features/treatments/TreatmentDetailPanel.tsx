@@ -7,6 +7,7 @@ import { Button } from '../../components/ui/Button';
 import { useTreatmentSchedule } from '../../hooks/useTreatmentSchedule';
 import type { TreatmentDetail } from '../../types/treatment';
 import { formatEffectiveDate } from '../../utils/date';
+import { describeStock } from '../../utils/medication';
 import { formatFrequency, formatQuantity } from '../../utils/treatment';
 
 interface TreatmentDetailPanelProps {
@@ -42,6 +43,11 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
           <div>
             <dt className="text-sm font-medium text-muted">Frecuencia</dt>
             <dd className="mt-1 text-2xl font-semibold">{formatFrequency(treatment.frequency_hours)}</dd>
+          </div>
+          <div>
+            <dt className="text-sm font-medium text-muted">Cantidad disponible</dt>
+            <dd className="mt-1 text-lg font-semibold">{describeStock(treatment.medication.stock_quantity)}</dd>
+            <dd><Link to="/stock" className="history-text-link min-h-11" aria-label={`Ver stock de ${treatment.medication.name}`}>Ver stock</Link></dd>
           </div>
         </dl>
         <div className="mt-5" aria-live="polite" aria-busy={isLoading}>

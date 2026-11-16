@@ -1,11 +1,12 @@
 import { BookOpen, PenLine, Pill, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { KeyboardEvent } from 'react';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { useActiveMedicationIds } from '../../hooks/useActiveMedicationIds';
 import { useMedications } from '../../hooks/useMedications';
-import { listTreatments } from '../../services/treatmentService';
 import type { Medication, MedicationPayload } from '../../types/medication';
 import { CatalogSearch } from './CatalogSearch';
 import { ManualMedicationDialog } from './ManualMedicationDialog';
@@ -14,6 +15,8 @@ import { useStockAlerts } from '../../hooks/useStockAlerts';
 import { StockAlerts } from './StockAlerts';
 
 type MedicationView = 'catalog' | 'personal';
+
+const NO_IDS: ReadonlySet<number> = new Set();
 
 export function MedicationsPage() {
   const { medications, isLoading, loadError, reload, createMedication, addFromCatalog, updateMedication, removeMedication } = useMedications();
@@ -29,17 +32,8 @@ export function MedicationsPage() {
   const focusList = useRef(false);
   const focusCatalog = useRef(false);
   // Medications of active treatments can't be deleted: say so before asking to confirm.
-  const [activeMedicationIds, setActiveMedicationIds] = useState<ReadonlySet<number>>(new Set());
-  useEffect(() => {
-    let current = true;
-    listTreatments()
-      .then((treatments) => {
-        if (current) setActiveMedicationIds(new Set(treatments.filter((item) => item.is_active).map((item) => item.medication.id)));
-      })
-      // Without the list, the API still refuses and the item shows its answer.
-      .catch(() => undefined);
-    return () => { current = false; };
-  }, []);
+  // Without the list, the API still refuses and the item shows its answer.
+  const activeMedicationIds = useActiveMedicationIds() ?? NO_IDS;
 
   useEffect(() => {
     if (focusList.current && view === 'personal' && manualName === null) {
@@ -100,6 +94,7 @@ export function MedicationsPage() {
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Medicamentos</h1>
           <p className="mt-3 max-w-2xl text-muted">Consultá el catálogo argentino y guardá los medicamentos que querés usar en tus tratamientos. También podés indicar cuántas unidades tenés disponibles.</p>
+          <p className="mt-2 max-w-2xl text-muted">Para ver cuánto te queda de cada uno y los avisos de stock bajo, entrá a <Link to="/stock" className="history-text-link min-h-0">Stock y reposición</Link>.</p>
         </div>
         <Button appearance="brand" variant="secondary" disabled={catalogBusy} onClick={() => setManualName('')}>
           <PenLine className="size-4 shrink-0" aria-hidden="true" />Cargar manualmente
@@ -144,7 +139,8 @@ export function MedicationsPage() {
             </div>
               : <ul className="medication-list" aria-label="Mi lista de medicamentos">
                 {medications.map((medication) => <MedicationItem key={medication.id} medication={medication} onUpdate={handleUpdate} onDelete={handleDelete}
-                  inActiveTreatment={activeMedicationIds.has(medication.id)} />)}
+                  inActiveTreatment={activeMedicationIds.has(medication.id)}
+                  lowStock={stockAlerts.find((alert) => alert.medication_id === medication.id)} />)}
               </ul>}
       </section>
       {manualName !== null ? <ManualMedicationDialog initialName={manualName} onSubmit={handleCreate} onDismiss={() => setManualName(null)} /> : null}

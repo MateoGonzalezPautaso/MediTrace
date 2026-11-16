@@ -1,18 +1,22 @@
-import { CalendarDays, ClipboardList, HeartHandshake, History, LockKeyhole, LogOut, Pill, Share2, Users } from 'lucide-react';
+import { CalendarDays, ClipboardList, HeartHandshake, History, LockKeyhole, LogOut, Package, Pill, Share2, Users } from 'lucide-react';
+import { useContext } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 import logo from '../../assets/meditrace-logo-transparent.png';
 import { Button } from '../../components/ui/Button';
+import { StockAlertsContext } from '../../context/StockAlertsContext';
 
 interface AgendaShellProps {
   children: ReactNode;
   isLoggingOut: boolean;
   onLogout: () => void;
-  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications' | 'history' | 'caregivers' | 'cared-people' | 'summary';
+  activeSection?: 'agenda' | 'treatments' | 'privacy' | 'medications' | 'stock' | 'history' | 'caregivers' | 'cared-people' | 'summary';
 }
 
 export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 'agenda' }: AgendaShellProps) {
+  // Read only: the provider in MainLayout makes the request. Without it there is no badge.
+  const lowStockCount = useContext(StockAlertsContext)?.alerts.length ?? 0;
   return (
     <div className="agenda-shell" data-section={activeSection}>
       <aside className="agenda-sidebar" aria-label="Tu espacio personal">
@@ -34,6 +38,16 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
           <Link to="/medicamentos" aria-current={activeSection === 'medications' ? 'page' : undefined} className={activeSection === 'medications' ? 'agenda-navigation-active' : undefined}>
             <Pill size={20} aria-hidden="true" />
             Medicamentos
+          </Link>
+          <Link to="/stock" aria-current={activeSection === 'stock' ? 'page' : undefined} className={activeSection === 'stock' ? 'agenda-navigation-active' : undefined}>
+            <Package size={20} aria-hidden="true" />
+            Stock y reposición
+            {lowStockCount > 0 ? (
+              <span className="agenda-navigation-badge">
+                <span aria-hidden="true">{lowStockCount}</span>
+                <span className="sr-only">, {lowStockCount === 1 ? '1 aviso de stock bajo' : `${lowStockCount} avisos de stock bajo`}</span>
+              </span>
+            ) : null}
           </Link>
           <Link to="/historial" aria-current={activeSection === 'history' ? 'page' : undefined} className={activeSection === 'history' ? 'agenda-navigation-active' : undefined}>
             <History size={20} aria-hidden="true" />

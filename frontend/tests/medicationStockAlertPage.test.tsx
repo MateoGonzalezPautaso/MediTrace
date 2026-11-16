@@ -95,6 +95,16 @@ describe('Low-stock alerts on the medications page (HU20)', () => {
     expect(region).toHaveTextContent('no compra nada');
   });
 
+  it('marks the low medication in Mi lista and links to Stock y reposición', async () => {
+    listStockAlerts.mockResolvedValue([stockAlert()]);
+    renderPage();
+    await showPersonalList();
+
+    const item = screen.getByRole('heading', { name: 'Sintetizol' }).closest('li') as HTMLElement;
+    expect(await within(item).findByText('Stock bajo: te alcanza para 3 tomas')).toBeInTheDocument();
+    expect(within(screen.getByRole('main')).getByRole('link', { name: 'Stock y reposición' })).toHaveAttribute('href', '/stock');
+  });
+
   it('shows no alert area when nothing is low', async () => {
     renderPage();
     await showPersonalList();

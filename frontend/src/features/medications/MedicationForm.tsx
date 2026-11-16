@@ -25,6 +25,11 @@ export interface MedicationFormProps {
    * allowing changes, so only the personal stock can be edited (HU18).
    */
   profileReadOnly?: boolean;
+  /**
+   * Shows only the stock and the low-stock threshold (the stock page). Name and
+   * presentation keep their initial values and are not rendered.
+   */
+  stockOnly?: boolean;
   onSubmit: (payload: MedicationPayload) => Promise<void>;
   onCancel?: () => void;
 }
@@ -37,6 +42,7 @@ export function MedicationForm({
   resetOnSuccess = false,
   focusOnMount = false,
   profileReadOnly = false,
+  stockOnly = false,
   suggestion,
   onSubmit,
   onCancel,
@@ -63,9 +69,9 @@ export function MedicationForm({
 
   useEffect(() => {
     if (focusOnMount) {
-      (profileReadOnly ? stockRef : nameRef).current?.focus();
+      (profileReadOnly || stockOnly ? stockRef : nameRef).current?.focus();
     }
-  }, [focusOnMount, profileReadOnly]);
+  }, [focusOnMount, profileReadOnly, stockOnly]);
 
   useEffect(() => {
     if (firstInvalidField === 'name') {
@@ -109,35 +115,39 @@ export function MedicationForm({
       onSubmit={(event) => void handleSubmit(event)}
       className="medication-form flex flex-col gap-5"
     >
-      <TextField
-        label="Nombre del medicamento"
-        appearance="brand"
-        name="name"
-        autoComplete="off"
-        hint={profileReadOnly ? 'Este dato viene del catálogo compartido y es de solo lectura.' : undefined}
-        value={values.name}
-        onChange={(next) => handleChange('name', next)}
-        error={errors.name}
-        isSubmitting={isSubmitting}
-        readOnly={profileReadOnly}
-        inputRef={nameRef}
-      />
+      {stockOnly ? null : (
+        <>
+          <TextField
+            label="Nombre del medicamento"
+            appearance="brand"
+            name="name"
+            autoComplete="off"
+            hint={profileReadOnly ? 'Este dato viene del catálogo compartido y es de solo lectura.' : undefined}
+            value={values.name}
+            onChange={(next) => handleChange('name', next)}
+            error={errors.name}
+            isSubmitting={isSubmitting}
+            readOnly={profileReadOnly}
+            inputRef={nameRef}
+          />
 
-      <TextField
-        label="Presentación"
-        appearance="brand"
-        name="presentation"
-        autoComplete="off"
-        hint={profileReadOnly
-          ? 'Esta presentación viene del catálogo compartido y es de solo lectura.'
-          : 'Por ejemplo: Comprimidos 500 mg, Jarabe 120 ml, Ampollas 1 ml. Copiá la presentación del envase; no es la cantidad indicada para cada toma.'}
-        value={values.presentation}
-        onChange={(next) => handleChange('presentation', next)}
-        error={errors.presentation}
-        isSubmitting={isSubmitting}
-        readOnly={profileReadOnly}
-        inputRef={presentationRef}
-      />
+          <TextField
+            label="Presentación"
+            appearance="brand"
+            name="presentation"
+            autoComplete="off"
+            hint={profileReadOnly
+              ? 'Esta presentación viene del catálogo compartido y es de solo lectura.'
+              : 'Por ejemplo: Comprimidos 500 mg, Jarabe 120 ml, Ampollas 1 ml. Copiá la presentación del envase; no es la cantidad indicada para cada toma.'}
+            value={values.presentation}
+            onChange={(next) => handleChange('presentation', next)}
+            error={errors.presentation}
+            isSubmitting={isSubmitting}
+            readOnly={profileReadOnly}
+            inputRef={presentationRef}
+          />
+        </>
+      )}
 
       <TextField
         label="Cantidad disponible"

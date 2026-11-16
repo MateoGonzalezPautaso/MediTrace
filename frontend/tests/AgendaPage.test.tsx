@@ -9,9 +9,11 @@ import { AuthContext } from '../src/context/AuthContext';
 import { AgendaNextReminder } from '../src/features/agenda/AgendaNextReminder';
 import { AgendaPage } from '../src/features/agenda/AgendaPage';
 import { AgendaShell } from '../src/features/agenda/AgendaShell';
+import { StockAlertsProvider } from '../src/context/StockAlertsProvider';
 import { formatFullDate, getWeekDates, localDateValue } from '../src/features/agenda/agendaCalendar';
 import { AGENDA_VIEW_STORAGE_KEY } from '../src/features/agenda/useAgendaView';
 import type { DayDoses, Dose } from '../src/types/dose';
+import type { StockAlert } from '../src/types/stockAlert';
 
 const { getDayDoses, registerDoseTaken, registerDoseSkipped } = vi.hoisted(() => ({ getDayDoses: vi.fn(), registerDoseTaken: vi.fn(), registerDoseSkipped: vi.fn() }));
 vi.mock('../src/services/doseService', () => ({ getDayDoses, registerDoseTaken, registerDoseSkipped }));
@@ -19,6 +21,8 @@ const { getNextReminder } = vi.hoisted(() => ({ getNextReminder: vi.fn() }));
 vi.mock('../src/services/reminderService', () => ({ getNextReminder }));
 const { listCaredPeople } = vi.hoisted(() => ({ listCaredPeople: vi.fn() }));
 vi.mock('../src/services/caregiverService', () => ({ listCaredPeople }));
+const { listStockAlerts } = vi.hoisted(() => ({ listStockAlerts: vi.fn() }));
+vi.mock('../src/services/stockAlertService', () => ({ listStockAlerts }));
 
 const TIME_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
@@ -37,7 +41,8 @@ function dose(id: number, localTime: string, name: string, overrides: Partial<Do
 
 /** A date far from today is not in the year list of the calendar: open it from the link, as a reminder does. */
 function renderAgenda(path = '/agenda') {
-  return render(<MemoryRouter initialEntries={[path]}><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>);
+  // Same frame as MainLayout: one shared request for the low-stock alerts.
+  return render(<MemoryRouter initialEntries={[path]}><StockAlertsProvider><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></StockAlertsProvider></MemoryRouter>);
 }
 
 async function chooseDate(value: string) {
@@ -66,6 +71,7 @@ const NO_NEXT_REMINDER = { dose: null, date: null, push_subscriptions: 0, email_
 
 beforeEach(() => {
   listCaredPeople.mockReset().mockResolvedValue([]);
+  listStockAlerts.mockReset().mockResolvedValue([]);
   getNextReminder.mockReset().mockResolvedValue(NO_NEXT_REMINDER);
   registerDoseTaken.mockReset();
   registerDoseSkipped.mockReset();
@@ -87,7 +93,7 @@ describe('Daily agenda in progress', () => {
     expect(screen.getAllByText('No disponible')).toHaveLength(4);
     expect(await screen.findByRole('heading', { name: 'No hay tomas programadas para este día' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Registrar toma según necesidad' })).toBeEnabled();
-    expect(screen.getByRole('link', { name: 'Ver stock en Medicamentos' })).toHaveAttribute('href', '/medicamentos');
+    expect(screen.getByRole('link', { name: 'Ver stock y reposición' })).toHaveAttribute('href', '/stock');
     expect(screen.getByRole('link', { name: 'Ver mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
     expect(screen.queryByText(/Amoxicilina|Metformina|Losartán|Elena Ríos/)).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');
@@ -129,8 +135,8 @@ describe('Daily agenda in progress', () => {
     const { container } = renderAgenda();
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
-    // Stock vive en Medicamentos (HU18–HU19): el menú no muestra un ítem «en progreso».
-    expect(within(screen.getByRole('navigation', { name: 'Secciones' })).queryByText('Stock')).not.toBeInTheDocument();
+    // Stock y reposición (HU18–HU20) tiene su propia sección en el menú.
+    expect(within(screen.getByRole('navigation', { name: 'Secciones' })).getByRole('link', { name: 'Stock y reposición' })).toHaveAttribute('href', '/stock');
     // Let the day, the next reminder and the invitations finish loading inside act(), before axe.
     await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
     expect((await axe(container)).violations).toEqual([]);
@@ -285,7 +291,7 @@ describe('Day and week views', () => {
     expect(screen.getByRole('heading', { name: 'Vos decidís' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Consultar historial de tomas' })).toHaveAttribute('href', '/historial');
     expect(screen.getByRole('button', { name: 'Registrar toma según necesidad' })).toBeEnabled();
-    expect(screen.getByRole('link', { name: 'Ver stock en Medicamentos' })).toHaveAttribute('href', '/medicamentos');
+    expect(screen.getByRole('link', { name: 'Ver stock y reposición' })).toHaveAttribute('href', '/stock');
     expect(screen.getByText(/Sin registro no significa omitida/)).toBeInTheDocument();
 
     selected.getByRole('button', { name: /^Ver día:/ }).focus();
@@ -906,5 +912,70 @@ describe('«Hoy» is the day of the account, not of the device (N3)', () => {
 
     expect(screen.getByText(/Hoy · 08:00/)).toBeInTheDocument();
     expect(screen.queryByText(/Mañana/)).not.toBeInTheDocument();
+  });
+});
+
+function lowStock(id: number, name: string, remaining: number): StockAlert {
+  return { id, medication_id: id, medication_name: name, presentation: 'Comprimidos 500 mg', remaining_doses: remaining, threshold_doses: 5, created_at: '2026-11-03T12:00:00Z' };
+}
+
+describe('Low stock on the agenda (HU20)', () => {
+  it('says there are no alerts once they were checked, without a notice', async () => {
+    renderAgenda();
+    const panel = screen.getByRole('region', { name: 'Stock y reposición' });
+    expect(await within(panel).findByText('No tenés avisos de stock bajo.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Se te está acabando|Se te están acabando/ })).not.toBeInTheDocument();
+    expect(within(screen.getByRole('navigation', { name: 'Secciones' })).getByRole('link', { name: 'Stock y reposición' })).toBeInTheDocument();
+  });
+
+  it('shows the open alerts on top, in the panel and as a count in the navigation', async () => {
+    listStockAlerts.mockResolvedValue([lowStock(1, 'Sintetizol', 2), lowStock(2, 'Placebina', 0)]);
+    const { container } = renderAgenda();
+
+    const notice = await screen.findByRole('region', { name: 'Se te están acabando 2 medicamentos' });
+    expect(notice).toHaveTextContent('Sintetizol · Comprimidos 500 mg: te alcanza para 2 tomas.');
+    expect(notice).toHaveTextContent('Placebina · Comprimidos 500 mg: no te alcanza para ninguna toma.');
+    expect(within(notice).getByRole('link', { name: 'Ver stock y reposición' })).toHaveAttribute('href', '/stock');
+    expect(within(screen.getByRole('region', { name: 'Stock y reposición' })).getByText('Tenés 2 avisos de stock bajo.')).toBeInTheDocument();
+    const navigation = within(screen.getByRole('navigation', { name: 'Secciones' }));
+    expect(navigation.getByRole('link', { name: 'Stock y reposición, 2 avisos de stock bajo' })).toHaveAttribute('href', '/stock');
+    // The notice never names a clinical consequence: it only says how many doses the stock covers.
+    expect(notice).not.toHaveTextContent(/riesgo|peligro|urgente/i);
+    await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('names three medications and summarizes the rest', async () => {
+    listStockAlerts.mockResolvedValue([lowStock(1, 'Uno', 1), lowStock(2, 'Dos', 1), lowStock(3, 'Tres', 1), lowStock(4, 'Cuatro', 1)]);
+    renderAgenda();
+    const notice = await screen.findByRole('region', { name: 'Se te están acabando 4 medicamentos' });
+    expect(within(notice).getAllByRole('listitem')).toHaveLength(3);
+    expect(notice).toHaveTextContent('Y 1 medicamento más.');
+  });
+
+  it('checks the alerts again after registering a taken dose, which deducts the stock (HU19)', async () => {
+    const today = localDateValue(new Date());
+    const pending = dose(1, '08:00', 'Medicamento de prueba A');
+    const taken: Dose = { ...pending, status: 'taken', status_label: 'Realizada', registered_at: `${today}T12:00:00Z` };
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, date === today ? [pending] : [])));
+    registerDoseTaken.mockResolvedValue(taken);
+    listStockAlerts.mockResolvedValueOnce([]).mockResolvedValue([lowStock(1, 'Medicamento de prueba A', 1)]);
+    const user = userEvent.setup();
+    renderAgenda();
+
+    const doses = await screen.findByRole('region', { name: '1 toma programada' });
+    await waitFor(() => expect(listStockAlerts).toHaveBeenCalledTimes(1));
+    await user.click(within(doses).getByRole('button', { name: 'Registrar realizada la toma de las 08:00 de Medicamento de prueba A' }));
+    expect(await screen.findByRole('region', { name: 'Se te está acabando un medicamento' })).toHaveTextContent('te alcanza para 1 toma.');
+    expect(listStockAlerts).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the agenda usable when the alerts cannot be checked', async () => {
+    listStockAlerts.mockRejectedValue(new Error('network'));
+    renderAgenda();
+    const panel = screen.getByRole('region', { name: 'Stock y reposición' });
+    expect(await within(panel).findByText('No pudimos revisar tus avisos de stock.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Se te está acabando/ })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('link')).not.toBeInTheDocument();
   });
 });
