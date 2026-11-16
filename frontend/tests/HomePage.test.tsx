@@ -81,7 +81,7 @@ describe('Public landing page', () => {
     expect(screen.queryByRole('heading', { level: 1, name: /Más claridad/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Crear cuenta' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');
-    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cuenta de Persona Sintética' })).toBeInTheDocument();
   });
 
   it('takes a visitor to the real login page', async () => {

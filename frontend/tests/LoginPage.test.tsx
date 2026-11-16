@@ -427,6 +427,7 @@ describe('LoginPage', () => {
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
     await screen.findByRole('heading', { name: 'Agenda' });
 
+    await user.click(screen.getByRole('button', { name: /^Cuenta de / }));
     await user.click(screen.getByRole('button', { name: /cerrar sesión/i }));
 
     await waitFor(() => {
@@ -445,6 +446,7 @@ describe('LoginPage', () => {
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
     await screen.findByRole('heading', { name: 'Agenda' });
 
+    await user.click(screen.getByRole('button', { name: /^Cuenta de / }));
     await user.click(screen.getByRole('button', { name: /cerrar sesión/i }));
 
     await waitFor(() => {

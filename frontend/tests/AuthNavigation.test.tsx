@@ -88,6 +88,7 @@ describe('Authentication navigation', () => {
     expect(screen.getByRole('link', { name: 'Consultar historial de tomas' })).toHaveAttribute('href', '/historial');
     await user.click(screen.getByRole('link', { name: 'Consultar historial de tomas' }));
     await screen.findByRole('heading', { name: 'Historial y seguimiento' });
+    await user.click(screen.getByRole('button', { name: /^Cuenta de / }));
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     await screen.findByRole('heading', { name: /Más claridad/ });
     expect(getAccessToken()).toBeNull();
@@ -116,6 +117,7 @@ describe('Authentication navigation', () => {
     expect(document.title).toBe('Agenda | MediTrace');
     expect(listTreatmentsMock).not.toHaveBeenCalled();
     expect(listMedicationsMock).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /^Cuenta de / }));
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(await screen.findByRole('heading', { name: /Más claridad/ })).toBeInTheDocument();
     expect(getAccessToken()).toBeNull();
@@ -234,6 +236,7 @@ describe('Authentication navigation', () => {
     if (fails) logoutUserMock.mockRejectedValue(new Error('Synthetic network failure'));
     renderAt('/medicamentos');
     await screen.findByRole('heading', { name: 'Medicamentos' });
+    await user.click(screen.getByRole('button', { name: /^Cuenta de / }));
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(await screen.findByRole('heading', { name: /Más claridad/ })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/$/);
@@ -250,6 +253,7 @@ describe('Authentication navigation', () => {
     refreshSessionMock.mockResolvedValue(SESSION);
     renderAt('/tratamientos');
     await screen.findByRole('heading', { name: 'Tus tratamientos' });
+    await user.click(screen.getByRole('button', { name: /^Cuenta de / }));
     await user.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     expect(screen.getByRole('button', { name: 'Cerrando sesión…' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Cerrando sesión…' }));

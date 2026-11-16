@@ -666,28 +666,72 @@ body {
     outline-offset: 4px;
   }
 
-  .agenda-sidebar {
-    padding: 1.875rem 1.125rem;
-    border-right: 1px solid var(--color-agenda-border);
-    background: var(--color-surface);
-  }
 
   .agenda-shell button { max-width: 100%; }
   .agenda-date-label { display: inline-block; }
   .agenda-date-label::first-letter { text-transform: uppercase; }
   .agenda-brand-link { display: inline-flex; align-items: center; min-height: 2.75rem; max-width: 100%; border-radius: .25rem; }
   .agenda-brand-link img { width: 12rem; height: auto; }
-  .agenda-profile { margin-top: 1.5rem; padding: 1rem .875rem; border-radius: .75rem; background: var(--color-canvas); }
-  .agenda-navigation { display: flex; flex-direction: column; gap: .5rem; margin-top: 1.75rem; }
-  .agenda-navigation > a { display: flex; align-items: center; gap: .6rem; min-height: 3.125rem; padding: .75rem; border-radius: .375rem; font-size: .9375rem; overflow-wrap: anywhere; }
-  .agenda-navigation > a { color: var(--color-muted); transition: background-color 150ms ease; }
-  .agenda-navigation > a:hover { background: var(--color-canvas); color: var(--color-ink); }
-  .agenda-navigation > .agenda-navigation-active { background: var(--color-landing-soft); color: var(--color-focus); font-weight: 600; }
-  .agenda-navigation svg { flex-shrink: 0; }
-  .agenda-sidebar-footer { margin-top: 2rem; }
-  .agenda-logout { margin-top: 1rem; width: 100%; }
   .agenda-workspace { min-width: 0; }
-  .agenda-topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem 1.5rem; min-height: 4.75rem; padding: 1rem 2.5rem; border-bottom: 1px solid var(--color-agenda-border); background: var(--color-surface); color: var(--color-muted); font-size: .875rem; }
+
+  /* App shell: grouped sidebar + top bar (wide), top bar + bottom bar (small). */
+  .agenda-shell { grid-template-rows: auto 1fr; grid-template-areas: "top top" "side work"; }
+  .agenda-workspace { grid-area: work; }
+  /* The top bar and the sidebar stay in place on wide screens; anchors and focus scroll clear of the bar. */
+  html:has(.agenda-shell) { scroll-padding-top: 5rem; }
+  .shell-nav { grid-area: side; position: sticky; top: 4.5rem; align-self: start; display: flex; flex-direction: column; height: calc(100dvh - 4.5rem); overflow-y: auto; padding: 1rem 1rem 1.25rem; border-right: 1px solid var(--color-agenda-border); background: var(--color-surface); }
+  .shell-nav-group + .shell-nav-group { margin-top: 1.25rem; }
+  .shell-nav-group:last-of-type { padding-bottom: 1.25rem; }
+  .shell-nav-heading { padding: 0 .75rem .375rem; color: var(--color-muted); font-size: .75rem; font-weight: 700; letter-spacing: .08em; line-height: 1.4; text-transform: uppercase; }
+  .shell-nav-list { display: flex; flex-direction: column; gap: .125rem; }
+  .shell-nav-footer { margin-top: auto; padding-top: .75rem; border-top: 1px solid var(--color-agenda-border); }
+  .shell-nav-link { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 0; border-radius: .5rem; background: transparent; color: var(--color-ink); font: inherit; font-size: .9375rem; font-weight: 500; line-height: 1.35; text-align: left; cursor: pointer; transition: background-color 150ms ease; }
+  .shell-nav-link:hover { background: var(--color-canvas); }
+  .shell-nav-link.is-active { background: var(--color-agenda-soft); color: var(--color-brand); font-weight: 700; box-shadow: inset 3px 0 0 var(--color-focus); }
+  .shell-nav-icon { display: inline-flex; flex-shrink: 0; }
+  .shell-nav-short-label, .shell-nav-more { display: none; }
+  .shell-sidebar-notice { margin-top: .75rem; padding: 0 .75rem; color: var(--color-muted); font-size: .8125rem; line-height: 1.45; }
+
+  .shell-topbar { grid-area: top; position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 4.5rem; padding: .625rem 2.5rem .625rem 1.5rem; border-bottom: 1px solid var(--color-agenda-border); background: var(--color-surface); }
+  .shell-topbar .agenda-brand-link img { width: 11rem; }
+  .shell-topbar-actions { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+  .shell-popover-root { position: relative; }
+  .shell-icon-button { position: relative; display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); color: var(--color-ink); cursor: pointer; }
+  .shell-icon-button:hover { background: var(--color-canvas); }
+  .shell-notices-count { position: absolute; top: -.375rem; right: -.5rem; min-width: 1.25rem; padding: 0 .3125rem; border: 2px solid var(--color-surface); border-radius: 1rem; background: var(--color-agenda-warning); color: var(--color-on-brand); font-size: .6875rem; font-weight: 700; line-height: 1.1rem; text-align: center; font-variant-numeric: tabular-nums; }
+  .shell-account-trigger { display: inline-flex; align-items: center; gap: .5rem; max-width: 17rem; min-height: 2.75rem; padding: .25rem .625rem .25rem .25rem; border: 1px solid var(--color-agenda-border); border-radius: 1.5rem; background: var(--color-agenda-soft); color: var(--color-ink); font: inherit; font-size: .9375rem; font-weight: 600; cursor: pointer; }
+  .shell-account-trigger:hover { border-color: var(--color-control-border); }
+  .shell-account-trigger.is-active { border-color: var(--color-focus); }
+  .shell-account-name { min-width: 0; line-height: 1.3; text-align: left; overflow-wrap: anywhere; }
+  .shell-account-chevron { flex-shrink: 0; transition: transform 150ms ease; }
+  .shell-account-trigger[aria-expanded="true"] .shell-account-chevron { transform: rotate(180deg); }
+  :is(.shell-nav-link, .shell-icon-button, .shell-account-trigger, .shell-popover-link):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .shell-popover { position: absolute; top: calc(100% + .5rem); right: 0; z-index: 40; width: min(18.5rem, calc(100vw - 2rem)); padding: .5rem; border: 1px solid var(--color-agenda-border); border-radius: .75rem; background: var(--color-surface); box-shadow: 0 16px 40px rgb(16 47 64 / .18); animation: shell-popover-in 120ms ease-out; }
+  .shell-popover-title { padding: .5rem .75rem; font-weight: 700; }
+  .shell-popover-empty { padding: .25rem .75rem .75rem; color: var(--color-muted); font-size: .9375rem; }
+  .shell-popover-list { display: grid; gap: .125rem; }
+  .shell-popover-link { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 0; border-radius: .5rem; background: transparent; color: var(--color-ink); font: inherit; font-size: .9375rem; font-weight: 600; line-height: 1.35; text-align: left; cursor: pointer; }
+  .shell-popover-link:hover { background: var(--color-canvas); }
+  .shell-popover-link[aria-current="page"] { background: var(--color-agenda-soft); }
+  .shell-popover-link svg { flex-shrink: 0; }
+  .shell-popover-separator { height: 1px; margin: .375rem 0; background: var(--color-agenda-border); }
+  .shell-logout { color: var(--color-danger); }
+  .shell-logout:disabled { color: var(--color-muted); cursor: not-allowed; }
+  .shell-account-summary { display: flex; align-items: center; gap: .75rem; margin-bottom: .375rem; padding: .5rem .75rem .75rem; border-bottom: 1px solid var(--color-agenda-border); overflow-wrap: anywhere; }
+
+  .initials-avatar { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 50%; background: var(--color-accent); color: var(--color-brand); font-weight: 700; line-height: 1; letter-spacing: .02em; }
+  .initials-avatar-sm { width: 2.125rem; height: 2.125rem; font-size: .8125rem; }
+  .initials-avatar-md { width: 2.75rem; height: 2.75rem; font-size: .9375rem; }
+  .initials-avatar-lg { width: 5.5rem; height: 5.5rem; font-size: 1.875rem; }
+
+  .shell-more-dialog { width: 100%; max-width: 100%; max-height: 100%; margin: auto 0 0; padding: 0; border: 0; background: transparent; color: var(--color-ink); }
+  .shell-more-dialog::backdrop { background: rgb(16 47 64 / .45); }
+  .shell-more-sheet { max-height: 85dvh; overflow-y: auto; padding: 1rem 1rem calc(1.25rem + env(safe-area-inset-bottom)); border-radius: 1.125rem 1.125rem 0 0; background: var(--color-surface); animation: shell-sheet-in 180ms ease-out; }
+  .shell-more-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0 .25rem .25rem .75rem; }
+  .shell-more-group { margin-top: .75rem; }
+  .shell-more-sheet .shell-nav-link { min-height: 3rem; font-size: 1rem; }
+  .shell-more-notice { margin-top: 1rem; padding: 0 .75rem; color: var(--color-muted); font-size: .8125rem; line-height: 1.45; }
+
   .agenda-content { max-width: 88rem; padding: 2.5rem; margin-inline: auto; container-type: inline-size; container-name: agenda-content; }
   .agenda-page-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1.5rem; }
   .agenda-columns { display: grid; grid-template-columns: minmax(0, 1fr) 18.75rem; gap: 1.75rem; align-items: start; margin-top: 1.75rem; }
@@ -850,28 +894,58 @@ body {
 
   @media (max-width: 79.99rem) {
     .agenda-content { padding: 2rem 1.5rem; }
-    .agenda-topbar { padding-inline: 1.5rem; }
     .agenda-columns { grid-template-columns: minmax(0, 1fr) 17rem; gap: 1.25rem; }
   }
 
+  @media (max-width: 79.99rem) {
+    .shell-topbar { padding-right: 1.5rem; }
+  }
+
+  /* Small screens: the logo joins the top bar and the navigation becomes a bottom bar. */
   @media (max-width: 67.99rem) {
-    .agenda-shell { grid-template-columns: minmax(0, 1fr); }
-    .agenda-sidebar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.5rem; padding: 1rem 1.5rem; border-right: 0; border-bottom: 1px solid var(--color-agenda-border); }
-    .agenda-profile { display: none; }
-    .agenda-navigation { flex: 1 1 100%; flex-direction: row; flex-wrap: wrap; margin-top: 0; gap: .5rem; }
-    .agenda-sidebar-footer { display: contents; }
-    .agenda-sidebar-footer > p { flex: 1 1 100%; order: 1; }
-    .agenda-sidebar-footer > button { width: auto; margin-top: 0; margin-left: auto; }
-    .agenda-topbar { min-height: auto; }
+    html:has(.agenda-shell) { scroll-padding-top: 0; scroll-padding-bottom: 5.5rem; }
+    /* Sticky bars at the bottom of a page sit above the fixed navigation. */
+    .agenda-shell .summary-generate { bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
+    .agenda-shell { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "work"; padding-bottom: calc(4.25rem + env(safe-area-inset-bottom)); }
+    .shell-topbar { position: relative; min-height: 3.75rem; padding: .5rem 1.5rem; gap: .5rem; }
+    .shell-topbar .agenda-brand-link img { width: 9.5rem; }
+    .shell-topbar-actions { gap: .5rem; }
+    .shell-nav { position: fixed; inset: auto 0 0; z-index: 30; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); height: auto; overflow: visible; margin: 0; padding: .25rem .125rem env(safe-area-inset-bottom); border-top: 1px solid var(--color-agenda-border); border-right: 0; background: var(--color-surface); box-shadow: 0 -4px 16px rgb(16 47 64 / .06); }
+    .shell-nav-group, .shell-nav-list { display: contents; }
+    /* Only the sidebar parts: the «Más» sheet lives inside the nav too and keeps its headings. */
+    .shell-nav > .shell-nav-group > .shell-nav-heading, .shell-nav-list > li:not(.is-primary), .shell-nav-footer, .shell-sidebar-notice { display: none; }
+    .shell-nav-list > li.is-primary { display: flex; min-width: 0; }
+    .shell-nav-list > li.is-primary > .shell-nav-link, .shell-nav > .shell-nav-more { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; min-height: 3.75rem; padding: .375rem 0; color: var(--color-muted); font-size: .75rem; font-weight: 600; line-height: 1.2; text-align: center; overflow-wrap: normal; hyphens: auto; box-shadow: none; background: transparent; }
+    .shell-nav-list > li.is-primary > .shell-nav-link.is-active, .shell-nav > .shell-nav-more.is-active { color: var(--color-brand); font-weight: 700; }
+    :is(.shell-nav-list > li.is-primary > .shell-nav-link, .shell-nav > .shell-nav-more) .shell-nav-icon { padding: .25rem 1rem; border-radius: 1rem; }
+    :is(.shell-nav-list > li.is-primary > .shell-nav-link.is-active, .shell-nav > .shell-nav-more.is-active) .shell-nav-icon { background: var(--color-accent); }
+    .shell-nav-list > li.is-primary > .has-short-label .shell-nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .shell-nav-list > li.is-primary > .has-short-label .shell-nav-short-label { display: block; }
+    .shell-nav-list > li.is-primary .agenda-navigation-badge { position: absolute; top: .125rem; left: calc(50% + .5rem); min-width: 1.25rem; margin: 0; padding: 0 .3125rem; font-size: .6875rem; }
   }
 
   @media (max-width: 47.99rem) {
-    .agenda-sidebar { padding: 1rem; gap: .75rem; }
-    .agenda-brand-link img { width: 9rem; }
-    .agenda-sidebar-footer > button { padding-inline: .75rem; font-size: .875rem; }
-    .agenda-sidebar-footer > button > svg { display: none; }
-    .agenda-navigation > a { padding: .5rem .625rem; min-height: 2.75rem; font-size: .875rem; }
-    .agenda-topbar { padding-inline: 1rem; }
+    .shell-topbar { padding-inline: 1rem; }
+    .shell-topbar .agenda-brand-link img { width: 8rem; }
+    .shell-account-trigger { padding: .25rem; border-radius: 50%; }
+    .shell-account-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .shell-account-chevron { display: none; }
+    .shell-account-trigger .initials-avatar-sm { width: 2.25rem; height: 2.25rem; }
+  }
+
+  /* «Tratamientos» needs about 69 px at 11 px: it fits in a fifth of the screen from 360 px up. */
+  @media (max-width: 26rem) {
+    .shell-nav-list > li.is-primary > .shell-nav-link, .shell-nav > .shell-nav-more { font-size: .6875rem; }
+  }
+
+  @keyframes shell-popover-in { from { opacity: 0; transform: translateY(-4px); } }
+  @keyframes shell-sheet-in { from { opacity: 0; transform: translateY(1rem); } }
+  @media (prefers-reduced-motion: reduce) {
+    .shell-nav-link, .shell-account-chevron { transition: none; }
+    .shell-popover, .shell-more-sheet { animation: none; }
+  }
+
+  @media (max-width: 47.99rem) {
     .agenda-content { padding: 1.75rem min(1rem, 4vw); }
     .agenda-columns { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
     .agenda-page-heading { align-items: flex-start; gap: 1rem; }
@@ -882,9 +956,6 @@ body {
     .agenda-registration-preview button { width: 100%; }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .agenda-navigation > a { transition: none; }
-  }
 }
 
 @layer components {
@@ -1125,23 +1196,9 @@ body {
   .medication-delete-confirmation { display: flex; flex-direction: column; gap: .75rem; margin-top: 1.25rem; padding: 1rem; border: 1px solid var(--color-danger); border-radius: .5rem; background: var(--color-danger-surface); color: var(--color-danger); }
   .medication-form-feedback:empty { display: none; }
   @media (max-width: 47.99rem) {
-    .agenda-shell[data-section="medications"] .agenda-sidebar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; container-type: inline-size; container-name: medication-navigation; }
-    .agenda-shell[data-section="medications"] .agenda-brand-link img { width: min(9rem, 32vw); }
-    .agenda-shell[data-section="medications"] .agenda-logout { grid-column: 2; grid-row: 1; margin-left: 0; }
-    .agenda-shell[data-section="medications"] .agenda-navigation { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .375rem; }
-    .agenda-shell[data-section="medications"] .agenda-navigation > a { gap: .5rem; }
-    .agenda-shell[data-section="medications"] .agenda-navigation > a > svg { flex-shrink: 0; }
-    .agenda-shell[data-section="medications"] .agenda-sidebar-footer > p { grid-column: 1 / -1; }
     .medication-state { padding: min(1.25rem, 5vw); }
     .medication-item { padding: 1rem; }
     .medication-item-actions > button { flex: 1 1 auto; }
-  }
-  @container medication-navigation (max-width: 18rem) {
-    .agenda-shell[data-section="medications"] .agenda-brand-link { grid-column: 1 / -1; grid-row: 1; }
-    .agenda-shell[data-section="medications"] .agenda-brand-link img { width: min(9rem, 100%); }
-    .agenda-shell[data-section="medications"] .agenda-logout { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
-    .agenda-shell[data-section="medications"] .agenda-navigation { grid-row: 3; grid-template-columns: minmax(0, 1fr); }
-    .agenda-shell[data-section="medications"] .agenda-sidebar-footer > p { grid-row: 4; }
   }
 
   /* Caregivers (HU21): «Mis cuidadores» and «Personas que cuido», same composition as Medicamentos. */

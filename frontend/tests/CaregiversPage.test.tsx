@@ -145,7 +145,7 @@ describe('Mis cuidadores', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Mis cuidadores' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Mis cuidadores' })).toHaveAttribute('aria-current', 'page');
-    const list = await screen.findByRole('list');
+    const list = await within(screen.getByRole('main')).findByRole('list');
     const [pending, accepted, declined] = within(list).getAllByRole('listitem');
     expect(within(pending!).getByText('Invitación pendiente')).toBeInTheDocument();
     expect(within(accepted!).getByRole('heading', { name: 'Cuidadora Demo' })).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('Mis cuidadores', () => {
     expect(screen.getByText(/No pudimos enviarle el correo/)).toBeInTheDocument();
     // The link to pass on by hand, with the code that accepting needs.
     expect(screen.getByLabelText('Enlace de la invitación')).toHaveValue(LINK);
-    expect(within(screen.getByRole('list')).getByRole('heading', { name: 'nueva@example.invalid' })).toBeInTheDocument();
+    expect(within(within(screen.getByRole('main')).getByRole('list')).getByRole('heading', { name: 'nueva@example.invalid' })).toBeInTheDocument();
     expect(field).toHaveValue('');
     expect(field).toHaveFocus();
   });

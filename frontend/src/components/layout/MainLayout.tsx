@@ -5,8 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { CaredPeopleProvider } from '../../context/CaredPeopleProvider';
 import { StockAlertsProvider } from '../../context/StockAlertsProvider';
 import { AgendaShell } from '../../features/agenda/AgendaShell';
-
-type WorkspaceSection = 'agenda' | 'treatments' | 'privacy' | 'medications' | 'stock' | 'history' | 'caregivers' | 'cared-people' | 'summary';
+import type { WorkspaceSection } from './shellSections';
 
 /**
  * Title and section of each route, also with a trailing slash or capitals in the URL.

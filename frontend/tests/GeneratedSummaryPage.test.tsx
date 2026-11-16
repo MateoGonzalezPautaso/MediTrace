@@ -134,7 +134,7 @@ describe('Resumen generado', () => {
     expect(await screen.findByText('No pudimos cargar el resumen')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reintentar' }));
 
-    expect(await screen.findByText('Persona Sintética')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('Persona Sintética')).toBeInTheDocument();
     expect(service.getSummary).toHaveBeenCalledTimes(2);
   });
 });
