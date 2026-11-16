@@ -9,11 +9,16 @@ Solo para la base de desarrollo. Todo se crea con la API real (validaciones,
 auditoría, stock y alertas incluidas) y después se corren las fechas hacia atrás
 con SQL, para que parezca que la persona usó MediTrace desde hace dos semanas:
 
-* Lucía Fernández, la cuenta principal: cinco medicamentos, cuatro tratamientos
+Sigue el storytelling de la demo: María, de 72 años, y su hija.
+
+* María Fernández, la cuenta principal: cinco medicamentos, cuatro tratamientos
   con horario (uno ya finalizado) y uno según necesidad, tomas realizadas,
   omitidas con motivo, pospuestas y sin registrar, stock bajo y su actividad.
-* Cuidadores: Martín (aceptó y consulta los datos), Sofía (aceptó y después se
-  le revocó el acceso) y una invitación pendiente a Elena, que no tiene cuenta.
+  Hoy registró el losartán de las 08:00 a las 08:10 y la metformina de las 13:00
+  quedó sin registrar.
+* Cuidadores: Carolina, su hija (aceptó, consulta los datos y recibió las
+  alertas de tomas sin registrar, incluida la de hoy), Sofía (aceptó y después
+  se le revocó el acceso) y una invitación pendiente a Elena, que no tiene cuenta.
 * Tres versiones de resumen y cinco enlaces temporales en distintos estados
   (vencidos con y sin accesos, uno vigente con accesos y uno vigente sin abrir),
   para HU29. Los accesos llevan el nombre que escribió quien abrió el enlace;
@@ -46,11 +51,13 @@ ZONE = ZoneInfo(TIMEZONE)
 PASSWORD = "Synthetic#2026"
 WRONG_PASSWORD = "Equivocada#2026"
 
-PATIENT = {"email": "lucia.fernandez@example.com", "full_name": "Lucía Fernández"}
-MARTIN = {"email": "martin.fernandez@example.com", "full_name": "Martín Fernández"}
+PATIENT = {"email": "maria.fernandez@example.com", "full_name": "María Fernández"}
+DAUGHTER = {"email": "carolina.fernandez@example.com", "full_name": "Carolina Fernández"}
 SOFIA = {"email": "sofia.gomez@example.com", "full_name": "Sofía Gómez"}
 ELENA_EMAIL = "elena.ruiz@example.com"
-DEMO_ACCOUNTS = (PATIENT, MARTIN, SOFIA)
+DEMO_ACCOUNTS = (PATIENT, DAUGHTER, SOFIA)
+# Cuentas de versiones anteriores del script: --reset también las borra.
+LEGACY_EMAILS = ("lucia.fernandez@example.com", "martin.fernandez@example.com")
 
 DAYS = 14  # How long ago the account was created.
 
@@ -144,8 +151,8 @@ async def login(client: httpx.AsyncClient, email: str, password: str = PASSWORD)
 
 
 async def reset(client: httpx.AsyncClient) -> None:
-    for account in DEMO_ACCOUNTS:
-        api = await login(client, account["email"])
+    for email in [account["email"] for account in DEMO_ACCOUNTS] + list(LEGACY_EMAILS):
+        api = await login(client, email)
         if api is None:
             continue
         info = await api.call("GET", "/user-data/deletion-info")
@@ -158,7 +165,7 @@ async def reset(client: httpx.AsyncClient) -> None:
                 "password": PASSWORD,
             },
         )
-        print(f"Borrada la cuenta {account['email']}")
+        print(f"Borrada la cuenta {email}")
 
 
 async def set_created(table: str, row_id: object, when: datetime, column: str = "created_at"):
@@ -179,8 +186,9 @@ class Med:
 
 
 MEDS = [
-    Med("enalapril", "Enalapril", "Comprimidos 10 mg", "60", 7),
-    Med("metformina", "Metformina", "Comprimidos 850 mg", "18", 7),
+    Med("losartan", "Losartán", "Comprimidos 50 mg", "60", 7),
+    # Today's 13:00 stays unregistered: 17 leaves it at «te alcanza para 5 tomas».
+    Med("metformina", "Metformina", "Comprimidos 850 mg", "17", 7),
     Med("atorvastatina", "Atorvastatina", "Comprimidos 20 mg", "30", None),
     Med("amoxicilina", "Amoxicilina", "Cápsulas 500 mg", "21", None),
     Med("ibuprofeno", "Ibuprofeno", "Comprimidos 400 mg", "10", None),
@@ -198,7 +206,7 @@ class Plan:
 
 
 PLANS = [
-    Plan("enalapril", 12, ["08:00", "20:00"], DAYS),
+    Plan("losartan", 12, ["08:00", "20:00"], DAYS),
     Plan("metformina", 24, ["13:00"], DAYS),
     Plan("atorvastatina", 24, ["22:00"], DAYS - 3),
     Plan("amoxicilina", 8, ["06:00", "14:00", "22:00"], DAYS, ends_ago=DAYS - 6),
@@ -207,21 +215,26 @@ PLANS = [
 
 # Exceptions to «taken», by (medication, days ago, "HH:MM").
 SKIPPED = {
-    ("enalapril", 10, "20:00"): ("forgot", None),
+    ("losartan", 10, "20:00"): ("forgot", None),
     ("amoxicilina", 11, "14:00"): ("unwanted_effect", None),
     ("metformina", 5, "13:00"): ("not_available", None),
     ("atorvastatina", 3, "22:00"): ("other", "Estaba de viaje y no la llevé."),
-    ("enalapril", 2, "08:00"): ("professional_advice", None),
+    ("losartan", 2, "08:00"): ("professional_advice", None),
 }
 NOT_REGISTERED = {
     ("atorvastatina", 7, "22:00"),
     ("metformina", 4, "13:00"),
-    ("enalapril", 4, "20:00"),
+    ("losartan", 4, "20:00"),
+    # The storytelling: one afternoon a dose stays unregistered and her daughter is told.
+    ("metformina", 0, "13:00"),
+    ("losartan", 0, "20:00"),
     ("atorvastatina", 0, "22:00"),
 }
-POSTPONED = {("enalapril", 1, "20:00")}
+POSTPONED = {("losartan", 1, "20:00")}
 # Registered the next morning instead of right away.
-LATE = {("metformina", 8, "13:00"), ("enalapril", 6, "20:00")}
+LATE = {("metformina", 8, "13:00"), ("losartan", 6, "20:00")}
+# Registered at an exact minute: «08:10, registrado por María».
+EXACT = {("losartan", 0, "08:00"): 10}
 AS_NEEDED = [(12, 16, 30, "1"), (8, 21, 10, "1"), (3, 9, 40, "0.5")]
 
 
@@ -365,6 +378,8 @@ async def seed(client: httpx.AsyncClient) -> None:
         else:
             if key in LATE:
                 registered = datetime.combine(local.date() + timedelta(days=1), time(8, 20), ZONE)
+            elif key in EXACT:
+                registered = scheduled + timedelta(minutes=EXACT[key])
             else:
                 registered = scheduled + timedelta(minutes=rng.randint(-15, 40))
             # The doses of the first morning were registered once she set everything up.
@@ -416,7 +431,7 @@ async def seed(client: httpx.AsyncClient) -> None:
         u=patient_user["id"],
     )
 
-    await seed_caregivers(client, patient, meds)
+    await seed_caregivers(client, patient, meds, doses, med_of_treatment)
     await seed_summaries(client, patient)
 
 
@@ -438,10 +453,12 @@ async def accept(caregiver: Api, link_id: int, code: str, when: datetime) -> Non
     await sql("UPDATE caregiver_links SET responded_at = :w WHERE id = :id", w=when, id=link_id)
 
 
-async def seed_caregivers(client: httpx.AsyncClient, patient: Api, meds: dict) -> None:
-    martin, martin_user = await register(client, MARTIN)
+async def seed_caregivers(
+    client: httpx.AsyncClient, patient: Api, meds: dict, doses: list, med_of_treatment: dict
+) -> None:
+    daughter, daughter_user = await register(client, DAUGHTER)
     sofia, sofia_user = await register(client, SOFIA)
-    for user, when in ((martin_user, at(12, 20, 40)), (sofia_user, at(6, 11, 50))):
+    for user, when in ((daughter_user, at(12, 20, 40)), (sofia_user, at(6, 11, 50))):
         await set_created("users", user["id"], when)
         await sql("UPDATE users SET updated_at = :w WHERE id = :id", w=when, id=user["id"])
         for table in ("consent_records", "audit_events"):
@@ -449,9 +466,9 @@ async def seed_caregivers(client: httpx.AsyncClient, patient: Api, meds: dict) -
                 f"UPDATE {table} SET created_at = :w WHERE user_id = :id", w=when, id=user["id"]
             )
 
-    martin_link, code = await invite(
+    daughter_link, code = await invite(
         patient,
-        MARTIN["email"],
+        DAUGHTER["email"],
         {
             "active_treatments": True,
             "upcoming_doses": True,
@@ -461,16 +478,18 @@ async def seed_caregivers(client: httpx.AsyncClient, patient: Api, meds: dict) -
         },
         at(12, 19, 5),
     )
-    await accept(martin, martin_link, code, at(12, 21, 32))
-    # Martín checks how his mother is doing from time to time.
+    accepted = at(12, 21, 32)
+    await accept(daughter, daughter_link, code, accepted)
+    # Carolina checks how her mother is doing from time to time.
     for days_ago, hour, minute in ((11, 9, 15), (9, 18, 3), (5, 13, 45), (2, 21, 10), (0, 9, 30)):
         async with Backdate(clamp(at(days_ago, hour, minute))):
-            await martin.call("GET", f"/caregivers/cared-people/{martin_link}")
+            await daughter.call("GET", f"/caregivers/cared-people/{daughter_link}")
+    await seed_dose_alerts(daughter_link, accepted, doses, med_of_treatment)
     # Later she also shares the stock with him.
     async with Backdate(at(5, 14, 2)):
         await patient.call(
             "PUT",
-            f"/caregivers/{martin_link}/permissions",
+            f"/caregivers/{daughter_link}/permissions",
             json={
                 "active_treatments": True,
                 "upcoming_doses": True,
@@ -512,6 +531,41 @@ async def seed_caregivers(client: httpx.AsyncClient, patient: Api, meds: dict) -
         },
         at(1, 17, 0),
     )
+
+
+async def seed_dose_alerts(
+    link_id: int, accepted: datetime, doses: list, med_of_treatment: dict
+) -> None:
+    """The alerts the daughter got for the doses that stayed unregistered (HU24).
+
+    The scheduler sends them an hour after the dose, but only within a short grace
+    period, so the past ones are written here as if they had gone out on time.
+    Today's 13:00 is the storytelling's «Falta un registro»; if the seed runs before
+    14:00, the scheduler sends that one itself when it is due.
+    """
+    after = timedelta(minutes=60)
+    for dose in doses:
+        if dose["scheduled_at"] is None:
+            continue
+        scheduled = datetime.fromisoformat(dose["scheduled_at"])
+        local = scheduled.astimezone(ZONE)
+        days_ago = (today - local.date()).days
+        key = (med_of_treatment[dose["treatment_id"]], days_ago, f"{local:%H:%M}")
+        if key not in NOT_REGISTERED or scheduled < accepted or scheduled + after > now:
+            continue
+        await sql(
+            # Her last registration before the dose stands for her app's last sync.
+            "INSERT INTO caregiver_alerts "
+            "(link_id, generation, dose_id, due_at, sent_at, last_sync_at) "
+            "SELECT l.id, l.generation, :dose, :due, :sent, ("
+            "  SELECT max(d.registered_at) FROM doses d"
+            "  WHERE d.user_id = l.patient_id AND d.registered_at <= :due"
+            ") FROM caregiver_links l WHERE l.id = :link",
+            dose=dose["id"],
+            due=scheduled,
+            sent=scheduled + after,
+            link=link_id,
+        )
 
 
 @dataclass
@@ -567,7 +621,7 @@ async def seed_summaries(client: httpx.AsyncClient, patient: Api) -> None:
             [
                 (at(9, 15, 20), "Dra. Marta Sosa"),
                 (at(8, 9, 10), "Dra. Marta Sosa"),
-                (at(7, 20, 45), "Martín Fernández"),
+                (at(7, 20, 45), "Carolina Fernández"),
             ],
             "v1, 72 h, vencido, con 3 accesos",
         ),
@@ -638,7 +692,8 @@ async def main() -> None:
             sys.exit("La cuenta demo ya existe. Usá --reset para recrearla.")
         await seed(client)
     print(f"\nListo. Cuenta principal: {PATIENT['email']} (contraseña: {PASSWORD}).")
-    print(f"Cuidadores: {MARTIN['email']} y {SOFIA['email']}, con la misma contraseña.")
+    print(f"Su hija: {DAUGHTER['email']}. Cuidadora revocada: {SOFIA['email']}.")
+    print("Todas con la misma contraseña.")
 
 
 if __name__ == "__main__":
