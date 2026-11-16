@@ -93,7 +93,7 @@ export function StockItem({ medication, alert, inActiveTreatment, isEditing, foc
               stock_quantity: stockInputValue(medication.stock_quantity),
               low_stock_threshold: medication.low_stock_threshold === null ? '' : String(medication.low_stock_threshold),
             }}
-            stockOnly
+            fields="stock"
             focusOnMount
             onSubmit={handleSubmit}
             onCancel={onCancel}

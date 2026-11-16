@@ -1,6 +1,6 @@
 import { CheckCircle2, Info, Package, Pill } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -9,7 +9,7 @@ import { useMedications } from '../../hooks/useMedications';
 import { useStockAlerts } from '../../hooks/useStockAlerts';
 import type { Medication, MedicationPayload } from '../../types/medication';
 import { normalizeStockValue } from '../../utils/medication';
-import { StockAlerts } from '../medications/StockAlerts';
+import { StockAlerts } from './StockAlerts';
 import { StockItem } from './StockItem';
 
 function countLabel(count: number, singular: string, plural: string): string {
@@ -25,10 +25,21 @@ export function StockPage() {
   const { medications, isLoading, loadError, reload, updateMedication } = useMedications();
   const stock = useStockAlerts();
   const activeMedicationIds = useActiveMedicationIds();
-  const [editingId, setEditingId] = useState<number | null>(null);
+  // `/stock?medicamento=ID` (from Mi lista or a treatment) starts with that update
+  // open; its form takes the focus once the list loads. The parameter is read once.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [editingId, setEditingId] = useState<number | null>(() => {
+    const requested = Number(searchParams.get('medicamento'));
+    return Number.isInteger(requested) && requested > 0 ? requested : null;
+  });
   const [focusRequests, setFocusRequests] = useState<Readonly<Record<number, number>>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const listHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    // A reload of the page should not open the update again.
+    if (searchParams.has('medicamento')) setSearchParams(new URLSearchParams(), { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const alertsByMedication = new Map(stock.alerts.map((alert) => [alert.medication_id, alert]));
   // Low stock first, then the API's order.
@@ -61,13 +72,14 @@ export function StockPage() {
     returnFocus(medication.id);
   }
 
-  function updateFromAlert(medicationId: number) {
+  function openUpdate(medicationId: number) {
     startEditing(medicationId);
     // After the form renders: bring the medication into view; the form focuses its first field.
     window.setTimeout(() => {
       document.querySelector<HTMLElement>(`.stock-list [data-medication-id="${medicationId}"]`)?.scrollIntoView({ block: 'center' });
     }, 0);
   }
+
 
   return (
     <main id="contenido-principal" tabIndex={-1} className="agenda-content stock-page focus:outline-none">
@@ -92,8 +104,7 @@ export function StockPage() {
           </p>
         ) : (
           <div className="mt-4">
-            <StockAlerts embedded alerts={stock.alerts} loadError={stock.loadError} onRetry={stock.reload} onView={updateFromAlert}
-              actionLabel="Actualizar stock" actionName={(name) => `Actualizar stock de ${name}`} />
+            <StockAlerts alerts={stock.alerts} loadError={stock.loadError} onRetry={stock.reload} onUpdate={openUpdate} />
           </div>
         )}
       </section>

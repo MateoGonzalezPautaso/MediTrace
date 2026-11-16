@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { describe, expect, it, vi } from 'vitest';
 
-import { StockAlerts } from '../src/features/medications/StockAlerts';
+import { StockAlerts } from '../src/features/stock/StockAlerts';
 import type { StockAlert } from '../src/types/stockAlert';
 import { describeDoses, describeThreshold } from '../src/utils/medication';
 import { validateMedicationForm } from '../src/hooks/useMedicationForm';
@@ -23,9 +23,9 @@ function alert(overrides: Partial<StockAlert> = {}): StockAlert {
 
 function renderAlerts(alerts: StockAlert[], loadError: string | null = null) {
   const onRetry = vi.fn();
-  const onView = vi.fn();
-  const view = render(<StockAlerts alerts={alerts} loadError={loadError} onRetry={onRetry} onView={onView} />);
-  return { ...view, onRetry, onView };
+  const onUpdate = vi.fn();
+  const view = render(<StockAlerts alerts={alerts} loadError={loadError} onRetry={onRetry} onUpdate={onUpdate} />);
+  return { ...view, onRetry, onUpdate };
 }
 
 describe('StockAlerts', () => {
@@ -36,10 +36,9 @@ describe('StockAlerts', () => {
   });
 
   it('names the medication, the doses left and the threshold', () => {
-    renderAlerts([alert()]);
+    const { container: region } = renderAlerts([alert()]);
 
     expect(screen.getByText('Se te está acabando Ibuprofeno Demo')).toBeInTheDocument();
-    const region = screen.getByRole('region', { name: 'Avisos de stock bajo' });
     expect(region).toHaveTextContent('Comprimidos 400 mg');
     expect(region).toHaveTextContent('te alcanza para 3 tomas');
     expect(region).toHaveTextContent('Tu umbral de aviso es de 5 tomas');
@@ -54,14 +53,14 @@ describe('StockAlerts', () => {
   });
 
   it('uses the singular and the zero wording', () => {
-    renderAlerts([
+    const { container } = renderAlerts([
       alert({ id: 1, medication_name: 'Uno', remaining_doses: 1, threshold_doses: 1 }),
       alert({ id: 2, medication_id: 8, medication_name: 'Cero', remaining_doses: 0 }),
     ]);
 
-    expect(screen.getByRole('region')).toHaveTextContent('te alcanza para 1 toma.');
-    expect(screen.getByRole('region')).toHaveTextContent('Tu umbral de aviso es de 1 toma.');
-    expect(screen.getByRole('region')).toHaveTextContent('no te alcanza para ninguna toma');
+    expect(container).toHaveTextContent('te alcanza para 1 toma.');
+    expect(container).toHaveTextContent('Tu umbral de aviso es de 1 toma.');
+    expect(container).toHaveTextContent('no te alcanza para ninguna toma');
   });
 
   it('shows one alert per medication', () => {
@@ -74,12 +73,12 @@ describe('StockAlerts', () => {
     expect(screen.getByText('Se te está acabando Segundo')).toBeInTheDocument();
   });
 
-  it('takes the person to the medication', async () => {
-    const { onView } = renderAlerts([alert()]);
+  it('opens the stock update of that medication', async () => {
+    const { onUpdate } = renderAlerts([alert()]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Ver Ibuprofeno Demo en mi lista' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Actualizar stock de Ibuprofeno Demo' }));
 
-    expect(onView).toHaveBeenCalledExactlyOnceWith(7);
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith(7);
   });
 
   it('reports a load failure and lets the person retry', async () => {

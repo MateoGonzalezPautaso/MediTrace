@@ -47,7 +47,7 @@ export function TreatmentDetailPanel({ treatment, rowCount, focusOnOpen }: Treat
           <div>
             <dt className="text-sm font-medium text-muted">Cantidad disponible</dt>
             <dd className="mt-1 text-lg font-semibold">{describeStock(treatment.medication.stock_quantity)}</dd>
-            <dd><Link to="/stock" className="history-text-link min-h-11" aria-label={`Ver stock de ${treatment.medication.name}`}>Ver stock</Link></dd>
+            <dd><Link to={`/stock?medicamento=${treatment.medication.id}`} className="history-text-link min-h-11" aria-label={`Actualizar stock de ${treatment.medication.name}`}>Actualizar stock</Link></dd>
           </div>
         </dl>
         <div className="mt-5" aria-live="polite" aria-busy={isLoading}>

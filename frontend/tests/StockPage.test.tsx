@@ -199,4 +199,46 @@ describe('Stock y reposición (HU18–HU20)', () => {
     await user.click(retries[retries.length - 1] as HTMLElement);
     expect(await stockList()).toBeDefined();
   });
+
+  it('opens the update of the medication a link asks for, with the focus on its quantity', async () => {
+    render(<MemoryRouter initialEntries={['/stock?medicamento=1']}><App /></MemoryRouter>);
+    const form = await screen.findByRole('form', { name: 'Actualizar el stock de Placebina' });
+    await waitFor(() => expect(within(form).getByLabelText(/^Cantidad disponible/)).toHaveFocus());
+    expect(within(form).getByLabelText(/^Cantidad disponible/)).toHaveValue(30);
+  });
+
+  it('ignores a link to a medication that is not in the list', async () => {
+    render(<MemoryRouter initialEntries={['/stock?medicamento=99']}><App /></MemoryRouter>);
+    await stockList();
+    expect(screen.queryByRole('form', { name: /Actualizar el stock/ })).not.toBeInTheDocument();
+  });
+
+  it('clears an informed stock back to «Sin informar» with null', async () => {
+    const user = userEvent.setup();
+    updateMedication.mockResolvedValue({ ...PLACEBINA, stock_quantity: null, stock_updated_at: null });
+    renderStock();
+    const list = await stockList();
+    await user.click(list.getByRole('button', { name: 'Actualizar stock de Placebina' }));
+    const form = screen.getByRole('form', { name: 'Actualizar el stock de Placebina' });
+    await user.clear(within(form).getByLabelText(/^Cantidad disponible/));
+    await user.click(within(form).getByRole('button', { name: 'Guardar stock' }));
+
+    expect(updateMedication).toHaveBeenCalledExactlyOnceWith(1, { stock_quantity: null });
+    const item = list.getByRole('heading', { name: 'Placebina' }).closest('li') as HTMLElement;
+    await waitFor(() => expect(item).toHaveTextContent('Cantidad disponibleSin informar'));
+  });
+
+  it('does not resend a stock that only differs in trailing zeros', async () => {
+    const user = userEvent.setup();
+    listMedications.mockResolvedValue([{ ...PLACEBINA, stock_quantity: '30.000' }]);
+    renderStock();
+    const list = await stockList();
+    await user.click(list.getByRole('button', { name: 'Actualizar stock de Placebina' }));
+    const form = screen.getByRole('form', { name: 'Actualizar el stock de Placebina' });
+    expect(within(form).getByLabelText(/^Cantidad disponible/)).toHaveValue(30);
+    await user.click(within(form).getByRole('button', { name: 'Guardar stock' }));
+
+    expect(updateMedication).not.toHaveBeenCalled();
+    await waitFor(() => expect(list.getByRole('button', { name: 'Actualizar stock de Placebina' })).toHaveFocus());
+  });
 });

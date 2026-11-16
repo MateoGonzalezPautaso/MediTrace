@@ -8,7 +8,7 @@ import { useFocusOnFailure } from '../../hooks/useFocusOnFailure';
 import { extractErrorMessage, isConsentRequiredError } from '../../services/errors';
 import type { Medication, MedicationPayload } from '../../types/medication';
 import type { StockAlert } from '../../types/stockAlert';
-import { describeDoses, describeStock, describeThreshold, isSameStock, stockInputValue } from '../../utils/medication';
+import { describeDoses, describeStock, describeThreshold } from '../../utils/medication';
 import { ConsentRequiredLink } from '../privacy/ConsentRequiredLink';
 import { MedicationForm } from './MedicationForm';
 import { MedicationDetails } from './MedicationDetails';
@@ -28,6 +28,7 @@ export interface MedicationItemProps {
 }
 
 export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatment = false, lowStock }: MedicationItemProps) {
+  const isFromCatalog = medication.catalog_medication_id != null;
   const [mode, setMode] = useState<ItemMode>('view');
   const [actionError, setActionError] = useState<string | null>(null);
   const [requiresConsent, setRequiresConsent] = useState(false);
@@ -60,25 +61,12 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
   }
 
   async function handleUpdate(payload: MedicationPayload): Promise<void> {
-    // Send only what changed: stock can be corrected while a treatment is active,
-    // but changing the name or presentation there is still rejected (409).
+    // Mi lista only edits what identifies the medication; the stock and its
+    // threshold change in «Stock y reposición». Send only what changed.
     const changes: Partial<MedicationPayload> = {};
     if (payload.name !== medication.name) changes.name = payload.name;
     if (payload.presentation !== medication.presentation) {
       changes.presentation = payload.presentation;
-    }
-    if ('stock_quantity' in payload) {
-      const nextStock = payload.stock_quantity ?? null;
-      if (!isSameStock(medication.stock_quantity, nextStock)) {
-        changes.stock_quantity = nextStock;
-      }
-    }
-
-    if ('low_stock_threshold' in payload) {
-      const nextThreshold = payload.low_stock_threshold ?? null;
-      if (nextThreshold !== medication.low_stock_threshold) {
-        changes.low_stock_threshold = nextThreshold;
-      }
     }
 
     if (Object.keys(changes).length > 0) {
@@ -118,12 +106,10 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           initialValues={{
             name: medication.name,
             presentation: medication.presentation,
-            stock_quantity: stockInputValue(medication.stock_quantity),
-            low_stock_threshold: medication.low_stock_threshold === null ? '' : String(medication.low_stock_threshold),
+            stock_quantity: '',
+            low_stock_threshold: '',
           }}
-          // A medication copied from the shared catalog keeps its name and
-          // presentation read-only (409 in the API); the stock is still personal.
-          profileReadOnly={medication.catalog_medication_id != null}
+          fields="profile"
           focusOnMount
           onSubmit={handleUpdate}
           onCancel={() => backToView('edit')}
@@ -157,12 +143,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
             {describeStock(medication.stock_quantity)}
           </span>
         </p>
-        {lowStock ? (
-          <p className="stock-status stock-status-low medication-item-stock-status">
-            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
-            <span>Stock bajo: {describeDoses(lowStock.remaining_doses)}</span>
-          </p>
-        ) : null}
+
         <p className="medication-item-stock">
           <Bell className="size-4 shrink-0" aria-hidden="true" />
           <span>
@@ -170,6 +151,16 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
             {describeThreshold(medication.low_stock_threshold)}
           </span>
         </p>
+        {lowStock ? (
+          <p className="stock-status stock-status-low medication-item-stock-status">
+            <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+            <span>Stock bajo: {describeDoses(lowStock.remaining_doses)}</span>
+          </p>
+        ) : null}
+        <Link to={`/stock?medicamento=${medication.id}`} className="history-text-link medication-item-stock-link"
+          aria-label={`Actualizar stock de ${medication.name}`}>
+          Actualizar stock
+        </Link>
       </div>
 
       <div aria-live="assertive" className="medication-item-feedback">
@@ -254,7 +245,9 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
         </div>
       ) : (
         <div className="medication-item-actions">
-          <Button
+          {/* A catalog medication keeps its name and presentation (409 in the API):
+              with the stock in «Stock y reposición», there is nothing to edit here. */}
+          {isFromCatalog ? null : <Button
             appearance="brand"
             data-action="edit"
             type="button"
@@ -268,7 +261,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           >
             <Pencil className="size-4 shrink-0" aria-hidden="true" />
             Editar
-          </Button>
+          </Button>}
           <Button
             appearance="brand"
             data-action="delete"

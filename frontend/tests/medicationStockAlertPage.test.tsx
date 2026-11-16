@@ -58,8 +58,8 @@ function httpError(status: number, body: unknown): Error {
   } as never);
 }
 
-function renderPage() {
-  return render(<MemoryRouter initialEntries={['/medicamentos']}><App /></MemoryRouter>);
+function renderPage(path = '/medicamentos') {
+  return render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
 }
 
 async function showPersonalList() {
@@ -68,9 +68,11 @@ async function showPersonalList() {
   await screen.findByRole('list', { name: 'Mi lista de medicamentos' });
 }
 
-async function openEdition(user: ReturnType<typeof userEvent.setup>, name: string) {
-  await user.click(screen.getByRole('button', { name: `Editar ${name}` }));
-  return screen.getByRole('form', { name: `Editar ${name}` });
+/** The stock and its threshold change in «Stock y reposición», the only place for them. */
+async function openStockUpdate(user: ReturnType<typeof userEvent.setup>, name: string) {
+  const list = await screen.findByRole('list', { name: 'Stock de tus medicamentos' });
+  await user.click(within(list).getByRole('button', { name: `Actualizar stock de ${name}` }));
+  return screen.getByRole('form', { name: `Actualizar el stock de ${name}` });
 }
 
 beforeEach(() => {
@@ -83,96 +85,46 @@ beforeEach(() => {
   listStockAlerts.mockReset().mockResolvedValue([]);
 });
 
-describe('Low-stock alerts on the medications page (HU20)', () => {
-  it('shows the alert with the medication name and that nothing is bought', async () => {
+describe('Low stock on the medications page (HU20)', () => {
+  it('shows a short notice that leads to Stock y reposición', async () => {
     listStockAlerts.mockResolvedValue([stockAlert()]);
     renderPage();
 
-    const region = await screen.findByRole('region', { name: 'Avisos de stock bajo' });
-
-    expect(within(region).getByText('Se te está acabando Sintetizol')).toBeInTheDocument();
-    expect(region).toHaveTextContent('te alcanza para 3 tomas');
-    expect(region).toHaveTextContent('no compra nada');
+    const notice = await screen.findByRole('region', { name: 'Se te está acabando un medicamento' });
+    expect(notice).toHaveTextContent('Sintetizol · Comprimidos 500 mg: te alcanza para 3 tomas.');
+    expect(within(notice).getByRole('link', { name: 'Ver stock y reposición' })).toHaveAttribute('href', '/stock');
+    // The full alerts and their actions live in «Stock y reposición».
+    expect(screen.queryByRole('button', { name: /en mi lista/ })).not.toBeInTheDocument();
   });
 
-  it('marks the low medication in Mi lista and links to Stock y reposición', async () => {
+  it('marks the low medication in Mi lista and links to its stock update', async () => {
     listStockAlerts.mockResolvedValue([stockAlert()]);
     renderPage();
     await showPersonalList();
 
     const item = screen.getByRole('heading', { name: 'Sintetizol' }).closest('li') as HTMLElement;
     expect(await within(item).findByText('Stock bajo: te alcanza para 3 tomas')).toBeInTheDocument();
+    expect(within(item).getByRole('link', { name: 'Actualizar stock de Sintetizol' })).toHaveAttribute('href', '/stock?medicamento=2');
     expect(within(screen.getByRole('main')).getByRole('link', { name: 'Stock y reposición' })).toHaveAttribute('href', '/stock');
   });
 
-  it('shows no alert area when nothing is low', async () => {
+  it('shows no notice when nothing is low', async () => {
     renderPage();
     await showPersonalList();
 
-    expect(screen.queryByRole('region', { name: 'Avisos de stock bajo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: /Se te está acabando/ })).not.toBeInTheDocument();
   });
 
-  it('keeps the page usable and offers a retry when the alerts cannot be loaded', async () => {
-    listStockAlerts.mockRejectedValueOnce(httpError(500, { detail: 'Error del servidor.' }));
-    const user = userEvent.setup();
-    renderPage();
-
-    expect(await screen.findByText('No pudimos revisar tus avisos de stock')).toBeInTheDocument();
-    await showPersonalList();
-    expect(screen.getByRole('heading', { name: 'Sintetizol' })).toBeInTheDocument();
-
-    listStockAlerts.mockResolvedValueOnce([stockAlert()]);
-    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('Se te está acabando Sintetizol')).toBeInTheDocument();
-  });
-
-  it('takes the person from the alert to the edit button of that medication', async () => {
-    listStockAlerts.mockResolvedValue([stockAlert()]);
-    // jsdom does not implement scrolling.
-    const scrollIntoView = vi.fn();
-    Element.prototype.scrollIntoView = scrollIntoView;
-    const user = userEvent.setup();
-    renderPage();
-
-    await user.click(await screen.findByRole('button', { name: 'Ver Sintetizol en mi lista' }));
-    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
-
-    expect(await screen.findByRole('tab', { name: /Mi lista/ })).toHaveAttribute('aria-selected', 'true');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Editar Sintetizol' })).toHaveFocus());
-  });
-
-  it('asks the API for the alerts again after changing a medication', async () => {
-    const user = userEvent.setup();
-    updateMedication.mockResolvedValue(medication(2, 'Sintetizol', 5, '10'));
-    renderPage();
-    await showPersonalList();
-    expect(listStockAlerts).toHaveBeenCalledTimes(1);
-
-    const form = await openEdition(user, 'Sintetizol');
-    await user.type(within(form).getByLabelText(/^avisarme cuando queden/i), '5');
-    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
-
-    await screen.findByText('Se guardaron los cambios de «Sintetizol».');
-    expect(listStockAlerts).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('Threshold field (HU20)', () => {
-  it('is optional, numeric and explains that it is counted in doses and buys nothing', async () => {
+  it('keeps the stock out of the edition in Mi lista', async () => {
     const user = userEvent.setup();
     renderPage();
     await showPersonalList();
 
-    const form = await openEdition(user, 'Sintetizol');
-    const threshold = within(form).getByLabelText(/^avisarme cuando queden \(tomas\)/i);
-
-    expect(threshold).not.toBeRequired();
-    expect(threshold).toHaveAttribute('type', 'number');
-    expect(threshold).toHaveAttribute('min', '1');
-    expect(threshold).toHaveAttribute('max', '365');
-    expect(threshold).toHaveValue(null);
-    expect(within(form).getByText(/tratamientos activos/)).toBeInTheDocument();
-    expect(within(form).getByText(/no compra nada/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Editar Sintetizol' }));
+    const form = screen.getByRole('form', { name: 'Editar Sintetizol' });
+    expect(within(form).getByLabelText(/^nombre del medicamento/i)).toBeInTheDocument();
+    expect(within(form).queryByLabelText(/^cantidad disponible/i)).not.toBeInTheDocument();
+    expect(within(form).queryByLabelText(/^avisarme cuando queden/i)).not.toBeInTheDocument();
   });
 
   it('shows the current threshold in words, also when there is none', async () => {
@@ -184,32 +136,50 @@ describe('Threshold field (HU20)', () => {
     expect(items[0]).toHaveTextContent('Aviso de stock bajo: Sin aviso configurado');
     expect(items[1]).toHaveTextContent('Aviso de stock bajo: Avisarme con 5 tomas o menos');
   });
+});
 
-  it('sends only the threshold when it is the only change', async () => {
+describe('Threshold in Stock y reposición (HU20)', () => {
+  it('is optional, numeric and explains that it is counted in doses and buys nothing', async () => {
+    const user = userEvent.setup();
+    renderPage('/stock');
+
+    const form = await openStockUpdate(user, 'Sintetizol');
+    const threshold = within(form).getByLabelText(/^avisarme cuando queden \(tomas\)/i);
+
+    expect(threshold).not.toBeRequired();
+    expect(threshold).toHaveAttribute('type', 'number');
+    expect(threshold).toHaveAttribute('min', '1');
+    expect(threshold).toHaveAttribute('max', '365');
+    expect(threshold).toHaveValue(null);
+    expect(within(form).getByText(/tratamientos activos/)).toBeInTheDocument();
+    expect(within(form).getByText(/no compra nada/i)).toBeInTheDocument();
+  });
+
+  it('sends only the threshold when it is the only change, and checks the alerts again', async () => {
     const user = userEvent.setup();
     updateMedication.mockResolvedValue(medication(2, 'Sintetizol', 5, '10'));
-    renderPage();
-    await showPersonalList();
+    renderPage('/stock');
 
-    const form = await openEdition(user, 'Sintetizol');
+    const form = await openStockUpdate(user, 'Sintetizol');
+    expect(listStockAlerts).toHaveBeenCalledTimes(1);
     await user.type(within(form).getByLabelText(/^avisarme cuando queden/i), '5');
-    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    await user.click(within(form).getByRole('button', { name: 'Guardar stock' }));
 
-    await screen.findByText('Se guardaron los cambios de «Sintetizol».');
+    await screen.findByText('Se guardó el stock de «Sintetizol».');
     expect(updateMedication).toHaveBeenCalledExactlyOnceWith(2, { low_stock_threshold: 5 });
     expect(screen.getByRole('heading', { name: 'Sintetizol' }).closest('li'))
       .toHaveTextContent('Avisarme con 5 tomas o menos');
+    expect(listStockAlerts).toHaveBeenCalledTimes(2);
   });
 
   it('prefills the saved threshold and does not resend it when unchanged', async () => {
     const user = userEvent.setup();
     listMedications.mockResolvedValue([medication(2, 'Sintetizol', 5, '10')]);
-    renderPage();
-    await showPersonalList();
+    renderPage('/stock');
 
-    const form = await openEdition(user, 'Sintetizol');
+    const form = await openStockUpdate(user, 'Sintetizol');
     expect(within(form).getByLabelText(/^avisarme cuando queden/i)).toHaveValue(5);
-    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    await user.click(within(form).getByRole('button', { name: 'Guardar stock' }));
 
     expect(updateMedication).not.toHaveBeenCalled();
   });
@@ -218,26 +188,24 @@ describe('Threshold field (HU20)', () => {
     const user = userEvent.setup();
     listMedications.mockResolvedValue([medication(2, 'Sintetizol', 5, '10')]);
     updateMedication.mockResolvedValue(medication(2, 'Sintetizol', null, '10'));
-    renderPage();
-    await showPersonalList();
+    renderPage('/stock');
 
-    const form = await openEdition(user, 'Sintetizol');
+    const form = await openStockUpdate(user, 'Sintetizol');
     await user.clear(within(form).getByLabelText(/^avisarme cuando queden/i));
-    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    await user.click(within(form).getByRole('button', { name: 'Guardar stock' }));
 
-    await screen.findByText('Se guardaron los cambios de «Sintetizol».');
+    await screen.findByText('Se guardó el stock de «Sintetizol».');
     expect(updateMedication).toHaveBeenCalledExactlyOnceWith(2, { low_stock_threshold: null });
   });
 
   it('validates before calling the API and focuses the field', async () => {
     const user = userEvent.setup();
-    renderPage();
-    await showPersonalList();
+    renderPage('/stock');
 
-    const form = await openEdition(user, 'Sintetizol');
+    const form = await openStockUpdate(user, 'Sintetizol');
     const threshold = within(form).getByLabelText(/^avisarme cuando queden/i);
     await user.type(threshold, '400');
-    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    await user.click(within(form).getByRole('button', { name: 'Guardar stock' }));
 
     expect(await within(form).findByText('Ingresá un número entero de tomas entre 1 y 365.')).toBeInTheDocument();
     expect(threshold).toHaveAttribute('aria-invalid', 'true');
@@ -250,16 +218,17 @@ describe('Threshold field (HU20)', () => {
     updateMedication.mockRejectedValue(httpError(422, {
       detail: [{ type: 'less_than_equal', loc: ['body', 'low_stock_threshold'], msg: 'Input should be less than or equal to 365' }],
     }));
-    renderPage();
-    await showPersonalList();
+    renderPage('/stock');
 
-    const form = await openEdition(user, 'Sintetizol');
+    const form = await openStockUpdate(user, 'Sintetizol');
     await user.type(within(form).getByLabelText(/^avisarme cuando queden/i), '5');
-    await user.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    await user.click(within(form).getByRole('button', { name: 'Guardar stock' }));
 
     await waitFor(() => expect(within(form).getByLabelText(/^avisarme cuando queden/i)).toHaveAttribute('aria-invalid', 'true'));
   });
+});
 
+describe('Creating a medication with stock (HU18–HU20)', () => {
   it('creates a medication with a threshold', async () => {
     const user = userEvent.setup();
     createMedication.mockResolvedValue(medication(3, 'Nuevo sintético', 8, '20'));

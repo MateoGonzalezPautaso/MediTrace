@@ -37,7 +37,7 @@ Día y Semana ofrecen «Consultar historial de tomas» hacia `/historial`, tambi
 | Función | Evidencia actual | Comportamiento visible |
 | --- | --- | --- |
 | Según necesidad (HU17) | `schedule_type=as_needed`, frecuencia nula y `POST /doses/as-needed`; ver `docs/hu17-segun-necesidad.md`. | Formulario real en Día y Semana; guarda cantidad, fecha y hora y actualiza agenda e historial. No genera pendientes ni recordatorios. |
-| Stock y reposición | El stock (HU18), su descuento al registrar tomas (HU19) y los avisos de stock bajo (HU20) viven en Medicamentos. | Panel en Día y bloque compacto en Semana que explican cómo funciona y enlazan a `/medicamentos` con «Ver stock en Medicamentos». La agenda no muestra cantidades. |
+| Stock y reposición | El stock (HU18), su descuento al registrar tomas (HU19) y los avisos de stock bajo (HU20) se manejan en `/stock`. | Aviso arriba de la agenda con los medicamentos de stock bajo (`StockAlertsNotice`), y panel en Día y bloque en Semana con la cantidad de avisos abiertos y el enlace «Ver stock y reposición». La agenda no muestra cantidades. |
 
 Para las funciones pendientes hacen falta sus contratos y endpoints reales. El cliente no genera tomas a partir de horarios ni infiere omisiones: eso lo resuelve el backend. Los ejemplos de persona, medicamentos y estados del wireframe no se incluyen en producción.
 

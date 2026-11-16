@@ -12,7 +12,7 @@ import { CatalogSearch } from './CatalogSearch';
 import { ManualMedicationDialog } from './ManualMedicationDialog';
 import { MedicationItem } from './MedicationItem';
 import { useStockAlerts } from '../../hooks/useStockAlerts';
-import { StockAlerts } from './StockAlerts';
+import { StockAlertsNotice } from '../stock/StockAlertsNotice';
 
 type MedicationView = 'catalog' | 'personal';
 
@@ -20,7 +20,7 @@ const NO_IDS: ReadonlySet<number> = new Set();
 
 export function MedicationsPage() {
   const { medications, isLoading, loadError, reload, createMedication, addFromCatalog, updateMedication, removeMedication } = useMedications();
-  const { alerts: stockAlerts, loadError: stockAlertsError, reload: reloadStockAlerts } = useStockAlerts();
+  const { alerts: stockAlerts, reload: reloadStockAlerts } = useStockAlerts();
 
   const [view, setView] = useState<MedicationView>('catalog');
   const [notice, setNotice] = useState<string | null>(null);
@@ -67,7 +67,6 @@ export function MedicationsPage() {
   async function handleUpdate(id: number, payload: Partial<MedicationPayload>): Promise<void> {
     setNotice(null);
     const updated = await updateMedication(id, payload);
-    reloadStockAlerts();
     setNotice(`Se guardaron los cambios de «${updated.name}».`);
   }
 
@@ -79,29 +78,20 @@ export function MedicationsPage() {
     listHeadingRef.current?.focus();
   }
 
-  function handleViewAlert(medicationId: number) {
-    setView('personal');
-    window.setTimeout(() => {
-      const item = document.querySelector<HTMLElement>(`[data-medication-id="${medicationId}"]`);
-      item?.scrollIntoView({ block: 'center' });
-      item?.querySelector<HTMLButtonElement>('[data-action="edit"]')?.focus();
-    }, 0);
-  }
-
   return (
     <main id="contenido-principal" tabIndex={-1} className="agenda-content medication-page focus:outline-none">
       <div className="medication-page-heading">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Medicamentos</h1>
-          <p className="mt-3 max-w-2xl text-muted">Consultá el catálogo argentino y guardá los medicamentos que querés usar en tus tratamientos. También podés indicar cuántas unidades tenés disponibles.</p>
-          <p className="mt-2 max-w-2xl text-muted">Para ver cuánto te queda de cada uno y los avisos de stock bajo, entrá a <Link to="/stock" className="history-text-link min-h-0">Stock y reposición</Link>.</p>
+          <p className="mt-3 max-w-2xl text-muted">Consultá el catálogo argentino y guardá los medicamentos que querés usar en tus tratamientos.</p>
+          <p className="mt-2 max-w-2xl text-muted">La cantidad disponible, el umbral de aviso y los avisos de stock bajo se manejan en <Link to="/stock" className="history-text-link min-h-0">Stock y reposición</Link>.</p>
         </div>
         <Button appearance="brand" variant="secondary" disabled={catalogBusy} onClick={() => setManualName('')}>
           <PenLine className="size-4 shrink-0" aria-hidden="true" />Cargar manualmente
         </Button>
       </div>
       <div aria-live="polite" className="medication-notice">{notice !== null ? <Alert tone="success" title={notice} /> : null}</div>
-      <StockAlerts alerts={stockAlerts} loadError={stockAlertsError} onRetry={reloadStockAlerts} onView={handleViewAlert} />
+      <StockAlertsNotice />
       <div role="tablist" aria-label="Vistas de medicamentos" className="medication-tabs">
         <button ref={catalogTabRef} type="button" role="tab" id="medication-catalog-tab" aria-controls="medication-catalog-panel"
           aria-selected={view === 'catalog'} tabIndex={view === 'catalog' ? 0 : -1} disabled={catalogBusy}

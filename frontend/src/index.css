@@ -1425,6 +1425,7 @@ html[data-high-contrast="true"] {
   .stock-status > svg { margin-top: .125rem; }
   .stock-status-low { border-color: var(--color-agenda-warning); background: var(--color-agenda-warning-surface); color: var(--color-agenda-warning); }
   .medication-item-stock-status { grid-column: 2; justify-self: start; }
+  .medication-item-stock-link { grid-column: 2; justify-self: start; }
   .stock-status-text[data-low="true"] { color: var(--color-agenda-warning); }
   .agenda-week-stock-status { font-size: .875rem; font-weight: 600; }
   .stock-page-heading { padding-bottom: .25rem; }
@@ -1456,7 +1457,7 @@ html[data-high-contrast="true"] {
     .stock-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @container agenda-content (max-width: 51.99rem) {
-    .medication-item-stock-status { grid-column: 1 / -1; }
+    .medication-item-stock-status, .medication-item-stock-link { grid-column: 1 / -1; }
   }
   @media (max-width: 47.99rem) {
     .stock-item, .stock-notice, .stock-help { padding: 1rem; }
