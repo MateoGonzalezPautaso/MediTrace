@@ -103,12 +103,26 @@ describe('TreatmentPage', () => {
     expect(within(alert).getByRole('link', { name: /privacidad y consentimiento/i })).toBeInTheDocument();
   });
 
+  it('keeps the catalog one click away when there are personal medications and offers a way back', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByLabelText(/^medicamento/i);
+    const summary = screen.getByText('Buscar otro medicamento en el catálogo');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    await user.click(summary);
+    expect(summary.closest('details')).toHaveAttribute('open');
+    expect(screen.getByLabelText('Buscar en el catálogo')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Volver a mis tratamientos' })).toHaveAttribute('href', '/tratamientos');
+    expect(screen.getByRole('link', { name: 'Cancelar' })).toHaveAttribute('href', '/tratamientos');
+  });
+
   it('allows searching the catalog and links to manual entry when the personal list is empty', async () => {
     listMedications.mockResolvedValue([]);
     renderPage();
     expect(await screen.findByRole('link', { name: 'Ir a mis medicamentos' })).toHaveAttribute('href', '/medicamentos');
     expect(screen.getByRole('form', { name: 'Crear tratamiento' })).toBeInTheDocument();
-    expect(screen.getByLabelText('Buscar en el catálogo')).toBeInTheDocument();
+    expect(screen.getByLabelText('Buscar en el catálogo')).toBeVisible();
+    expect(screen.getByText('Buscar el medicamento en el catálogo').closest('details')).toHaveAttribute('open');
     expect(createTreatment).not.toHaveBeenCalled();
   });
 

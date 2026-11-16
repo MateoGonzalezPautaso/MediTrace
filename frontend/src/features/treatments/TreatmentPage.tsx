@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -33,7 +34,11 @@ export function TreatmentPage() {
 
   return (
     <main id="contenido-principal" tabIndex={-1} className="agenda-content treatment-create-page focus:outline-none">
-      <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-semibold tracking-tight focus:outline-none sm:text-4xl">Crear tratamiento</h1>
+      <Link to="/tratamientos" className="treatment-text-link">
+        <ArrowLeft className="size-5 shrink-0" aria-hidden="true" />
+        Volver a mis tratamientos
+      </Link>
+      <h1 ref={headingRef} tabIndex={-1} className="mt-6 text-3xl font-semibold tracking-tight focus:outline-none sm:text-4xl">Crear tratamiento</h1>
       <p className="mt-2 max-w-2xl text-muted">
         Cargá el tratamiento según tu indicación profesional. Los campos marcados con
         {' '}<span aria-hidden="true">*</span><span className="sr-only">un asterisco</span> son obligatorios.

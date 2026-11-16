@@ -37,7 +37,7 @@ describe('TreatmentForm', () => {
   it('submits the selected medication, fractional quantity, interval and duration', async () => {
     const user = userEvent.setup();
     const submit = vi.fn().mockResolvedValue(undefined);
-    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     await fillForm(user);
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
     expect(submit).toHaveBeenCalledExactlyOnceWith({
@@ -50,7 +50,7 @@ describe('TreatmentForm', () => {
   it('clears the previous end date when continuous is selected', async () => {
     const user = userEvent.setup();
     const submit = vi.fn().mockResolvedValue(undefined);
-    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     await fillForm(user);
     await user.click(screen.getByRole('checkbox', { name: 'Tratamiento continuo' }));
     expect(screen.queryByLabelText(/^fecha de finalización/i)).not.toBeInTheDocument();
@@ -61,7 +61,7 @@ describe('TreatmentForm', () => {
   it('restores an empty required end date when continuous is unchecked', async () => {
     const user = userEvent.setup();
     const submit = vi.fn();
-    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     await fillForm(user);
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('checkbox'));
@@ -74,7 +74,7 @@ describe('TreatmentForm', () => {
   it('blocks empty fields and focuses the first error on repeated submissions', async () => {
     const user = userEvent.setup();
     const submit = vi.fn();
-    const { container } = render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    const { container } = render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     for (let attempt = 0; attempt < 2; attempt++) {
       await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
       expect(screen.getByLabelText(/^medicamento/i)).toHaveFocus();
@@ -87,7 +87,7 @@ describe('TreatmentForm', () => {
   it('rejects an end date before the start date', async () => {
     const user = userEvent.setup();
     const submit = vi.fn();
-    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     await fillForm(user);
     fireEvent.change(screen.getByLabelText(/^fecha de finalización/i), { target: { value: '2026-10-06' } });
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
@@ -100,7 +100,7 @@ describe('TreatmentForm', () => {
     const submit = vi.fn().mockRejectedValue(Object.assign(new Error(), {
       isAxiosError: true, response: { data: { detail: 'Medicamento no encontrado.' } },
     }));
-    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     await fillForm(user);
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
     expect(await screen.findByText('Medicamento no encontrado.')).toBeInTheDocument();
@@ -114,7 +114,7 @@ describe('TreatmentForm', () => {
       { type: 'value_error', loc: ['body', 'end_date'], msg: 'La fecha de finalización no puede ser anterior a la de inicio.' },
       { type: 'greater_than', loc: ['body', 'quantity'], msg: 'Debe ser mayor que 0.' },
     ]));
-    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     await fillForm(user);
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
 
@@ -136,7 +136,7 @@ describe('TreatmentForm', () => {
     const submit = vi.fn().mockRejectedValue(validationError([
       { type: 'bool_type', loc: ['body', 'is_continuous'], msg: 'Este campo debe ser verdadero o falso.' },
     ]));
-    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     await fillForm(user);
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
 
@@ -148,7 +148,7 @@ describe('TreatmentForm', () => {
     const user = userEvent.setup();
     let finish: (() => void) | undefined;
     const submit = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
-    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     await fillForm(user);
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
     expect(screen.getByRole('button', { name: 'Guardando…' })).toBeDisabled();
@@ -160,7 +160,7 @@ describe('TreatmentForm', () => {
 
   it('has no axe violations for finite and continuous treatments', async () => {
     const user = userEvent.setup();
-    const { container } = render(<TreatmentForm medications={MEDICATIONS} onSubmit={vi.fn()} />);
+    const { container } = render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={vi.fn()} /></MemoryRouter>);
     expect((await axe(container)).violations).toEqual([]);
     await user.click(screen.getByRole('checkbox'));
     expect((await axe(container)).violations).toEqual([]);
@@ -169,7 +169,7 @@ describe('TreatmentForm', () => {
   it('can submit a continuous treatment using keyboard navigation', async () => {
     const user = userEvent.setup();
     const submit = vi.fn().mockResolvedValue(undefined);
-    render(<TreatmentForm medications={MEDICATIONS} onSubmit={submit} />);
+    render(<MemoryRouter><TreatmentForm medications={MEDICATIONS} onSubmit={submit} /></MemoryRouter>);
     await fillForm(user);
     screen.getByLabelText(/^fecha de inicio/i).focus();
     await user.tab();

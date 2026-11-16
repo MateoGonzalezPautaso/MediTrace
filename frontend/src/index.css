@@ -909,20 +909,45 @@ body {
   .treatment-create-page { max-width: 68rem; }
   .treatment-create-card { padding: 2rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
   .treatment-create-form { display: flex; flex-direction: column; gap: 2rem; }
+  /* Separators go below each group: a top border would cross the legend. */
   .treatment-create-section { min-width: 0; }
+  .treatment-create-section:not(:last-of-type) { padding-bottom: 2rem; border-bottom: 1px solid var(--color-agenda-border); }
   .treatment-create-section > legend { margin-bottom: 1.25rem; }
-  .treatment-create-section + .treatment-create-section { border-top: 1px solid var(--color-agenda-border); }
-  .treatment-create-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
-  .treatment-create-section > div + .treatment-create-fields { margin-top: 1.5rem; }
+  .treatment-create-legend { font-size: 1.25rem; line-height: 1.4; font-weight: 600; color: var(--color-ink); }
+  .treatment-create-section-body { display: flex; flex-direction: column; gap: 1.75rem; }
+  .treatment-create-fields { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.5rem; }
   .treatment-create-fields > div { min-width: 0; }
+  /* One column in reading and tab order: start, continuous, end. */
+  .treatment-duration-fields { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+  .treatment-medication-choice { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+  .treatment-type-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .treatment-type-option,
+  .treatment-continuous-option { position: relative; display: flex; align-items: start; gap: .75rem; min-width: 0; padding: .875rem 1rem; border: 1px solid var(--color-control-border); border-radius: .5rem; background: var(--color-surface); transition: background-color 150ms, border-color 150ms; }
+  .treatment-type-option:hover,
+  .treatment-continuous-option:hover { background: var(--color-canvas); }
+  .treatment-type-option:has(input:checked) { border-color: var(--color-focus); background: var(--color-landing-soft); box-shadow: inset 0 0 0 1px var(--color-focus); }
+  .treatment-type-option:has(input:disabled),
+  .treatment-continuous-option:has(input:disabled) { cursor: not-allowed; background: var(--color-canvas); }
+  .treatment-option-label { font-weight: 600; color: var(--color-ink); cursor: pointer; }
+  /* The whole card toggles the option; the label keeps a short accessible name. */
+  .treatment-option-label::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
   .treatment-create-actions { display: flex; flex-direction: column; align-items: start; gap: 1rem; padding-top: 1.5rem; border-top: 1px solid var(--color-agenda-border); }
   .treatment-create-actions > [aria-live]:empty { display: none; }
+  .treatment-create-buttons { display: flex; flex-wrap: wrap; gap: .75rem; }
   @container agenda-content (min-width: 38rem) {
-    .treatment-create-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .treatment-create-fields,
+    .treatment-type-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .treatment-duration-fields { max-width: calc(50% - .75rem); }
   }
   @media (max-width: 47.99rem) {
     .treatment-create-card { padding: min(1.25rem, 5vw); }
-    .treatment-create-actions > button { width: 100%; }
+    .treatment-create-actions > button,
+    .treatment-create-buttons { width: 100%; }
+    .treatment-create-buttons > * { flex: 1 1 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .treatment-type-option,
+    .treatment-continuous-option { transition: none; }
   }
   .treatment-page a:focus-visible,
   .treatment-page button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
@@ -1356,13 +1381,30 @@ html[data-high-contrast="true"] {
   .catalog-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--color-agenda-border); }
   .catalog-pagination > div { display: flex; flex-wrap: wrap; gap: .75rem; }
   .catalog-page-number { color: var(--color-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
-  .catalog-treatment { min-width: 0; border-top: 1px solid var(--color-control-border); }
+  .catalog-treatment { min-width: 0; }
+  .catalog-treatment-summary { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: .5rem .875rem; border: 1px solid var(--color-control-border); border-radius: .375rem; background: var(--color-surface); color: var(--color-focus); font-weight: 600; cursor: pointer; list-style: none; }
+  .catalog-treatment-summary::-webkit-details-marker { display: none; }
+  .catalog-treatment-summary:hover { background: var(--color-canvas); }
+  .catalog-treatment-summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .catalog-treatment-summary[aria-disabled="true"] { cursor: not-allowed; color: var(--color-muted); }
+  .catalog-treatment-chevron { transition: transform 150ms; }
+  .catalog-treatment[open] .catalog-treatment-chevron { transform: rotate(180deg); }
+  .catalog-treatment-panel { margin-top: .75rem; padding: 1.25rem; border: 1px solid var(--color-agenda-border); border-radius: .5rem; background: var(--color-canvas); }
+  .catalog-treatment .catalog-search-controls { margin-top: 0; }
+  .catalog-treatment .catalog-search-hint { margin-top: .5rem; }
+  @media (prefers-reduced-motion: reduce) {
+    .catalog-treatment-chevron { transition: none; }
+  }
   @container medication-product (min-width: 28rem) {
     .medication-product-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 30rem) {
     .catalog-result { padding: 1rem; }
     .catalog-result-actions > button { width: 100%; }
+    .catalog-treatment-panel { padding: 1rem; }
+    .catalog-treatment-summary { display: flex; width: 100%; }
+    .catalog-treatment-chevron { margin-left: auto; }
+    .catalog-treatment .catalog-search-controls > button { width: 100%; }
     .medication-page-heading > button { max-width: 100%; }
   }
 }

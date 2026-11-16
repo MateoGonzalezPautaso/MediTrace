@@ -143,7 +143,6 @@ export function CatalogSearch({ onSelect, onBusyChange, selectedIds = [], disabl
   return (
     <div className={`catalog-search${workspace ? ' catalog-workspace' : ''}`}>
       <div className="catalog-search-panel">
-        {!workspace ? <p className="catalog-search-hint" id={`${id}-hint`}>Buscá por nombre comercial, composición, laboratorio o código de barras. Elegí la presentación que figura en tu envase.</p> : null}
         <div className="catalog-search-controls">
           <div className="catalog-query-field">
             <label htmlFor={`${id}-query`} className="catalog-search-label">{workspace ? 'Buscar un medicamento' : 'Buscar en el catálogo'}</label>
@@ -157,12 +156,13 @@ export function CatalogSearch({ onSelect, onBusyChange, selectedIds = [], disabl
                 onClick={() => { changeQuery(''); inputRef.current?.focus(); }}><X size={18} aria-hidden="true" /></button> : null}
             </div>
           </div>
-          <Button appearance="brand" type="button" className={workspace ? 'catalog-workspace-search-button min-h-[3.375rem] bg-focus hover:bg-brand' : undefined}
+          <Button appearance="brand" type="button" className={workspace ? 'catalog-workspace-search-button min-h-[3.375rem] bg-focus hover:bg-brand' : 'catalog-search-button min-h-12'}
             disabled={busy || isLoading} onClick={() => void search()}>
             {!workspace ? <Search className="size-4 shrink-0" aria-hidden="true" /> : null}{isLoading ? 'Buscando…' : 'Buscar'}
           </Button>
         </div>
-        {workspace ? <p id={`${id}-hint`} className="catalog-search-hint">Buscá por nombre, composición, laboratorio o código de barras.</p> : null}
+        <p id={`${id}-hint`} className="catalog-search-hint">{workspace ? 'Buscá por nombre, composición, laboratorio o código de barras.'
+          : 'Buscá por nombre comercial, composición, laboratorio o código de barras. Elegí la presentación que figura en tu envase.'}</p>
         {queryError ? <p id={`${id}-query-error`} className="catalog-query-error" aria-live="polite">{queryError}</p> : null}
       </div>
       <div aria-live="polite" aria-atomic="true" className="catalog-search-status">
