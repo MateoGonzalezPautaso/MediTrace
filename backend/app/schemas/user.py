@@ -216,3 +216,47 @@ class UserUpdateRequest(BaseModel):
         if not self.model_fields_set:
             raise ValueError("Indicá al menos un dato para cambiar.")
         return self
+
+
+class PasswordChangeRequest(BaseModel):
+    """The current password and the new one. Neither is ever logged nor echoed."""
+
+    current_password: str = Field(
+        title="Contraseña actual",
+        min_length=1,
+        max_length=MAX_PASSWORD_LENGTH,
+    )
+    new_password: str = Field(
+        title="Contraseña nueva",
+        description=(
+            f"Debe tener al menos {MIN_PASSWORD_LENGTH} caracteres y ocupar como "
+            f"máximo {BCRYPT_MAX_BYTES} bytes en UTF-8."
+        ),
+        min_length=MIN_PASSWORD_LENGTH,
+        max_length=MAX_PASSWORD_LENGTH,
+    )
+
+    @field_validator("current_password", "new_password")
+    @classmethod
+    def password_must_fit_bcrypt(cls, value: str) -> str:
+        return _check_password_bytes(value)
+
+
+class PasswordChangeResponse(BaseModel):
+    """The password changed; the other sessions of the account were closed."""
+
+    message: str = "Cambiaste tu contraseña."
+    closed_sessions: int = Field(description="Sesiones de otros dispositivos que se cerraron.")
+
+
+class SessionsSummary(BaseModel):
+    """Open sessions of the account besides the one making the request."""
+
+    other_sessions: int = Field(
+        description="Sesiones abiertas en otros dispositivos o navegadores."
+    )
+
+
+class OtherSessionsClosedResponse(BaseModel):
+    message: str = "Cerramos las otras sesiones."
+    closed_sessions: int

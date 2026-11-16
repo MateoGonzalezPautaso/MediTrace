@@ -10,12 +10,21 @@ from app.schemas.audit import AuditEventRead
 from app.schemas.user import (
     AuthResponse,
     LogoutResponse,
+    OtherSessionsClosedResponse,
+    PasswordChangeRequest,
+    PasswordChangeResponse,
+    SessionsSummary,
     UserLoginRequest,
     UserRead,
     UserRegisterRequest,
     UserUpdateRequest,
 )
-from app.services.account_service import update_account
+from app.services.account_service import (
+    change_password,
+    close_other_sessions,
+    count_other_sessions,
+    update_account,
+)
 from app.services.audit_service import list_account_activity
 from app.services.auth_service import (
     INVALID_SESSION_DETAIL,
@@ -202,3 +211,69 @@ async def update_me(
     se cambian desde acá.
     """
     return await update_account(db, current_user, payload)
+
+
+@router.post(
+    "/password",
+    response_model=PasswordChangeResponse,
+    summary="Cambiar la contraseña",
+    responses={
+        422: {"description": "La contraseña actual no es correcta o la nueva no es válida."},
+        **_TOO_MANY_ATTEMPTS,
+    },
+)
+async def update_password(
+    payload: PasswordChangeRequest,
+    request: Request,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> PasswordChangeResponse:
+    """Cambia la contraseña y cierra las sesiones de los otros dispositivos.
+
+    Pide la contraseña actual. La sesión que hace el pedido sigue abierta (se la
+    reconoce por su cookie de renovación). Los tokens de acceso ya emitidos siguen
+    valiendo hasta vencer, como máximo `ACCESS_TOKEN_EXPIRE_MINUTES`.
+    """
+    # The same limit as a login: a stolen access token must not be enough to guess the password.
+    enforce_rate_limit("password-change", str(current_user.id), _login_rule())
+    closed = await change_password(
+        db, current_user, payload, request.cookies.get(settings.refresh_cookie_name)
+    )
+    return PasswordChangeResponse(closed_sessions=closed)
+
+
+@router.get(
+    "/sessions",
+    response_model=SessionsSummary,
+    summary="Contar las sesiones abiertas en otros dispositivos",
+)
+async def read_sessions(
+    request: Request, current_user: CurrentUser, db: DbSession
+) -> SessionsSummary:
+    """Cuántas sesiones abiertas tiene la cuenta además de la que hace el pedido.
+
+    No guarda ni devuelve dispositivos ni direcciones: solo la cantidad.
+    """
+    other = await count_other_sessions(
+        db, current_user, request.cookies.get(settings.refresh_cookie_name)
+    )
+    return SessionsSummary(other_sessions=other)
+
+
+@router.post(
+    "/sessions/close-others",
+    response_model=OtherSessionsClosedResponse,
+    summary="Cerrar las sesiones de los otros dispositivos",
+)
+async def close_others(
+    request: Request, current_user: CurrentUser, db: DbSession
+) -> OtherSessionsClosedResponse:
+    """Revoca la renovación de todas las sesiones salvo la que hace el pedido.
+
+    Los otros dispositivos dejan de poder renovar la sesión; un token de acceso ya
+    emitido sigue valiendo hasta vencer.
+    """
+    closed = await close_other_sessions(
+        db, current_user, request.cookies.get(settings.refresh_cookie_name)
+    )
+    return OtherSessionsClosedResponse(closed_sessions=closed)

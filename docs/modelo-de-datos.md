@@ -211,7 +211,7 @@ Registro de decisiones de consentimiento informado. **Nunca se actualiza ni se b
 
 ### `refresh_tokens`
 
-Un refresh token emitido, guardado solo como hash SHA-256 (`token_hash`, único). Los tokens de un mismo login comparten `family_id`; cada rotación revoca el anterior con `revoked_reason = rotated`. Si vuelve un token revocado se revoca la familia (`reuse_detected`); el logout la revoca con `logout`. Índice compuesto `(user_id, family_id)`. Los vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` se purgan en el login de esa cuenta.
+Un refresh token emitido, guardado solo como hash SHA-256 (`token_hash`, único). Los tokens de un mismo login comparten `family_id`; cada rotación revoca el anterior con `revoked_reason = rotated`. Si vuelve un token revocado se revoca la familia (`reuse_detected`); el logout la revoca con `logout`. Cambiar la contraseña revoca las de las otras sesiones con `password_changed`, y «Cerrar las otras sesiones» con `other_sessions_closed`. Índice compuesto `(user_id, family_id)`. Los vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` se purgan en el login de esa cuenta.
 
 ### `medications`
 
