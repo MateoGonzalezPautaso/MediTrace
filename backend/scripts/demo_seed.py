@@ -20,8 +20,9 @@ con SQL, para que parezca que la persona usó MediTrace desde hace dos semanas:
   uno queda sin nombre, como los registrados antes de HU29.
 
 Con ``--reset`` borra antes las cuentas de demostración con la eliminación de
-HU31 y las vuelve a crear. Los datos son sintéticos; los correos son alias +paciente1 y +cuidadorN de la casilla de pruebas de recordatorios. Los
-enlaces vigentes se imprimen al final: el secreto no se guarda en la base.
+HU31 y las vuelve a crear. Los datos son sintéticos; los correos son alias
++paciente1 y +cuidadorN de la casilla de pruebas de recordatorios. Los enlaces
+vigentes se imprimen al final: el secreto no se guarda en la base.
 """
 
 import argparse
