@@ -22,6 +22,7 @@ Se puede eliminar sin consentimiento vigente. Una contraseña incorrecta se info
 - medicamentos personales, incluidos `deleted_at` y snapshots del catálogo;
 - stock, umbrales y alertas; tratamientos activos/finalizados, horarios y todas las tomas, notas y cantidades descontadas;
 - resúmenes generados (`generated_summaries`) y sus referencias de auditoría;
+- enlaces temporales de esos resúmenes (`summary_share_links`, HU27) y sus accesos (`summary_share_accesses`, HU29), que se borran en cascada con cada resumen, y las referencias de auditoría a esos enlaces;
 - preferencias, correos de recordatorios y verificación, suscripciones push y registros de envío;
 - consentimientos y motivos de revocación;
 - vínculos en ambos roles, sus alertas e invitaciones existentes dirigidas al correo de la cuenta, aun sin `caregiver_id`;
@@ -29,7 +30,7 @@ Se puede eliminar sin consentimiento vigente. Una contraseña incorrecta se info
 
 La auditoría identifica recursos mediante tipo e id. Se excluye `privacy_policy` de la eliminación cruzada porque su versión es global: borrar una cuenta no puede borrar los consentimientos de otras. Tampoco se borran sus eventos no relacionados, sus cuentas, sus tratamientos ni el catálogo general. La excepción acotada de hard delete está documentada en `backend/AGENTS.md`; no se trata `SET NULL` como anonimización ni se registra un nuevo evento identificable de eliminación.
 
-El servicio ordena el borrado para respetar los FK `RESTRICT` de medicamentos, tratamientos y tomas. Los resúmenes generados (HU26) se borran antes de la cuenta junto con sus referencias de auditoría. El commit confirma todo junto; un fallo revierte todo y devuelve un 500 genérico sin SQL, parámetros ni trazas personales. El resultado contiene solo mensaje y fecha UTC. Se expira la cookie con su path y atributos originales y se devuelve `Cache-Control: no-store`. HU31 no cambió el esquema; la tabla de resúmenes es de HU26.
+El servicio ordena el borrado para respetar los FK `RESTRICT` de medicamentos, tratamientos y tomas. Los resúmenes generados (HU26) se borran antes de la cuenta junto con sus referencias de auditoría; sus enlaces y accesos (HU27, HU29) caen en cascada (`ON DELETE CASCADE`), como verifica `test_deleting_the_account_removes_links_and_accesses`. El commit confirma todo junto; un fallo revierte todo y devuelve un 500 genérico sin SQL, parámetros ni trazas personales. El resultado contiene solo mensaje y fecha UTC. Se expira la cookie con su path y atributos originales y se devuelve `Cache-Control: no-store`. HU31 no cambió el esquema; la tabla de resúmenes es de HU26.
 
 ## Operaciones concurrentes
 
