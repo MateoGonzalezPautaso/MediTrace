@@ -14,7 +14,7 @@ from app.models.treatment_schedule import TreatmentSchedule
 from app.models.user import User
 from app.schemas.schedule import required_times_per_day, spacing_error, times_count_message
 from app.schemas.treatment import TreatmentCreate, TreatmentStatusFilter, TreatmentUpdate
-from app.services import dose_service
+from app.services import dose_service, stock_service
 from app.services.audit_service import record_audit
 from app.services.medication_service import get_owned_medication
 
@@ -27,11 +27,14 @@ async def create_treatment(db: AsyncSession, user: User, data: TreatmentCreate) 
     Raises:
         HTTPException: 404 when the medication is missing, foreign or deleted.
     """
-    await get_owned_medication(db, user, data.medication_id)
+    medication = await get_owned_medication(db, user, data.medication_id)
     treatment = Treatment(user_id=user.id, **data.model_dump())
     db.add(treatment)
     # The audit event needs the generated id, which only exists after the insert.
     await db.flush()
+    # The new dose quantity can leave an already low stock at its threshold (HU20):
+    # open the alert now, in this transaction, instead of on the next scheduler run.
+    await stock_service.sync_medication(db, user, medication)
     record_audit(
         db,
         AuditAction.TREATMENT_CREATED,
@@ -151,10 +154,12 @@ async def update_treatment(
 
     changes = data.model_dump(exclude_unset=True)
 
+    # Medications whose low-stock alert depends on this treatment (HU20).
+    affected_medications = [treatment.medication]
     if "medication_id" in changes and changes["medication_id"] != treatment.medication_id:
         new_medication_id = changes["medication_id"]
         assert new_medication_id is not None
-        await get_owned_medication(db, user, new_medication_id)
+        affected_medications.append(await get_owned_medication(db, user, new_medication_id))
 
     # The duration rules are checked against the resulting state, so a partial
     # payload is valid as long as the treatment stays coherent.
@@ -237,6 +242,13 @@ async def update_treatment(
             times=times,
             previous_rule=previous_rule,
         )
+
+    # Medication, quantity or end date decide the doses the stock covers: open or
+    # close the alert of the old and the new medication in this transaction (HU20).
+    # Flush first: production sessions intentionally disable autoflush.
+    await db.flush()
+    for medication in affected_medications:
+        await stock_service.sync_medication(db, user, medication)
 
     record_audit(
         db,

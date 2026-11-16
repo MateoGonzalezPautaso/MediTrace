@@ -90,3 +90,11 @@ def test_the_alert_says_it_buys_nothing() -> None:
     message = build_alert_message(make_alert())
 
     assert "no compra nada" in " ".join(message.email_paragraphs)
+
+
+def test_the_alert_takes_the_person_to_stock_and_restock() -> None:
+    """«Stock y reposición» lists the alerts and the quantity of each medication."""
+    message = build_alert_message(make_alert())
+
+    assert message.path == "/stock"
+    assert message.email_link_text == "Ver stock y reposición"

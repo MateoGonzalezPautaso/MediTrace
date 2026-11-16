@@ -14,7 +14,7 @@ ALERTS = "/api/v1/stock-alerts"
 
 async def treat(
     client: AsyncClient, headers: dict[str, str], medication_id: int, quantity: str = "1"
-) -> None:
+) -> int:
     today = account_today(DEFAULT_TIMEZONE)
     response = await client.post(
         "/api/v1/treatments",
@@ -29,6 +29,14 @@ async def treat(
         },
     )
     assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+async def edit_treatment(
+    client: AsyncClient, headers: dict[str, str], treatment_id: int, **body: object
+) -> None:
+    response = await client.patch(f"/api/v1/treatments/{treatment_id}", headers=headers, json=body)
+    assert response.status_code == 200, response.text
 
 
 async def patch(client: AsyncClient, headers: dict[str, str], medication_id: int, **body: object):
@@ -282,6 +290,71 @@ async def test_deleted_medication_has_no_alert(client: AsyncClient) -> None:
     assert deleted.status_code == 204
 
     assert await alerts(client, headers) == []
+
+
+# --- The treatment decides the doses the stock covers: changing it syncs at once ---
+
+
+async def test_creating_a_treatment_opens_the_alert_of_an_already_low_stock(
+    client: AsyncClient,
+) -> None:
+    """Without a treatment there is no alert; the first one must not wait for the scheduler."""
+    headers = await register(client)
+    created = await create(client, headers, stock_quantity="6", low_stock_threshold=5)
+    assert await alerts(client, headers) == []
+
+    await treat(client, headers, created["id"], quantity="2")
+
+    [alert] = await alerts(client, headers)
+    assert alert["medication_id"] == created["id"]
+    assert alert["remaining_doses"] == 3
+
+
+async def test_creating_a_treatment_above_the_threshold_opens_no_alert(
+    client: AsyncClient,
+) -> None:
+    headers = await register(client)
+    created = await create(client, headers, stock_quantity="60", low_stock_threshold=5)
+
+    await treat(client, headers, created["id"], quantity="2")
+
+    assert await alerts(client, headers) == []
+
+
+async def test_raising_the_dose_quantity_opens_the_alert_and_lowering_it_closes_it(
+    client: AsyncClient,
+) -> None:
+    headers = await register(client)
+    created = await create(client, headers, stock_quantity="10", low_stock_threshold=5)
+    treatment_id = await treat(client, headers, created["id"], quantity="1")
+    assert await alerts(client, headers) == []
+
+    await edit_treatment(client, headers, treatment_id, quantity="2")
+    [alert] = await alerts(client, headers)
+    assert alert["remaining_doses"] == 5
+
+    await edit_treatment(client, headers, treatment_id, quantity="1")
+    assert await alerts(client, headers) == []
+
+
+async def test_changing_the_medication_moves_the_alert(client: AsyncClient) -> None:
+    """The old medication is no longer used (its alert closes); the new one is checked."""
+    headers = await register(client)
+    low = await create(
+        client, headers, name="Sintetizol", stock_quantity="2", low_stock_threshold=5
+    )
+    other = await create(
+        client, headers, name="Placebina", stock_quantity="3", low_stock_threshold=5
+    )
+    treatment_id = await treat(client, headers, low["id"])
+    [alert] = await alerts(client, headers)
+    assert alert["medication_id"] == low["id"]
+
+    await edit_treatment(client, headers, treatment_id, medication_id=other["id"])
+
+    [alert] = await alerts(client, headers)
+    assert alert["medication_id"] == other["id"]
+    assert alert["remaining_doses"] == 3
 
 
 # --- Access ---
