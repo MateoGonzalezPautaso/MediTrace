@@ -740,6 +740,10 @@ body {
   .profile-facts dd { font-weight: 600; overflow-wrap: anywhere; }
   .profile-link { display: flex; align-items: center; gap: .875rem; min-height: 2.75rem; margin-top: 1rem; padding: .875rem 1rem; border: 1px solid var(--color-agenda-border); border-radius: .5rem; color: var(--color-ink); }
   .profile-link:hover { background: var(--color-canvas); }
+  .profile-security-summary { display: flex; align-items: flex-start; gap: .5rem; margin-top: .75rem; font-weight: 600; }
+  .profile-security-summary svg { margin-top: .1875rem; color: var(--color-focus); }
+  .profile-security-summary[data-failures="yes"] svg { color: var(--color-danger); }
+  .profile-card .activity-list + .history-text-link { margin-top: .25rem; }
   @container agenda-content (min-width: 36rem) {
     .profile-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }

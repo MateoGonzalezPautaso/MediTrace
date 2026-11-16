@@ -6,6 +6,7 @@ import { InitialsAvatar } from '../../components/ui/InitialsAvatar';
 import { useAuth } from '../../context/AuthContext';
 import { formatDay } from '../../utils/date';
 import { browserTimeZone, isSameTimeZone, timeZoneName } from '../../utils/timeZone';
+import { AccountSecurityCard } from './AccountSecurityCard';
 
 /** «Hora estándar de Argentina (America/Argentina/Buenos_Aires)», or the IANA name alone. */
 function describeZone(zone: string): string {
@@ -57,6 +58,8 @@ export function ProfilePage() {
         ) : null}
         <p className="mt-4 text-sm text-muted">Por ahora estos datos no se pueden cambiar desde MediTrace. Los horarios de las tomas se calculan en tu zona horaria.</p>
       </section>
+
+      <AccountSecurityCard />
 
       <section className="privacy-card profile-card" aria-labelledby="perfil-relacionado">
         <h2 id="perfil-relacionado" className="privacy-card-title">También en tu cuenta</h2>
