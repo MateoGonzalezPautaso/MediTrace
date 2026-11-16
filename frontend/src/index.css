@@ -19,6 +19,9 @@
   --color-agenda-border: #d7e1e3;
   --color-agenda-warning: #805000;
   --color-agenda-warning-surface: #fbf3e4;
+  /* Information about something optional the person has not set up (not a warning). */
+  --color-info: #1f5f8b;
+  --color-info-surface: #edf4fa;
 }
 
 @layer components {
@@ -1462,4 +1465,11 @@ html[data-high-contrast="true"] {
   @media (max-width: 47.99rem) {
     .stock-item, .stock-notice, .stock-help { padding: 1rem; }
   }
+  /* Optional stock data not set up yet: informative blue, never the amber of a low stock. */
+  .stock-optional-notes { display: grid; gap: .5rem; width: 100%; }
+  .stock-optional-note { display: flex; align-items: flex-start; gap: .625rem; padding: .625rem .75rem; border: 1px solid var(--color-info); border-radius: .5rem; background: var(--color-info-surface); color: var(--color-ink); font-size: .875rem; line-height: 1.45; }
+  .stock-optional-note > svg { margin-top: .125rem; color: var(--color-info); }
+  .stock-optional-note-title { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; font-weight: 600; color: var(--color-info); }
+  .stock-optional-tag { display: inline-flex; padding: 0 .4375rem; border: 1px solid var(--color-info); border-radius: 1rem; background: var(--color-surface); color: var(--color-info); font-size: .75rem; font-weight: 600; line-height: 1.5; }
+  .stock-optional-chip { display: inline-flex; align-items: center; gap: .3125rem; max-width: 100%; padding: 0 .5rem; border: 1px solid var(--color-info); border-radius: 1rem; background: var(--color-info-surface); color: var(--color-info); font-weight: 600; overflow-wrap: anywhere; }
 }

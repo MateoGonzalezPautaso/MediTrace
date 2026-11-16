@@ -768,3 +768,11 @@ Auditoría con la skill UI UX Pro Max. Medido en Chrome: al tildar o destildar, 
 - **Enlace directo:** `/stock?medicamento=ID` abre la actualización de ese medicamento y enfoca la cantidad; el parámetro se quita para que recargar no la vuelva a abrir. Lo usan Mi lista y el detalle del tratamiento («Actualizar stock»).
 - **Verificación:** typecheck, lint, build y 931 tests en 63 archivos; los tests de edición de stock y umbral pasaron de Mi lista a Stock (`StockPage.test.tsx`, `medicationStockAlertPage.test.tsx`).
 
+### Datos de stock opcionales sin cargar — 16/11/2026
+
+- **Necesidad:** la cantidad disponible (HU18) y el aviso de stock bajo (HU20) son opcionales. Que falten no es un problema ni una urgencia, pero conviene que se note y que diga para qué sirve cargarlos.
+- **Tono:** informativo, nunca advertencia. Se descartó el ámbar (reservado para «Stock bajo»), el rojo (errores) y el verde (éxito). Nuevos tokens globales `--color-info` (#1f5f8b) y `--color-info-surface` (#edf4fa); por ahora solo los usan estos avisos. Contraste: info/info-surface 6,17:1; info/surface 6,84:1; el borde de 1 px también supera 3:1.
+- **Stock y reposición:** `features/stock/StockOptionalNotes.tsx` agrega en la tarjeta hasta dos notas con ícono `Info`, título y etiqueta de texto «Opcional»: «Cantidad sin informar» (si hay umbral, aclara que hace falta para que el aviso funcione) y «Sin aviso de stock bajo». Cada una dice qué se gana al cargarlo, y la acción es el «Actualizar stock» de la tarjeta. La línea «Sin aviso configurado» no se repite cuando aparece la nota. Es una lista con nombre accesible «Datos opcionales sin cargar de X».
+- **Mi lista:** los valores «Sin informar» y «Sin aviso configurado» se muestran como chip informativo con «(opcional)», sin cambiar el texto de la línea.
+- **Accesibilidad:** el color nunca es la única señal (ícono, «Opcional» en texto y frase); el ícono es decorativo. No es región `aria-live`: describe un estado, no un cambio. Comprobado a 1440 px y a 320 px, sin desplazamiento horizontal. Se consultó la skill `ui-ux-pro-max` (estados vacíos con mensaje y acción, íconos decorativos, color con función).
+

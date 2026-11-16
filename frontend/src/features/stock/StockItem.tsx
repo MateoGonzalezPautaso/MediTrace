@@ -7,6 +7,7 @@ import type { StockAlert } from '../../types/stockAlert';
 import { formatTimestamp } from '../../utils/date';
 import { describeDoses, describeStock, describeThreshold, isSameStock, normalizeStockValue, stockInputValue } from '../../utils/medication';
 import { MedicationForm } from '../medications/MedicationForm';
+import { StockOptionalNotes } from './StockOptionalNotes';
 
 export interface StockItemProps {
   medication: Medication;
@@ -69,13 +70,16 @@ export function StockItem({ medication, alert, inActiveTreatment, isEditing, foc
             <span>Stock bajo: {describeDoses(alert.remaining_doses)}</span>
           </p>
         ) : null}
-        <p className="stock-item-meta">
-          <Bell className="size-4 shrink-0" aria-hidden="true" />
-          <span>{describeThreshold(medication.low_stock_threshold)}</span>
-        </p>
+        {medication.low_stock_threshold !== null ? (
+          <p className="stock-item-meta">
+            <Bell className="size-4 shrink-0" aria-hidden="true" />
+            <span>{describeThreshold(medication.low_stock_threshold)}</span>
+          </p>
+        ) : null}
         {medication.stock_updated_at !== null ? (
           <p className="stock-item-meta stock-item-meta-plain">Última actualización: {formatTimestamp(medication.stock_updated_at)}</p>
         ) : null}
+        <StockOptionalNotes medication={medication} />
         {medication.low_stock_threshold !== null && stock !== null && inActiveTreatment === false ? (
           <p className="stock-item-meta stock-item-meta-plain">El aviso se calcula con la cantidad por toma de un tratamiento activo; este medicamento no tiene ninguno.</p>
         ) : null}

@@ -98,12 +98,20 @@ describe('Stock y reposición (HU18–HU20)', () => {
   it('lists every medication with its quantity, low stock first, saying each state with text', async () => {
     const { container } = renderStock();
     const list = await stockList();
-    const items = list.getAllByRole('listitem');
+    const items = list.getAllByRole('listitem').filter((item) => item.matches('.stock-item'));
     expect(items.map((item) => within(item).getByRole('heading', { level: 3 }).textContent)).toEqual(['Sintetizol', 'Demostrina', 'Placebina']);
     expect(items[0]).toHaveTextContent('Cantidad disponible6 unidades');
     expect(items[0]).toHaveTextContent('Stock bajo: te alcanza para 3 tomas');
     expect(items[0]).toHaveTextContent('Avisarme con 5 tomas o menos');
     expect(items[1]).toHaveTextContent('Cantidad disponibleSin informar');
+    // Optional data not set up yet: information with its «Opcional» tag, not a low-stock warning.
+    const optional = within(items[1] as HTMLElement).getByRole('list', { name: 'Datos opcionales sin cargar de Demostrina' });
+    expect(within(optional).getAllByRole('listitem')).toHaveLength(2);
+    expect(optional).toHaveTextContent('Cantidad sin informar Opcional Si la cargás, se descuenta sola con cada toma realizada.');
+    expect(optional).toHaveTextContent('Sin aviso de stock bajo Opcional Si querés, elegí con cuántas tomas restantes te avisamos');
+    expect(items[1]).not.toHaveTextContent('Stock bajo:');
+    expect(within(items[2] as HTMLElement).getByRole('list', { name: /Datos opcionales/ })).toHaveTextContent('Sin aviso de stock bajo');
+    expect(within(items[0] as HTMLElement).queryByRole('list', { name: /Datos opcionales/ })).not.toBeInTheDocument();
     expect(items[2]).toHaveTextContent('30 unidades');
     expect(items[2]).not.toHaveTextContent('Stock bajo');
     expect(screen.getByText('3 medicamentos · 1 con stock bajo · 1 sin cantidad informada')).toBeInTheDocument();

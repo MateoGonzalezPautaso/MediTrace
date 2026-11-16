@@ -133,7 +133,7 @@ describe('Low stock on the medications page (HU20)', () => {
     await showPersonalList();
 
     const items = screen.getAllByRole('listitem').filter((item) => item.matches('.medication-item'));
-    expect(items[0]).toHaveTextContent('Aviso de stock bajo: Sin aviso configurado');
+    expect(items[0]).toHaveTextContent('Aviso de stock bajo: Sin aviso configurado (opcional)');
     expect(items[1]).toHaveTextContent('Aviso de stock bajo: Avisarme con 5 tomas o menos');
   });
 });

@@ -1,4 +1,4 @@
-import { Bell, Package, Pencil, Pill, Trash2, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Bell, Info, Package, Pencil, Pill, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -140,7 +140,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           <Package className="size-4 shrink-0" aria-hidden="true" />
           <span>
             <span className="font-semibold">Cantidad disponible:</span>{' '}
-            {describeStock(medication.stock_quantity)}
+            {medication.stock_quantity === null ? <OptionalValue text={describeStock(null)} /> : describeStock(medication.stock_quantity)}
           </span>
         </p>
 
@@ -148,7 +148,7 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
           <Bell className="size-4 shrink-0" aria-hidden="true" />
           <span>
             <span className="font-semibold">Aviso de stock bajo:</span>{' '}
-            {describeThreshold(medication.low_stock_threshold)}
+            {medication.low_stock_threshold === null ? <OptionalValue text={describeThreshold(null)} /> : describeThreshold(medication.low_stock_threshold)}
           </span>
         </p>
         {lowStock ? (
@@ -280,5 +280,15 @@ export function MedicationItem({ medication, onUpdate, onDelete, inActiveTreatme
         </div>
       )}
     </li>
+  );
+}
+
+/** An optional stock value not set up yet: informative, not a warning (HU18, HU20). */
+function OptionalValue({ text }: { text: string }) {
+  return (
+    <span className="stock-optional-chip">
+      <Info className="size-3.5 shrink-0" aria-hidden="true" />
+      {text} (opcional)
+    </span>
   );
 }
