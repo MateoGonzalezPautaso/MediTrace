@@ -72,17 +72,49 @@ describe('TreatmentPage', () => {
     fireEvent.change(screen.getByLabelText(/^fecha de inicio/i), { target: { value: '2026-10-07' } });
     fireEvent.change(screen.getByLabelText(/^fecha de finalización/i), { target: { value: '2026-10-21' } });
     await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
-    expect(await screen.findByText('Tratamiento creado correctamente')).toBeInTheDocument();
-    // A11Y-9: the focus goes to the result, which links to the next step.
-    await waitFor(() => expect(screen.getByText('Tratamiento creado correctamente').closest('[tabindex]')).toHaveFocus());
+    // A11Y-9: the form gives way to the result, which takes the focus and leads to the next step.
+    const heading = await screen.findByRole('heading', { name: 'Tratamiento creado' });
+    await waitFor(() => expect(heading).toHaveFocus());
+    expect(screen.queryByRole('form', { name: 'Crear tratamiento' })).not.toBeInTheDocument();
     expect(listMedications).toHaveBeenCalledOnce();
     expect(createTreatment).toHaveBeenCalledExactlyOnceWith(payload);
-    expect(screen.getByText(/7 de octubre de 2026/)).toBeInTheDocument();
-    expect(screen.getByText('Medicamento de prueba: 0,5 por toma, cada 8 horas.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Configurar los horarios de las tomas' }))
+    const result = screen.getByRole('region', { name: 'Tratamiento creado' });
+    expect(within(result).getByText('Medicamento de prueba — Comprimidos')).toBeInTheDocument();
+    expect(within(result).getByText('0,5')).toBeInTheDocument();
+    expect(within(result).getByText('Cada 8 horas')).toBeInTheDocument();
+    expect(within(result).getByText(/7 de octubre de 2026/)).toBeInTheDocument();
+    expect(within(result).getByText('Falta un paso: configurar los horarios')).toBeInTheDocument();
+    expect(within(result).getByRole('list', { name: 'Pasos para empezar el tratamiento' })).toHaveTextContent(/Crear el tratamiento \(listo\).*Configurar los horarios \(pendiente\)/);
+    expect(within(result).getByRole('link', { name: 'Configurar horarios' }))
       .toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(document.title).toBe('Crear tratamiento | MediTrace');
     expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('starts another treatment from the result with a fresh form and list', async () => {
+    const user = userEvent.setup();
+    createTreatment.mockResolvedValue({
+      id: 2, medication: MEDICATIONS[0], quantity: '1.000', frequency_hours: null, schedule_type: 'as_needed',
+      start_date: '2026-10-07', end_date: null, is_continuous: true,
+      is_active: true, status: 'active', status_label: 'Activo', created_at: '2026-10-07T00:00:00Z',
+    });
+    renderPage();
+    await user.selectOptions(await screen.findByLabelText(/^medicamento/i), '7');
+    await user.click(screen.getByRole('radio', { name: 'Según necesidad' }));
+    await user.type(screen.getByLabelText(/^cantidad por toma/i), '1');
+    fireEvent.change(screen.getByLabelText(/^fecha de inicio/i), { target: { value: '2026-10-07' } });
+    await user.click(screen.getByLabelText('Tratamiento continuo'));
+    await user.click(screen.getByRole('button', { name: 'Crear tratamiento' }));
+    const result = await screen.findByRole('region', { name: 'Tratamiento creado' });
+    // As-needed treatments have no times: the next step is the agenda.
+    expect(within(result).getByRole('link', { name: 'Ir a la agenda' })).toHaveAttribute('href', '/agenda');
+    expect(within(result).queryByRole('link', { name: 'Configurar horarios' })).not.toBeInTheDocument();
+    expect(within(result).getByText('Continuo, sin fecha de finalización')).toBeInTheDocument();
+    await user.click(within(result).getByRole('button', { name: 'Crear otro tratamiento' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Crear tratamiento' })).toHaveFocus();
+    expect(await screen.findByLabelText(/^medicamento/i)).toHaveValue('');
+    expect(screen.queryByRole('region', { name: 'Tratamiento creado' })).not.toBeInTheDocument();
+    expect(listMedications).toHaveBeenCalledTimes(2);
   });
 
   it('moves the focus to the error alert when the API rejects the treatment', async () => {
