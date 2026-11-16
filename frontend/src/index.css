@@ -723,6 +723,12 @@ body {
   .initials-avatar-sm { width: 2.125rem; height: 2.125rem; font-size: .8125rem; }
   .initials-avatar-md { width: 2.75rem; height: 2.75rem; font-size: .9375rem; }
   .initials-avatar-lg { width: 5.5rem; height: 5.5rem; font-size: 1.875rem; }
+  /* Colors of «Mi perfil» (`users.avatar_color`); every pair has 7.8:1 or more. */
+  .initials-avatar[data-color="blue"] { background: #cddff3; color: #17375e; }
+  .initials-avatar[data-color="green"] { background: #cfe8cf; color: #1d4a24; }
+  .initials-avatar[data-color="amber"] { background: #f6e1b5; color: #5c3b00; }
+  .initials-avatar[data-color="rose"] { background: #f6d3d8; color: #6b1f2c; }
+  .initials-avatar[data-color="violet"] { background: #e0d6f3; color: #3d2a6b; }
 
   .shell-more-dialog { width: 100%; max-width: 100%; max-height: 100%; margin: auto 0 0; padding: 0; border: 0; background: transparent; color: var(--color-ink); }
   .shell-more-dialog::backdrop { background: rgb(16 47 64 / .45); }
@@ -740,6 +746,26 @@ body {
   .profile-facts dd { font-weight: 600; overflow-wrap: anywhere; }
   .profile-link { display: flex; align-items: center; gap: .875rem; min-height: 2.75rem; margin-top: 1rem; padding: .875rem 1rem; border: 1px solid var(--color-agenda-border); border-radius: .5rem; color: var(--color-ink); }
   .profile-link:hover { background: var(--color-canvas); }
+  .profile-fact-wide { grid-column: 1 / -1; }
+  .profile-name-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+  .profile-text-button { display: inline-flex; align-items: center; gap: .375rem; min-height: 2.75rem; padding-inline: .5rem; border-radius: .375rem; color: var(--color-focus); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+  .profile-text-button:hover { background: var(--color-canvas); }
+  .profile-inline-form, .profile-password-form { display: grid; gap: 1rem; max-width: 32rem; margin-top: .5rem; font-weight: 400; }
+  .profile-inline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-top: 1rem; }
+  .profile-inline-form .profile-inline-actions, .profile-password-form .profile-inline-actions { margin-top: 0; }
+  .profile-status:empty { display: none; }
+  .profile-status { color: var(--color-focus); font-size: .875rem; font-weight: 600; }
+  .profile-colors fieldset { min-width: 0; margin-top: 1rem; }
+  .profile-color-options { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; }
+  .profile-color-option { position: relative; display: flex; flex-direction: column; align-items: center; gap: .375rem; min-width: 5.5rem; padding: .75rem .5rem .625rem; border: 1px solid var(--color-agenda-border); border-radius: .75rem; background: var(--color-surface); font-size: .875rem; font-weight: 600; cursor: pointer; }
+  .profile-color-option:hover { border-color: var(--color-control-border); }
+  .profile-color-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .profile-color-option:has(input:checked) { border: 2px solid var(--color-focus); background: var(--color-agenda-soft); padding: calc(.75rem - 1px) calc(.5rem - 1px) calc(.625rem - 1px); }
+  .profile-color-option:has(input:checked)::after { content: "Elegido"; color: var(--color-focus); font-size: .75rem; }
+  .profile-color-option:has(input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  .profile-subsection { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--color-agenda-border); }
+  .profile-subsection:first-of-type { margin-top: 1rem; }
+  .profile-confirm { margin-top: .75rem; padding: 1rem; border: 1px solid var(--color-agenda-border); border-left: 4px solid var(--color-focus); border-radius: .5rem; background: var(--color-canvas); }
   .profile-security-summary { display: flex; align-items: flex-start; gap: .5rem; margin-top: .75rem; font-weight: 600; }
   .profile-security-summary svg { margin-top: .1875rem; color: var(--color-focus); }
   .profile-security-summary[data-failures="yes"] svg { color: var(--color-danger); }

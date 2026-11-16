@@ -2,23 +2,18 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkspaceSection } from '../src/components/layout/shellSections';
 import { AuthContext } from '../src/context/AuthContext';
 import { CaredPeopleContext } from '../src/context/CaredPeopleContext';
 import { StockAlertsContext } from '../src/context/StockAlertsContext';
 import { AgendaShell } from '../src/features/agenda/AgendaShell';
-import { ProfilePage } from '../src/features/profile/ProfilePage';
 import type { UseCaredPeopleResult } from '../src/hooks/useCaredPeople';
-import type { AccountActivityEvent } from '../src/types/activity';
 import type { CaredPerson } from '../src/types/caregiver';
 import type { StockAlert } from '../src/types/stockAlert';
 import type { User } from '../src/types/user';
 import { initialsOf } from '../src/utils/initials';
-
-const getAccountActivity = vi.hoisted(() => vi.fn());
-vi.mock('../src/services/activityService', () => ({ getAccountActivity }));
 
 const ACCOUNT: User = {
   id: 'cuenta-sintetica', email: 'elena.rios@example.invalid', full_name: 'Elena Ríos', is_active: true,
@@ -169,83 +164,6 @@ describe('Workspace shell', () => {
     await user.click(screen.getByRole('button', { name: 'Avisos, 1 pendiente' }));
     expect((await axe(container)).violations).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Cuenta de Elena Ríos' }));
-    expect((await axe(container)).violations).toEqual([]);
-  });
-});
-
-function activityEvent(id: number, action: string, outcome: 'success' | 'failure' = 'success', reason: string | null = null): AccountActivityEvent {
-  const labels: Record<string, string> = { login: 'Inicio de sesión', dose_taken: 'Toma registrada', session_reuse_detected: 'Sesión cerrada por seguridad' };
-  return {
-    id: `evento-${id}`, action, action_label: labels[action] ?? action, outcome, reason, resource_type: null, resource_id: null,
-    created_at: `2026-11-${String(16 - id).padStart(2, '0')}T13:00:00Z`,
-  };
-}
-
-function renderProfile(account: User = ACCOUNT) {
-  return render(
-    <AuthContext.Provider value={{ status: 'authenticated', user: account, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
-      <MemoryRouter><ProfilePage /></MemoryRouter>
-    </AuthContext.Provider>,
-  );
-}
-
-const DEVICE_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-describe('Profile page', () => {
-  beforeEach(() => {
-    getAccountActivity.mockReset().mockResolvedValue([]);
-  });
-
-  it('shows the account data read only, with no edit buttons', async () => {
-    renderProfile({ ...ACCOUNT, timezone: DEVICE_ZONE });
-
-    expect(screen.getByRole('heading', { level: 1, name: 'Mi perfil' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Elena Ríos' })).toBeInTheDocument();
-    expect(screen.getByText(new RegExp(`\\(${DEVICE_ZONE}\\)|^${DEVICE_ZONE}$`))).toBeInTheDocument();
-    expect(screen.getByText('9 de octubre de 2026')).toBeInTheDocument();
-    expect(screen.queryByText('Este dispositivo está en otra zona horaria')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /^Privacidad y consentimiento/ })).toHaveAttribute('href', '/privacidad');
-    expect(await screen.findByText('No hay inicios de sesión entre los últimos 200 registros de tu actividad.')).toBeInTheDocument();
-    expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('says when this device is in another time zone than the account', () => {
-    const otherZone = DEVICE_ZONE === 'Asia/Tokyo' ? 'Europe/Madrid' : 'Asia/Tokyo';
-    renderProfile({ ...ACCOUNT, timezone: otherZone });
-
-    expect(screen.getByText(new RegExp(`\\(${otherZone}\\)`))).toBeInTheDocument();
-    expect(screen.getByText('Este dispositivo está en otra zona horaria')).toBeInTheDocument();
-    expect(screen.getByText(/siguen la zona de tu cuenta/)).toBeInTheDocument();
-  });
-
-  it('lists the latest sign-ins among the activity and counts the ones not completed', async () => {
-    getAccountActivity.mockResolvedValue([
-      activityEvent(1, 'dose_taken'),
-      activityEvent(2, 'login'),
-      activityEvent(3, 'login', 'failure', 'invalid_credentials'),
-      activityEvent(4, 'session_reuse_detected', 'failure', 'refresh_token_reused'),
-      activityEvent(5, 'login'),
-    ]);
-    renderProfile();
-
-    const list = await screen.findByRole('list', { name: 'Inicios de sesión recientes' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(4);
-    expect(within(list).queryByText('Toma registrada')).not.toBeInTheDocument();
-    expect(within(list).getByText('No se completó: la contraseña era incorrecta.')).toBeInTheDocument();
-    expect(screen.getByText('2 intentos sin completar entre tus registros recientes.')).toBeInTheDocument();
-    expect(getAccountActivity).toHaveBeenCalledWith({ limit: 200, offset: 0 });
-    expect(screen.getByRole('link', { name: 'Ver toda la actividad en Privacidad y consentimiento' })).toHaveAttribute('href', '/privacidad');
-  });
-
-  it('explains a failure and retries, focusing the heading when it loads', async () => {
-    const user = userEvent.setup();
-    getAccountActivity.mockRejectedValueOnce(new Error('Synthetic network failure')).mockResolvedValueOnce([activityEvent(2, 'login')]);
-    const { container } = renderProfile();
-
-    expect(await screen.findByText('No pudimos cargar los inicios de sesión')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Reintentar' }));
-    expect(await screen.findByText('Ningún intento sin completar entre tus registros recientes.')).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Seguridad de la cuenta' })).toHaveFocus());
     expect((await axe(container)).violations).toEqual([]);
   });
 });

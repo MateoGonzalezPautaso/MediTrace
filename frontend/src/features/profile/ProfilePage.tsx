@@ -7,6 +7,8 @@ import { useAuth } from '../../context/AuthContext';
 import { formatDay } from '../../utils/date';
 import { browserTimeZone, isSameTimeZone, timeZoneName } from '../../utils/timeZone';
 import { AccountSecurityCard } from './AccountSecurityCard';
+import { AvatarColorPicker } from './AvatarColorPicker';
+import { NameEditor } from './NameEditor';
 
 /** «Hora estándar de Argentina (America/Argentina/Buenos_Aires)», or the IANA name alone. */
 function describeZone(zone: string): string {
@@ -15,9 +17,9 @@ function describeZone(zone: string): string {
 }
 
 /**
- * The account as the API returns it (`GET /auth/me`), read only: there is no
- * endpoint to change the name, the email or to store a photo yet, so this page
- * offers no edit buttons.
+ * The account (`GET /auth/me`): the name and the color of the initials can be
+ * changed here (`PATCH /auth/me`); the email and the time zone cannot yet. No
+ * photo is stored. Also the password and the open sessions.
  */
 export function ProfilePage() {
   const { user } = useAuth();
@@ -30,10 +32,10 @@ export function ProfilePage() {
   return (
     <main id="contenido-principal" tabIndex={-1} className="agenda-content profile-page">
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Mi perfil</h1>
-      <p className="mt-2 max-w-2xl text-muted">Los datos con los que creaste tu cuenta.</p>
+      <p className="mt-2 max-w-2xl text-muted">Tus datos, cómo te ves en MediTrace y la seguridad de tu cuenta.</p>
 
       <section className="profile-identity" aria-labelledby="perfil-nombre">
-        <InitialsAvatar fullName={fullName} email={email} size="lg" />
+        <InitialsAvatar fullName={fullName} email={email} size="lg" color={user?.avatar_color} />
         <div className="min-w-0">
           <h2 id="perfil-nombre" className="text-2xl font-semibold">{fullName || 'Tu cuenta'}</h2>
           {email !== '' ? <p className="mt-1 text-muted">{email}</p> : null}
@@ -43,7 +45,7 @@ export function ProfilePage() {
       <section className="privacy-card profile-card" aria-labelledby="perfil-datos">
         <h2 id="perfil-datos" className="privacy-card-title">Datos de la cuenta</h2>
         <dl className="profile-facts">
-          <div><dt>Nombre</dt><dd>{fullName || 'Sin datos'}</dd></div>
+          <div className="profile-fact-wide"><dt>Nombre</dt><dd>{user !== null ? <NameEditor user={user} /> : 'Sin datos'}</dd></div>
           <div><dt>Correo electrónico</dt><dd>{email || 'Sin datos'}</dd></div>
           <div><dt>Zona horaria</dt><dd>{accountZone !== undefined ? describeZone(accountZone) : 'Sin datos'}</dd></div>
           <div><dt>Cuenta creada</dt><dd>{user?.created_at ? formatDay(user.created_at) : 'Sin datos'}</dd></div>
@@ -56,8 +58,15 @@ export function ProfilePage() {
             </p>
           </Alert>
         ) : null}
-        <p className="mt-4 text-sm text-muted">Por ahora estos datos no se pueden cambiar desde MediTrace. Los horarios de las tomas se calculan en tu zona horaria.</p>
+        <p className="mt-4 text-sm text-muted">El correo y la zona horaria por ahora no se pueden cambiar desde MediTrace. Los horarios de las tomas se calculan en tu zona horaria.</p>
       </section>
+
+      {user !== null ? (
+        <section className="privacy-card profile-card" aria-labelledby="perfil-apariencia">
+          <h2 id="perfil-apariencia" className="privacy-card-title">Cómo te ves</h2>
+          <AvatarColorPicker user={user} />
+        </section>
+      ) : null}
 
       <AccountSecurityCard />
 
