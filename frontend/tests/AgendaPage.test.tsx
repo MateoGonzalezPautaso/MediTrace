@@ -86,10 +86,11 @@ afterEach(() => {
   localStorage.removeItem(AGENDA_VIEW_STORAGE_KEY);
 });
 
-describe('Daily agenda in progress', () => {
-  it('explains what is still in progress and prevents unimplemented writes', async () => {
+describe('Daily agenda', () => {
+  it('shows the day without a work-in-progress notice and links to related screens', async () => {
     renderAgenda();
-    expect(screen.getByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
+    expect(screen.queryByText(/en progreso/i)).not.toBeInTheDocument();
     expect(screen.getAllByText('No disponible')).toHaveLength(4);
     expect(await screen.findByRole('heading', { name: 'No hay tomas programadas para este día' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Registrar toma según necesidad' })).toBeEnabled();

@@ -108,9 +108,9 @@ describe('Authentication navigation', () => {
     const user = userEvent.setup();
     renderAt('/agenda');
     await screen.findByRole('heading', { name: 'Iniciá sesión' });
-    expect(screen.queryByRole('heading', { name: 'Trabajo en progreso' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).not.toBeInTheDocument();
     await signIn(user);
-    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
     await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
     expect(document.title).toBe('Agenda | MediTrace');
@@ -126,9 +126,9 @@ describe('Authentication navigation', () => {
     refreshSessionMock.mockReturnValue(new Promise<typeof SESSION>((resolve) => { finishRestore = resolve; }));
     renderAt(path);
     expect(screen.getByText('Verificando tu sesión…')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Trabajo en progreso' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).not.toBeInTheDocument();
     await act(async () => { finishRestore?.(SESSION); });
-    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'MediTrace, inicio' })).toBeInTheDocument();
     expect(document.title).toBe('Agenda | MediTrace');
@@ -151,7 +151,7 @@ describe('Authentication navigation', () => {
     expect(screen.queryByRole('heading', { name: /Más claridad/ })).not.toBeInTheDocument();
     expect(listTreatmentsMock).not.toHaveBeenCalled();
     await act(async () => { finishRestore?.(SESSION); });
-    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
     expect(screen.queryByRole('link', { name: 'Crear cuenta' })).not.toBeInTheDocument();
     expect(getAccessToken()).toBe(SESSION.token.access_token);
@@ -203,7 +203,7 @@ describe('Authentication navigation', () => {
     const user = userEvent.setup();
     renderAt('/login');
     await signIn(user);
-    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
     await user.click(screen.getByRole('button', { name: 'History back' }));
     await screen.findByRole('heading', { name: 'Medicamentos' });
@@ -215,7 +215,7 @@ describe('Authentication navigation', () => {
   it.each(['/login', '/registro', '/unknown-route'])('opens agenda for an existing session at %s', async (path) => {
     refreshSessionMock.mockResolvedValue(SESSION);
     renderAt(path);
-    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
     expect(screen.queryByRole('form')).not.toBeInTheDocument();
     expect(loginUserMock).not.toHaveBeenCalled();
@@ -224,7 +224,7 @@ describe('Authentication navigation', () => {
   it('ignores an external return destination after restoring login', async () => {
     refreshSessionMock.mockResolvedValue(SESSION);
     renderAt('/login', { returnTo: '//example.invalid/tratamientos' });
-    expect(await screen.findByRole('heading', { name: 'Trabajo en progreso' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Tu agenda de hoy' })).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/agenda$/);
   });
 

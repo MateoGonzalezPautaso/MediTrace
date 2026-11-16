@@ -33,6 +33,17 @@ El contraste modifica los tokens semánticos y los colores oscuros de las utilid
 
 Las acciones no aparecen si el canal no está disponible: no hay botones que no hagan nada.
 
+## Actividad de tu cuenta
+
+`AccountActivitySection.tsx` resume lo que guarda el registro de auditoría (`GET /auth/me/activity`, `hooks/useAccountActivity.ts`): los inicios de sesión, también los que no se completaron, y las acciones sobre los datos de la cuenta, de la más reciente a la más antigua. Es la primera tarjeta de «Tu información y tu cuenta», antes de Exportar y Eliminar, y no se mezcla con el Historial de decisiones: las decisiones son pocas y tienen versión y motivo; la actividad crece todos los días y ya incluye la aceptación y la revocación.
+
+- **Vista previa y ventana aparte:** la tarjeta muestra solo los 5 eventos más recientes, así su alto no cambia y Exportar y Eliminar quedan siempre en el mismo lugar. Si hay más, «Ver toda la actividad» abre `AccountActivityDialog.tsx`, un `dialog` nativo como el de carga manual de medicamentos: el título y «Cerrar» quedan fijos y solo se desplaza la lista, que recibe el foco al abrir para que las flechas la muevan. La página de atrás no se mueve. Escape o «Cerrar» devuelven el foco a «Ver toda la actividad», y Tab no sale de la ventana. Tarjeta y ventana comparten la misma consulta (`useAccountActivity`) y la misma fila (`AccountActivityItem.tsx`).
+- **Lista, no tabla:** cada evento muestra fecha y hora (`<time>`) y el texto que arma el backend (`action_label`). No se muestran `resource_type` ni `resource_id`: un identificador suelto no le dice nada a la persona.
+- **Eventos fallidos:** borde lateral `danger`, ícono `ShieldAlert` y una frase según el código del motivo (contraseña incorrecta, cuenta desactivada, sesión cerrada por seguridad); un código desconocido dice «No se completó.». El color nunca es la única señal.
+- **Páginas:** se leen 10 eventos por vez. El endpoint devuelve una lista sin total, así que cada pedido trae uno más de los que muestra para saber si hay otra página. Dentro de la ventana, «Ver más actividad» suma la página a la misma lista, descarta los eventos repetidos (los nuevos corren el resto entre pedidos) y lleva el foco al primer evento agregado. Al llegar al final dice «No hay actividad más antigua.».
+- **Estados:** carga, lista vacía, error con «Reintentar» (al completarse, el foco vuelve al título) y, en la ventana, error al cargar más, que conserva lo ya cargado y ofrece «Reintentar carga».
+- **Alcance:** no exige consentimiento vigente. La fecha usa la zona del navegador, igual que el Historial de decisiones. La lista se lee al abrir la pantalla: lo que se haga después en la misma visita aparece al volver a entrar.
+
 ## Integraciones pendientes
 
 | Función de la imagen | Evidencia actual | Resultado visible |
@@ -40,7 +51,7 @@ Las acciones no aparecen si el canal no está disponible: no hay botones que no 
 | Espera para alertar al cuidador | HU24 implementada: la espera la fija el servidor (`caregiver_alert_after_minutes`) y el permiso «Alertas de tomas sin registrar» se elige por cuidador. No hay endpoint para cambiar la espera por cuenta. | Una línea lleva a Mis cuidadores, donde se eligen las alertas; no se muestra el selector de la imagen. |
 | Exportación (HU30) | `requestDataExport` en `services/userDataService.ts`. | `ExportDataSection`: contraseña actual y descarga real del PDF. La eliminación ofrece «Exportar mis datos primero», que cierra su paso y abre el de exportación. |
 | Eliminación de cuenta (HU31) | `GET /user-data/deletion-info` y `POST /user-data/deletion`. | `DeleteAccountSection`: consecuencias versionadas, contraseña actual, casilla explícita, Escape/Cancelar y resultado real. El hard delete incluye auditoría identificable y no exige consentimiento vigente. |
-| Consulta de actividad de la cuenta | `backend/app/models/audit.py` registra acciones reales y `GET /auth/me/activity` permite consultarlas; falta conectar su pantalla en el frontend. `/consent/history` devuelve exclusivamente decisiones de consentimiento. | Se conserva Historial de decisiones y se aclara que la consulta de actividad desde esta pantalla todavía no está disponible. |
+| Registro de auditoría de mi cuenta | `GET /auth/me/activity` (`services/activityService.ts`). `/consent/history` devuelve exclusivamente decisiones de consentimiento. | `AccountActivitySection`, en «Tu información y tu cuenta», separada del Historial de decisiones. Ver «Actividad de tu cuenta». |
 | Condiciones aceptadas de una versión anterior | `/consent/notice` solo devuelve el aviso vigente; el historial almacena el identificador de versión. | Enlace desplegable a las condiciones vigentes, sin inventar archivos o texto histórico. |
 | Política de conservación separada | No hay recurso independiente en el contrato de privacidad. | Se mantienen las consecuencias y opciones que provee el aviso de la API, sin agregar un enlace inexistente. |
 
