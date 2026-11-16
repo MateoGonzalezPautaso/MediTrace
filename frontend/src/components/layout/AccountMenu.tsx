@@ -26,14 +26,14 @@ export function AccountMenu({ isLoggingOut, onLogout, isProfileActive }: Account
     <div className="shell-popover-root" {...rootProps}>
       <button ref={triggerRef} type="button" className={cn('shell-account-trigger', isProfileActive && 'is-active')}
         aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined} onClick={toggle}>
-        <InitialsAvatar fullName={fullName} email={email} />
+        <InitialsAvatar fullName={fullName} email={email} color={user?.avatar_color} />
         <span className="shell-account-name"><span className="sr-only">Cuenta de</span> {visibleName}</span>
         <ChevronDown size={18} aria-hidden="true" className="shell-account-chevron" />
       </button>
       {isOpen ? (
         <div id={panelId} className="shell-popover" onClick={handlePanelClick}>
           <div className="shell-account-summary">
-            <InitialsAvatar fullName={fullName} email={email} size="md" />
+            <InitialsAvatar fullName={fullName} email={email} size="md" color={user?.avatar_color} />
             <div className="min-w-0">
               <p className="font-semibold">{visibleName}</p>
               {email !== '' ? <p className="text-sm text-muted">{email}</p> : null}
