@@ -20,8 +20,9 @@ con SQL, para que parezca que la persona usó MediTrace desde hace dos semanas:
   uno queda sin nombre, como los registrados antes de HU29.
 
 Con ``--reset`` borra antes las cuentas de demostración con la eliminación de
-HU31 y las vuelve a crear. Los datos son sintéticos (correos @example.com). Los
-enlaces vigentes se imprimen al final: el secreto no se guarda en la base.
+HU31 y las vuelve a crear. Los datos son sintéticos; los correos son alias
++paciente1 y +cuidadorN de la casilla de pruebas de recordatorios. Los enlaces
+vigentes se imprimen al final: el secreto no se guarda en la base.
 """
 
 import argparse
@@ -46,10 +47,10 @@ ZONE = ZoneInfo(TIMEZONE)
 PASSWORD = "Synthetic#2026"
 WRONG_PASSWORD = "Equivocada#2026"
 
-PATIENT = {"email": "lucia.fernandez@example.com", "full_name": "Lucía Fernández"}
-MARTIN = {"email": "martin.fernandez@example.com", "full_name": "Martín Fernández"}
-SOFIA = {"email": "sofia.gomez@example.com", "full_name": "Sofía Gómez"}
-ELENA_EMAIL = "elena.ruiz@example.com"
+PATIENT = {"email": "meditrace.recordatorios+paciente1@gmail.com", "full_name": "Lucía Fernández"}
+MARTIN = {"email": "meditrace.recordatorios+cuidador1@gmail.com", "full_name": "Martín Fernández"}
+SOFIA = {"email": "meditrace.recordatorios+cuidador2@gmail.com", "full_name": "Sofía Gómez"}
+ELENA_EMAIL = "meditrace.recordatorios+cuidador3@gmail.com"
 DEMO_ACCOUNTS = (PATIENT, MARTIN, SOFIA)
 
 DAYS = 14  # How long ago the account was created.
