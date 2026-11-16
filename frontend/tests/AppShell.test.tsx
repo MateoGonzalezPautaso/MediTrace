@@ -70,6 +70,7 @@ describe('Workspace shell', () => {
     renderShell({ section: 'stock' });
     const navigation = screen.getByRole('navigation', { name: 'Secciones' });
 
+    expect(linkNames(within(navigation).getByRole('list', { name: 'Seguimiento' }))).toEqual(['Agenda', 'Tratamientos', 'Historial']);
     expect(linkNames(within(navigation).getByRole('list', { name: 'Botiquín' }))).toEqual(['Medicamentos', 'Stock y reposición']);
     expect(linkNames(within(navigation).getByRole('list', { name: 'Con otras personas' }))).toEqual(['Mis cuidadores', 'Personas que cuido', 'Compartir resumen']);
     expect(within(navigation).getByRole('link', { name: 'Agenda' })).toHaveAttribute('href', '/agenda');

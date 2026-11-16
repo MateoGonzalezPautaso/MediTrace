@@ -65,8 +65,8 @@ export function MoreSectionsDialog({ activeSection }: { activeSection: Workspace
               const headingId = `${titleId}-${group.id}`;
               return (
                 <div key={group.id} className="shell-more-group">
-                  {group.label !== null ? <p id={headingId} className="shell-nav-heading">{group.label}</p> : null}
-                  <ul aria-labelledby={group.label !== null ? headingId : undefined}>
+                  <p id={headingId} className="shell-nav-heading">{group.label}</p>
+                  <ul aria-labelledby={headingId}>
                     {group.items.map((item) => (
                       <li key={item.section}>
                         <ShellNavLink item={item} isActive={activeSection === item.section} onClick={() => setIsOpen(false)} />

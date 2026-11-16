@@ -19,15 +19,15 @@ export interface ShellNavItem {
 
 export interface ShellNavGroup {
   id: string;
-  /** Null for the first block: the daily sections need no heading. */
-  label: string | null;
+  label: string;
   items: ShellNavItem[];
 }
 
 export const NAV_GROUPS: ShellNavGroup[] = [
   {
-    id: 'main',
-    label: null,
+    id: 'follow-up',
+    // Following the treatment: what to take (Agenda), what was indicated (Tratamientos), what was registered (Historial).
+    label: 'Seguimiento',
     items: [
       { section: 'agenda', to: '/agenda', label: 'Agenda', icon: CalendarDays, primary: true },
       { section: 'treatments', to: '/tratamientos', label: 'Tratamientos', icon: ClipboardList, primary: true },

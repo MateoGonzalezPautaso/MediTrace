@@ -44,8 +44,8 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
           const headingId = `shell-nav-${group.id}`;
           return (
             <div key={group.id} className="shell-nav-group">
-              {group.label !== null ? <p id={headingId} className="shell-nav-heading">{group.label}</p> : null}
-              <ul className="shell-nav-list" aria-labelledby={group.label !== null ? headingId : undefined}>
+              <p id={headingId} className="shell-nav-heading">{group.label}</p>
+              <ul className="shell-nav-list" aria-labelledby={headingId}>
                 {group.items.map((item) => (
                   <li key={item.section} className={cn(item.primary && 'is-primary')}>
                     <ShellNavLink item={item} isActive={activeSection === item.section}
