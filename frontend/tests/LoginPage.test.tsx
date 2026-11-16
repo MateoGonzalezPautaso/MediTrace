@@ -38,6 +38,7 @@ vi.mock('../src/services/consentService', () => ({
 
 // The private area reads the low-stock alerts (HU20); these tests only cover access.
 vi.mock('../src/services/stockAlertService', () => ({ listStockAlerts: vi.fn(() => Promise.resolve([])) }));
+vi.mock('../src/services/caregiverService', () => ({ listCaredPeople: vi.fn(() => Promise.resolve([])) }));
 
 const PUBLIC_NOTICE = {
   policy_version: '1.0',

@@ -2,6 +2,7 @@ import { startTransition, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAuth } from '../../context/AuthContext';
+import { CaredPeopleProvider } from '../../context/CaredPeopleProvider';
 import { StockAlertsProvider } from '../../context/StockAlertsProvider';
 import { AgendaShell } from '../../features/agenda/AgendaShell';
 
@@ -96,9 +97,11 @@ export function MainLayout() {
       <div className="flex-1">
         {section !== null && (status === 'authenticated' || isLoggingOut) ? (
           <StockAlertsProvider>
-            <AgendaShell activeSection={section} isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
-              <Outlet context={{ isLoggingOut }} />
-            </AgendaShell>
+            <CaredPeopleProvider>
+              <AgendaShell activeSection={section} isLoggingOut={isLoggingOut} onLogout={() => void handleLogout()}>
+                <Outlet context={{ isLoggingOut }} />
+              </AgendaShell>
+            </CaredPeopleProvider>
           </StockAlertsProvider>
         ) : <Outlet context={{ isLoggingOut }} />}
       </div>
