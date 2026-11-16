@@ -19,6 +19,8 @@ const revokeConsentMock = vi.hoisted(() => vi.fn());
 
 const getReminderSettings = vi.hoisted(() => vi.fn());
 const getNextReminder = vi.hoisted(() => vi.fn());
+const getAccountActivity = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/activityService', () => ({ getAccountActivity }));
 vi.mock('../src/services/reminderService', () => ({ getReminderSettings, getNextReminder }));
 vi.mock('../src/services/authService', async (importOriginal) => {
   const actual = await importOriginal<typeof AuthServiceModule>();
@@ -164,11 +166,19 @@ async function renderAuthenticatedPrivacyPage() {
 
   await screen.findByRole('heading', { level: 1, name: /Tu configuración y privacidad/i });
   await screen.findByText(/tu consentimiento está vigente/i);
+  // The account activity is audited with its events, a failed login included.
+  await screen.findByText('No se completó: la contraseña era incorrecta.');
 
   return container;
 }
 
+const ACTIVITY = [
+  { id: 'a2', action: 'login', action_label: 'Inicio de sesión', outcome: 'failure', reason: 'invalid_credentials', resource_type: null, resource_id: null, created_at: '2026-10-06T10:05:00Z' },
+  { id: 'a1', action: 'login', action_label: 'Inicio de sesión', outcome: 'success', reason: null, resource_type: null, resource_id: null, created_at: '2026-10-06T10:00:00Z' },
+];
+
 beforeEach(() => {
+  getAccountActivity.mockReset().mockResolvedValue(ACTIVITY);
   getNextReminder.mockReset().mockResolvedValue({ dose: null, date: null, push_subscriptions: 0, email_enabled: false });
   getReminderSettings.mockReset().mockResolvedValue({
     email_enabled: false, email: 'persona@example.invalid', push_subscriptions: 0,

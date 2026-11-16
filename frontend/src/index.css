@@ -988,6 +988,14 @@ body {
   .privacy-conditions summary { display: inline-flex; min-height: 2.75rem; align-items: center; padding-block: .5rem; cursor: pointer; border-radius: .25rem; font-weight: 600; color: var(--color-focus); }
   .privacy-page :is(summary, select, input, textarea, button, a, [tabindex]):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
   .privacy-actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+  /* Account activity: one row per event; a failed one adds an icon, a text and a side rule. */
+  .activity-list { margin-top: .75rem; }
+  .activity-event { display: grid; gap: .125rem; padding-block: .75rem; border-top: 1px solid var(--color-agenda-border); }
+  .activity-event:first-child { border-top: 0; }
+  .activity-event[data-outcome="failure"] { padding-inline-start: .75rem; border-left: 3px solid var(--color-danger); }
+  .activity-time { color: var(--color-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+  .activity-failure { display: flex; align-items: center; gap: .375rem; color: var(--color-danger); font-size: .875rem; font-weight: 600; }
+  .activity-load-more { display: flex; justify-content: center; margin-top: 1rem; }
   /* Account deletion: the card stays neutral like the rest of the page; only the
      open confirmation is tinted, as in the caregiver and medication confirmations. */
   .privacy-danger-step { display: flex; flex-direction: column; gap: 1.25rem; margin-top: 1.25rem; padding: 1.25rem; border: 1px solid var(--color-danger); border-radius: .5rem; background: var(--color-danger-surface); }

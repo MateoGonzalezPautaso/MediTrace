@@ -4,6 +4,7 @@ import type { KeyboardEvent } from 'react';
 import { CircleCheck, CircleDashed } from 'lucide-react';
 import { ExportDataSection } from './ExportDataSection';
 import { DeleteAccountSection } from './DeleteAccountSection';
+import { AccountActivitySection } from './AccountActivitySection';
 import { PrivacyGroup } from './PrivacyGroup';
 import { PrivacyNotice } from './PrivacyNotice';
 import { ReadingPreferences } from './ReadingPreferences';
@@ -622,7 +623,7 @@ export function PrivacyPage() {
                   </table>
                 </div>
               ) : null}
-              <p className="mt-3 text-sm text-muted">Este historial registra tus decisiones de consentimiento. La consulta de actividad de tu cuenta desde esta pantalla todavía no está disponible.</p>
+              <p className="mt-3 text-sm text-muted">Este historial registra tus decisiones de consentimiento. Los inicios de sesión y las demás acciones sobre tus datos están en «Actividad de tu cuenta», más abajo.</p>
             </section>
           ) : null}
         </div>
@@ -647,8 +648,9 @@ export function PrivacyPage() {
       <PrivacyGroup
         id="data-title"
         title="Tu información y tu cuenta"
-        description="Descargá una copia de tu información o eliminá tu cuenta."
+        description="Revisá la actividad de tu cuenta, descargá una copia de tu información o eliminá tu cuenta."
       >
+        <AccountActivitySection />
         <ExportDataSection openRequest={exportRequest} />
         <DeleteAccountSection onExportFirst={requestExport} />
       </PrivacyGroup>

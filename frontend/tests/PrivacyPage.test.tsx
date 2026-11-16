@@ -17,6 +17,8 @@ const revokeConsent = vi.hoisted(() => vi.fn());
 
 const getReminderSettings = vi.hoisted(() => vi.fn());
 const getAccountDeletionInfo = vi.hoisted(() => vi.fn());
+const getAccountActivity = vi.hoisted(() => vi.fn());
+vi.mock('../src/services/activityService', () => ({ getAccountActivity }));
 vi.mock('../src/services/userDataService', async (importOriginal) => ({
   ...await importOriginal<typeof UserDataServiceModule>(), getAccountDeletionInfo,
 }));
@@ -59,11 +61,17 @@ const REVOCATION = {
   consequences: ['Consecuencia sintética de la revocación.'], available_options: [],
 };
 
+const ACTIVITY = [
+  { id: 'a2', action: 'login', action_label: 'Inicio de sesión', outcome: 'failure', reason: 'invalid_credentials', resource_type: null, resource_id: null, created_at: '2026-10-06T10:05:00Z' },
+  { id: 'a1', action: 'login', action_label: 'Inicio de sesión', outcome: 'success', reason: null, resource_type: null, resource_id: null, created_at: '2026-10-06T10:00:00Z' },
+];
+
 function renderPage() {
   return render(<MemoryRouter initialEntries={['/privacidad']}><App /></MemoryRouter>);
 }
 
 beforeEach(() => {
+  getAccountActivity.mockReset().mockResolvedValue(ACTIVITY);
   getReminderSettings.mockReset().mockResolvedValue({
     email_enabled: false, email: 'persona@example.invalid', push_subscriptions: 0,
     channels: { push_available: false, push_public_key: null, email_available: false },
@@ -364,6 +372,12 @@ describe('PrivacyPage', () => {
     expect(within(consent).getByRole('heading', { level: 3, name: 'Tu consentimiento' })).toBeInTheDocument();
     expect(within(consent).getByRole('heading', { level: 3, name: 'Condiciones de privacidad' })).toBeInTheDocument();
     expect(within(consent).getByRole('heading', { level: 3, name: 'Historial de decisiones' })).toBeInTheDocument();
+    expect(within(consent).queryByText(/todavía no está disponible/)).not.toBeInTheDocument();
+    // The account activity is read next to the export and the deletion, not mixed with the decisions.
+    const data = screen.getByRole('region', { name: 'Tu información y tu cuenta' });
+    expect(within(data).getByRole('heading', { level: 3, name: 'Actividad de tu cuenta' })).toBeInTheDocument();
+    expect(await within(data).findByText('No se completó: la contraseña era incorrecta.')).toBeInTheDocument();
+    expect(within(consent).queryByText('Inicio de sesión')).not.toBeInTheDocument();
   });
 
   it('moves from the account deletion to the export step without deleting', async () => {
