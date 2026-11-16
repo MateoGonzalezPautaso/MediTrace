@@ -909,20 +909,70 @@ body {
   .treatment-create-page { max-width: 68rem; }
   .treatment-create-card { padding: 2rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
   .treatment-create-form { display: flex; flex-direction: column; gap: 2rem; }
+  /* Separators go below each group: a top border would cross the legend. */
   .treatment-create-section { min-width: 0; }
+  .treatment-create-section:not(:last-of-type) { padding-bottom: 2rem; border-bottom: 1px solid var(--color-agenda-border); }
   .treatment-create-section > legend { margin-bottom: 1.25rem; }
-  .treatment-create-section + .treatment-create-section { border-top: 1px solid var(--color-agenda-border); }
-  .treatment-create-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
-  .treatment-create-section > div + .treatment-create-fields { margin-top: 1.5rem; }
+  .treatment-create-legend { font-size: 1.25rem; line-height: 1.4; font-weight: 600; color: var(--color-ink); }
+  .treatment-create-section-body { display: flex; flex-direction: column; gap: 1.75rem; }
+  .treatment-create-fields { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 1.5rem; }
   .treatment-create-fields > div { min-width: 0; }
+  /* One column in reading and tab order: start, continuous, end. */
+  .treatment-duration-fields { display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; }
+  .treatment-medication-choice { display: flex; flex-direction: column; gap: .75rem; min-width: 0; }
+  .treatment-type-options { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .treatment-type-option,
+  .treatment-continuous-option { position: relative; display: flex; align-items: start; gap: .75rem; min-width: 0; padding: .875rem 1rem; border: 1px solid var(--color-control-border); border-radius: .5rem; background: var(--color-surface); transition: background-color 150ms, border-color 150ms; }
+  .treatment-type-option:hover,
+  .treatment-continuous-option:hover { background: var(--color-canvas); }
+  .treatment-type-option:has(input:checked) { border-color: var(--color-focus); background: var(--color-landing-soft); box-shadow: inset 0 0 0 1px var(--color-focus); }
+  .treatment-type-option:has(input:disabled),
+  .treatment-continuous-option:has(input:disabled) { cursor: not-allowed; background: var(--color-canvas); }
+  .treatment-option-label { font-weight: 600; color: var(--color-ink); cursor: pointer; }
+  /* The whole card toggles the option; the label keeps a short accessible name. */
+  .treatment-option-label::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
   .treatment-create-actions { display: flex; flex-direction: column; align-items: start; gap: 1rem; padding-top: 1.5rem; border-top: 1px solid var(--color-agenda-border); }
   .treatment-create-actions > [aria-live]:empty { display: none; }
+  .treatment-create-buttons { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .treatment-catalog-trigger { align-self: flex-start; }
+  /* Saved treatment: replaces the form so the result and the next step cannot be missed. */
+  .treatment-created { margin-top: 1.5rem; padding: 2rem; border: 1px solid var(--color-agenda-border); border-top: 4px solid var(--color-focus); border-radius: .625rem; background: var(--color-surface); animation: treatment-created-in 200ms ease-out; }
+  .treatment-created-header { display: flex; align-items: center; gap: 1rem; }
+  .treatment-created-icon { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 3.5rem; height: 3.5rem; border-radius: 999px; background: var(--color-landing-soft); color: var(--color-focus); }
+  .treatment-created-title { border-radius: .25rem; font-size: 1.75rem; line-height: 1.25; font-weight: 600; color: var(--color-ink); }
+  .treatment-created-title:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
+  .treatment-created-facts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem 1.5rem; margin-top: 1.75rem; padding: 1.25rem; border-radius: .5rem; background: var(--color-canvas); }
+  .treatment-created-facts dt { font-size: .875rem; font-weight: 500; color: var(--color-muted); }
+  .treatment-created-facts dd { margin-top: .125rem; font-weight: 600; color: var(--color-ink); }
+  .treatment-created-next { margin-top: 1.75rem; }
+  .treatment-created-steps { display: flex; flex-wrap: wrap; gap: .75rem 1.5rem; margin-top: 1rem; }
+  .treatment-created-steps li { display: flex; align-items: center; gap: .625rem; font-weight: 600; color: var(--color-ink); }
+  .treatment-created-step-mark { display: inline-flex; flex-shrink: 0; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; border: 2px solid var(--color-focus); border-radius: 999px; font-size: .875rem; }
+  .treatment-created-steps [data-state="done"] .treatment-created-step-mark { background: var(--color-focus); color: var(--color-surface); }
+  .treatment-created-steps [data-state="pending"] .treatment-created-step-mark { background: var(--color-surface); color: var(--color-focus); }
+  .treatment-created-step-state { font-weight: 400; color: var(--color-muted); }
+  .treatment-created-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid var(--color-agenda-border); }
+  @keyframes treatment-created-in { from { opacity: 0; transform: translateY(.5rem); } to { opacity: 1; transform: none; } }
   @container agenda-content (min-width: 38rem) {
-    .treatment-create-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .treatment-create-fields,
+    .treatment-type-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .treatment-duration-fields { max-width: calc(50% - .75rem); }
+    .treatment-created-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .treatment-created-fact-wide { grid-column: 1 / -1; }
   }
   @media (max-width: 47.99rem) {
     .treatment-create-card { padding: min(1.25rem, 5vw); }
-    .treatment-create-actions > button { width: 100%; }
+    .treatment-create-actions > button,
+    .treatment-create-buttons { width: 100%; }
+    .treatment-create-buttons > * { flex: 1 1 100%; }
+    .treatment-created { padding: min(1.25rem, 5vw); }
+    .treatment-created-title { font-size: 1.5rem; }
+    .treatment-created-actions > * { flex: 1 1 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .treatment-type-option,
+    .treatment-continuous-option { transition: none; }
+    .treatment-created { animation: none; }
   }
   .treatment-page a:focus-visible,
   .treatment-page button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; }
@@ -931,6 +981,9 @@ body {
   .treatment-list-item { display: contents; }
   .treatment-card { position: relative; grid-column: 1; min-width: 0; padding: 1.25rem; border: 1px solid var(--color-agenda-border); border-radius: .625rem; background: var(--color-surface); }
   .treatment-card:hover { border-color: var(--color-focus); }
+  .treatment-card-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem .75rem; }
+  /* Pending action on a card: same amber and clock as «Sin horarios configurados» in the detail. Text, not just color. */
+  .treatment-pending-badge { display: inline-flex; align-items: center; gap: .375rem; padding: .25rem .625rem; border: 1px solid var(--color-agenda-warning); border-radius: 999px; background: var(--color-agenda-warning-surface); color: var(--color-agenda-warning); font-size: .8125rem; font-weight: 700; line-height: 1.25; white-space: nowrap; }
   .treatment-card[data-selected="true"] { border-color: var(--color-focus); box-shadow: inset 0 0 0 1px var(--color-focus); background: var(--color-landing-soft); }
   .treatment-detail-button,
   .treatment-text-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; border-radius: .25rem; color: var(--color-focus); font-weight: 600; text-align: left; }
@@ -1356,13 +1409,26 @@ html[data-high-contrast="true"] {
   .catalog-pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--color-agenda-border); }
   .catalog-pagination > div { display: flex; flex-wrap: wrap; gap: .75rem; }
   .catalog-page-number { color: var(--color-muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
-  .catalog-treatment { min-width: 0; border-top: 1px solid var(--color-control-border); }
+  /* Catalog search over the treatment form: the heading stays, the body scrolls. */
+  .catalog-picker-dialog { width: min(46rem, calc(100% - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); margin: auto; padding: 0; border: 1px solid var(--color-control-border); border-radius: .875rem; background: var(--color-surface); color: var(--color-ink); overflow: hidden; overflow-wrap: anywhere; box-shadow: 0 1rem 3rem #1b3e5026; }
+  .catalog-picker-dialog[open] { display: flex; flex-direction: column; }
+  .catalog-picker-dialog::backdrop { background: rgb(27 62 80 / 45%); }
+  .catalog-picker-heading { display: flex; flex-shrink: 0; justify-content: space-between; align-items: flex-start; gap: 1rem; padding: 1.25rem 1.5rem 1rem; border-bottom: 1px solid var(--color-agenda-border); }
+  .catalog-picker-body { flex: 1 1 auto; min-height: 0; padding: 1.25rem 1.5rem 1.5rem; overflow-y: auto; overscroll-behavior: contain; }
+  .catalog-picker-body .catalog-search-controls { margin-top: 0; }
+  .catalog-picker-body .catalog-search-hint { margin-top: .5rem; }
+  .catalog-picker-dialog :is(button, input, a, summary):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
   @container medication-product (min-width: 28rem) {
     .medication-product-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 30rem) {
     .catalog-result { padding: 1rem; }
     .catalog-result-actions > button { width: 100%; }
+    .catalog-picker-dialog { width: calc(100% - 1rem); max-height: calc(100dvh - 1rem); }
+    .catalog-picker-heading { padding: 1rem 1rem .875rem; }
+    .catalog-picker-body { padding: 1rem; }
+    .catalog-picker-body .catalog-search-controls > button,
+    .treatment-catalog-trigger { width: 100%; }
     .medication-page-heading > button { max-width: 100%; }
   }
 }

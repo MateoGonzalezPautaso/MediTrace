@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import { MemoryRouter } from 'react-router-dom';
@@ -52,7 +52,10 @@ describe('HU17', () => {
     const user = userEvent.setup();
     const submit = vi.fn().mockResolvedValue(undefined);
     const { container } = render(<MemoryRouter><TreatmentForm medications={[TREATMENT.medication]} onSubmit={submit} /></MemoryRouter>);
-    await user.selectOptions(screen.getByLabelText('Tipo de tratamiento'), 'as_needed');
+    const typeGroup = screen.getByRole('group', { name: 'Tipo de tratamiento' });
+    expect(within(typeGroup).getByRole('radio', { name: 'Con frecuencia fija' })).toBeChecked();
+    await user.click(within(typeGroup).getByRole('radio', { name: 'Según necesidad' }));
+    expect(within(typeGroup).getByRole('radio', { name: 'Según necesidad' })).toHaveAccessibleDescription('Sin horarios fijos. Registrás cada toma desde la agenda.');
     expect(screen.queryByLabelText(/^Frecuencia/)).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText(/^Medicamento/), '7');
     await user.type(screen.getByLabelText(/^Cantidad por toma/), '1');

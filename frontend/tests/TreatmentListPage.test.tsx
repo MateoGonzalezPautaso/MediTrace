@@ -55,7 +55,9 @@ describe('TreatmentListPage', () => {
     expect(within(active).getByRole('heading', { level: 3, name: 'Medicamento activo' })).toBeInTheDocument();
     expect(within(active).getByText('Cantidad por toma: 0,5 · Cada 8 horas')).toBeInTheDocument();
     expect(await screen.findByText('Horarios: 07:00 · 15:00 · 23:00')).toBeInTheDocument();
-    expect(getSchedule).toHaveBeenCalledExactlyOnceWith(1);
+    // The card badge and the detail read the active treatment; the finished one is never queried.
+    expect(getSchedule).toHaveBeenCalledWith(1);
+    expect(getSchedule).not.toHaveBeenCalledWith(2);
     expect(screen.getByRole('button', { name: 'Ver detalle de Medicamento activo' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: 'Configurar horarios' })).toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(screen.getByRole('link', { name: 'Abrir detalle completo' })).toHaveAttribute('href', '/tratamientos/1');
@@ -98,7 +100,8 @@ describe('TreatmentListPage', () => {
     renderAt('/tratamientos');
     await user.click(await screen.findByRole('button', { name: 'Reintentar horarios' }));
     expect(await screen.findByText('Horarios: 07:00 · 15:00 · 23:00')).toBeInTheDocument();
-    expect(getSchedule).toHaveBeenCalledTimes(2);
+    // One read for the card badge, the failed detail read and its retry.
+    expect(getSchedule).toHaveBeenCalledTimes(3);
     expect(listTreatments).toHaveBeenCalledOnce();
   });
 
@@ -111,6 +114,28 @@ describe('TreatmentListPage', () => {
     expect(within(detail).getAllByRole('link', { name: 'Configurar horarios' })).toHaveLength(1);
     expect(within(detail).getByRole('link', { name: 'Configurar horarios' })).toHaveAttribute('href', '/tratamientos/1/horarios');
     expect(screen.queryByText('No pudimos cargar los horarios')).not.toBeInTheDocument();
+    expect((await axe(container)).violations).toEqual([]);
+  });
+
+  it('flags active fixed treatments without times on their card, and only those', async () => {
+    const asNeeded = { ...treatment(3, 'Medicamento según necesidad', true), schedule_type: 'as_needed', frequency_hours: null };
+    listTreatments.mockResolvedValue([
+      treatment(1, 'Medicamento sin horarios', true), treatment(4, 'Medicamento con horarios', true),
+      treatment(5, 'Medicamento con error', true), asNeeded, treatment(2, 'Medicamento finalizado', false),
+    ]);
+    getSchedule.mockImplementation((id: number) => id === 5 ? Promise.reject(new Error('Synthetic schedule failure'))
+      : Promise.resolve({ treatment_id: id, frequency_hours: 8, required_times: 3, times: id === 1 ? [] : ['08:00'] }));
+    const { container } = renderAt('/tratamientos');
+    const results = await screen.findByRole('region', { name: 'Tratamientos activos (4)' });
+    const pending = await within(results).findByText('Sin horarios');
+    const card = pending.closest('article');
+    if (card === null) throw new Error('The badge is outside a treatment card.');
+    expect(within(card).getByRole('heading', { name: 'Medicamento sin horarios' })).toBeInTheDocument();
+    // Keyboard and screen reader users hear it with the card button, not only see the color.
+    expect(within(card).getByRole('button', { name: 'Ver detalle de Medicamento sin horarios' })).toHaveAccessibleDescription('Sin horarios');
+    expect(within(results).getAllByText('Sin horarios')).toHaveLength(1);
+    expect(getSchedule).not.toHaveBeenCalledWith(3);
+    expect(getSchedule).not.toHaveBeenCalledWith(2);
     expect((await axe(container)).violations).toEqual([]);
   });
 

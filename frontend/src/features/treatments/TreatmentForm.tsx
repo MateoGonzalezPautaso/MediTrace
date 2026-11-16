@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
@@ -42,7 +43,12 @@ export function TreatmentForm({ medications, onSubmit }: TreatmentFormProps) {
           ) : null}
         </div>
         <p className="text-sm text-muted">{values.schedule_type === 'as_needed' ? 'Vas a poder registrar cada toma desde la agenda. No se generan pendientes ni recordatorios automáticos.' : 'Después de crear el tratamiento, podés configurar los horarios de las tomas.'}</p>
-        <Button appearance="brand" type="submit" disabled={isSubmitting || catalogBusy}>{isSubmitting ? 'Guardando…' : 'Crear tratamiento'}</Button>
+        <div className="treatment-create-buttons">
+          <Button appearance="brand" type="submit" disabled={isSubmitting || catalogBusy}>{isSubmitting ? 'Guardando…' : 'Crear tratamiento'}</Button>
+          <Button appearance="brand" type="button" variant="secondary" asChild>
+            <Link to="/tratamientos">Cancelar</Link>
+          </Button>
+        </div>
       </div>
     </form>
   );

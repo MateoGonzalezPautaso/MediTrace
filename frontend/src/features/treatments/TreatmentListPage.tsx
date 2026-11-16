@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
+import { useMissingSchedules } from '../../hooks/useMissingSchedules';
 import { useTreatments } from '../../hooks/useTreatments';
 import type { TreatmentStatus } from '../../types/treatment';
 import { TreatmentCard } from './TreatmentCard';
@@ -11,6 +12,7 @@ import { TreatmentDetailPanel } from './TreatmentDetailPanel';
 
 export function TreatmentListPage() {
   const { treatments, isLoading, loadError, reload } = useTreatments();
+  const missingSchedules = useMissingSchedules(treatments);
   const [filter, setFilter] = useState<TreatmentStatus>('active');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const active = treatments.filter((item) => item.status === 'active');
@@ -69,7 +71,8 @@ export function TreatmentListPage() {
               <ul className="treatment-list" role="list">
                 {visible.map((treatment, index) => (
                   <li key={treatment.id} className="treatment-list-item">
-                    <TreatmentCard treatment={treatment} selected={selected?.id === treatment.id} row={index + 1} onSelect={() => selectTreatment(treatment.id)} />
+                    <TreatmentCard treatment={treatment} selected={selected?.id === treatment.id} row={index + 1}
+                      missingSchedule={missingSchedules.has(treatment.id)} onSelect={() => selectTreatment(treatment.id)} />
                     {selected?.id === treatment.id ? <TreatmentDetailPanel key={treatment.id} treatment={treatment} rowCount={visible.length} focusOnOpen={selectedId === treatment.id} /> : null}
                   </li>
                 ))}
