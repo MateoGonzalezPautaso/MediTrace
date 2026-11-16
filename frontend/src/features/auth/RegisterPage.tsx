@@ -120,7 +120,7 @@ export function RegisterPage() {
         Creá tu cuenta
       </h1>
       <p className="mt-6 text-base text-muted">
-        Los campos marcados con <span aria-hidden="true">*</span> son obligatorios.
+        Los campos marcados con <span aria-hidden="true">*</span><span className="sr-only">un asterisco</span> son obligatorios.
       </p>
 
       <form

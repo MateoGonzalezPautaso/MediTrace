@@ -36,7 +36,7 @@ export function TreatmentPage() {
       <h1 ref={headingRef} tabIndex={-1} className="text-3xl font-semibold tracking-tight focus:outline-none sm:text-4xl">Crear tratamiento</h1>
       <p className="mt-2 max-w-2xl text-muted">
         Cargá el tratamiento según tu indicación profesional. Los campos marcados con
-        {' '}<span aria-hidden="true">*</span> son obligatorios.
+        {' '}<span aria-hidden="true">*</span><span className="sr-only">un asterisco</span> son obligatorios.
       </p>
       <div aria-live="polite" aria-atomic="true">
         {created ? (

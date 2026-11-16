@@ -181,7 +181,8 @@ export function ExportDataSection({ openRequest = 0 }: ExportDataSectionProps) {
               medios inseguros ni lo dejes en una computadora de uso compartido.
             </p>
           </Alert>
-          <fieldset disabled={isSubmitting} className="min-w-0">
+          {/* Solo deshabilita los controles mientras se envía: sin rol de grupo, no se anuncia un «grupo» sin nombre. */}
+          <fieldset role="none" disabled={isSubmitting} className="min-w-0">
             <TextField
               appearance="brand"
               name="export-password"

@@ -234,10 +234,14 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
             <li key={dose.id} className={isTarget ? 'agenda-dose-item agenda-dose-target' : 'agenda-dose-item'}>
               <p className="agenda-dose-time"><time dateTime={doseInstant(dose)}>{dose.local_time}</time></p>
               <div className="agenda-dose-body">
-                <h3 className="agenda-dose-name focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus" tabIndex={-1}
-                  ref={(element) => { if (element) headings.current.set(dose.id, element); else headings.current.delete(dose.id); }}>
-                  {dose.medication.name} · {dose.medication.presentation}
-                </h3>
+                <div className="agenda-dose-heading">
+                  <h3 className="agenda-dose-name focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus" tabIndex={-1}
+                    ref={(element) => { if (element) headings.current.set(dose.id, element); else headings.current.delete(dose.id); }}>
+                    {dose.medication.name} · {dose.medication.presentation}
+                  </h3>
+                  {/* El estado va junto al nombre también en el orden de lectura, antes de las acciones. */}
+                  <span className={`agenda-status ${className}`}><Icon size={17} aria-hidden="true" /> {dose.status_label}</span>
+                </div>
                 {isTarget && <p className="agenda-dose-target-label"><BellRing size={16} aria-hidden="true" /> Toma del recordatorio</p>}
                 <p className="mt-1 text-sm text-muted">
                   Cantidad: {formatQuantity(dose.quantity)}
@@ -287,7 +291,6 @@ export function AgendaDoseList({ day, isLoading, loadError, onRetry, onDoseRegis
                   </div>
                 )}
               </div>
-              <span className={`agenda-status ${className}`}><Icon size={17} aria-hidden="true" /> {dose.status_label}</span>
             </li>
           );
         })}
