@@ -126,8 +126,9 @@ export function CaregiversPage() {
               Personas que invitaste
             </h2>
             {!isLoading && loadError === null ? (
-              <span className="caregiver-count" aria-label={`${caregivers.length} personas invitadas`}>
-                {caregivers.length}
+              <span className="caregiver-count">
+                <span aria-hidden="true">{caregivers.length}</span>
+                <span className="sr-only">{caregivers.length} {caregivers.length === 1 ? 'persona invitada' : 'personas invitadas'}</span>
               </span>
             ) : null}
           </div>

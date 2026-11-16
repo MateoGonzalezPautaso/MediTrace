@@ -154,7 +154,9 @@ describe('Mis cuidadores', () => {
     expect(within(accepted!).getAllByRole('button').map((button) => button.textContent)).toEqual(['Elegir qué puede ver', 'Revocar acceso']);
     expect(within(pending!).getByText('Si acepta, no va a ver nada hasta que elijas qué compartir.')).toBeInTheDocument();
     expect(within(declined!).getByText('No aceptó la invitación')).toBeInTheDocument();
-    expect(screen.getByLabelText('3 personas invitadas')).toBeInTheDocument();
+    // El número se lee con su descripción, no como un «3» suelto.
+    expect(screen.getByText('3 personas invitadas')).toHaveClass('sr-only');
+    expect(screen.getByText('3', { selector: '.caregiver-count > span' })).toHaveAttribute('aria-hidden', 'true');
     expect((await axe(container)).violations).toEqual([]);
   });
 
@@ -620,8 +622,8 @@ describe('Personas que cuido', () => {
 
     const caredSection = await screen.findByRole('region', { name: /Personas que cuidás/ });
     expect(within(caredSection).getByRole('heading', { name: 'Paciente 1' })).toBeInTheDocument();
-    expect(screen.getByLabelText('0 invitaciones pendientes')).toBeInTheDocument();
-    expect(screen.getByLabelText('1 personas que cuidás')).toBeInTheDocument();
+    expect(screen.getByText('0 invitaciones pendientes')).toHaveClass('sr-only');
+    expect(screen.getByText('1 persona que cuidás')).toHaveClass('sr-only');
   });
 
   it('protects both screens behind the session', async () => {
