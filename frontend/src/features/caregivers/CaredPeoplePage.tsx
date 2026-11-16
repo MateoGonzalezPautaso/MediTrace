@@ -1,5 +1,5 @@
 import { ArrowRight, HeartHandshake, Mail, UserCheck } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { Alert } from '../../components/ui/Alert';
@@ -101,7 +101,13 @@ function InvitationItem({ person, code, onAccept, onDecline }: InvitationItemPro
 
 /** «Personas que cuido» (HU21, HU22): answer the invitations and see who you already care for. */
 export function CaredPeoplePage() {
-  const { people, isLoading, loadError, reload, accept, decline } = useCaredPeople();
+  const { people, isLoading, loadError, reload, revalidate, accept, decline } = useCaredPeople();
+  // The list is shared by the private area: opening the page asks again (keeping what is shown)
+  // unless the first answer is still on its way.
+  const loadingOnArrival = useRef(isLoading);
+  useEffect(() => {
+    if (!loadingOnArrival.current) revalidate();
+  }, [revalidate]);
   const [notice, setNotice] = useState<string | null>(null);
   const invitationsHeadingRef = useRef<HTMLHeadingElement>(null);
   const caredHeadingRef = useRef<HTMLHeadingElement>(null);

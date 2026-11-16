@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axios from 'axios';
 import { axe } from 'jest-axe';
+import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -40,9 +41,19 @@ function dose(id: number, localTime: string, name: string, overrides: Partial<Do
 }
 
 /** A date far from today is not in the year list of the calendar: open it from the link, as a reminder does. */
+/** The shell shows whose account it is, so it needs a session. */
+function withAccount(children: ReactNode) {
+  const account = { id: 'cuenta', email: 'persona@example.invalid', full_name: 'Persona Sintética', is_active: true, created_at: '2026-10-01T00:00:00Z', timezone: TIME_ZONE };
+  return (
+    <AuthContext.Provider value={{ status: 'authenticated', user: account, login: vi.fn(), logout: vi.fn(), deleteAccount: vi.fn(), getValidAccessToken: vi.fn() }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
 function renderAgenda(path = '/agenda') {
   // Same frame as MainLayout: one shared request for the low-stock alerts.
-  return render(<MemoryRouter initialEntries={[path]}><StockAlertsProvider><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></StockAlertsProvider></MemoryRouter>);
+  return render(withAccount(<MemoryRouter initialEntries={[path]}><StockAlertsProvider><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></StockAlertsProvider></MemoryRouter>));
 }
 
 async function chooseDate(value: string) {
@@ -298,7 +309,7 @@ describe('Day and week views', () => {
     selected.getByRole('button', { name: /^Ver día:/ }).focus();
     await user.keyboard('{Enter}');
     expect(screen.getByRole('heading', { name: '10 tomas programadas' })).toHaveFocus();
-    const list = within(screen.getByRole('list'));
+    const list = within(within(screen.getByRole('main')).getByRole('list'));
     expect(list.getAllByRole('listitem')).toHaveLength(10);
     expect(list.getByRole('heading', { name: /^Medicamento de prueba 10 ·/ })).toBeInTheDocument();
     expect(list.getAllByText(/Cantidad: 1/)).toHaveLength(10);
@@ -489,7 +500,7 @@ describe('Generated doses (HU08)', () => {
     ])));
     const { container } = renderAgenda();
 
-    const list = await screen.findByRole('list');
+    const list = await within(screen.getByRole('main')).findByRole('list');
     const items = within(list).getAllByRole('listitem');
     expect(items.map((item) => within(item).getByRole('heading').textContent)).toEqual([
       'Medicamento Demo A · Comprimidos 500 mg', 'Medicamento Demo B · Comprimidos 500 mg', 'Medicamento Demo A · Comprimidos 500 mg',
@@ -566,7 +577,7 @@ describe('Registering a dose as taken (HU12)', () => {
     await user.click(await screen.findByRole('button', { name: 'Registrar realizada la toma de las 08:00 de Medicamento Demo A' }));
 
     expect(registerDoseTaken).toHaveBeenCalledWith(1);
-    const [first, second] = within(screen.getByRole('list')).getAllByRole('listitem');
+    const [first, second] = within(within(screen.getByRole('main')).getByRole('list')).getAllByRole('listitem');
     expect(within(first).getByText('Realizada')).toBeInTheDocument();
     expect(within(first).getByText(/Registrada (el \d{2}\/\d{2}\/\d{4} )?a las \d{2}:\d{2}\./)).toBeInTheDocument();
     expect(within(first).queryByRole('button', { name: /Registrar realizada/ })).not.toBeInTheDocument();
@@ -625,7 +636,7 @@ describe('Registering a dose as taken (HU12)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Esta toma ya está registrada como realizada.');
     expect(button).toHaveAccessibleDescription('Esta toma ya está registrada como realizada.');
-    expect(within(screen.getByRole('listitem')).getByText('No registrada')).toBeInTheDocument();
+    expect(within(within(screen.getByRole('main')).getByRole('listitem')).getByText('No registrada')).toBeInTheDocument();
   });
 
   it('offers to register a dose from an hour before its time, and to postpone it before that', async () => {
@@ -640,7 +651,7 @@ describe('Registering a dose as taken (HU12)', () => {
     expect(
       await screen.findByText('Podés registrar una toma como realizada u omitida desde una hora antes de su horario. Mientras tanto, podés posponerla.'),
     ).toBeInTheDocument();
-    const [later, soon] = screen.getAllByRole('listitem').map((element) => within(element));
+    const [later, soon] = within(screen.getByRole('main')).getAllByRole('listitem').map((element) => within(element));
     expect(later.queryByRole('button', { name: /^Registrar realizada/ })).not.toBeInTheDocument();
     expect(later.queryByRole('button', { name: /^Registrar omitida/ })).not.toBeInTheDocument();
     expect(later.getByText(/Podés registrarla desde (las|el)/)).toBeInTheDocument();
@@ -678,7 +689,7 @@ describe('Registering a dose as skipped (HU14)', () => {
     await user.click(within(form).getByRole('button', { name: 'Guardar omisión' }));
 
     expect(registerDoseSkipped).toHaveBeenCalledWith(1, { reason: 'forgot', note: null });
-    const item = screen.getByRole('listitem');
+    const item = within(screen.getByRole('main')).getByRole('listitem');
     expect(within(item).getByText('Omitida')).toBeInTheDocument();
     expect(within(item).getByText(/Motivo: Me la olvidé\./)).toBeInTheDocument();
     expect(within(item).getByRole('heading')).toHaveFocus();
@@ -702,7 +713,7 @@ describe('Registering a dose as skipped (HU14)', () => {
     expect(screen.queryByRole('form', { name: /Posponer la toma/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Guardar omisión' }));
 
-    const item = within(screen.getByRole('listitem'));
+    const item = within(within(screen.getByRole('main')).getByRole('listitem'));
     expect(item.getByText('Omitida')).toBeInTheDocument();
     expect(item.queryByText(/Te lo recordamos/)).not.toBeInTheDocument();
     expect(item.queryByRole('button', { name: /Posponer|Cambiar el recordatorio/ })).not.toBeInTheDocument();
@@ -717,7 +728,7 @@ describe('Registering a dose as skipped (HU14)', () => {
     await user.click(screen.getByRole('button', { name: 'Guardar omisión' }));
 
     expect(registerDoseSkipped).toHaveBeenCalledWith(1, { reason: null, note: null });
-    expect(within(screen.getByRole('listitem')).queryByText(/Motivo:/)).not.toBeInTheDocument();
+    expect(within(within(screen.getByRole('main')).getByRole('listitem')).queryByText(/Motivo:/)).not.toBeInTheDocument();
   });
 
   it('asks to write the reason when it is «Otro» and sends it trimmed', async () => {
@@ -754,7 +765,7 @@ describe('Registering a dose as skipped (HU14)', () => {
     expect(await screen.findByText('Debe tener como máximo 200 caracteres.')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: /Contá el motivo/ })).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('textbox', { name: /Contá el motivo/ })).toHaveFocus();
-    expect(within(screen.getByRole('listitem')).getByText('No registrada')).toBeInTheDocument();
+    expect(within(within(screen.getByRole('main')).getByRole('listitem')).getByText('No registrada')).toBeInTheDocument();
   });
 
   it.each(['Cancelar', 'Escape'])('closes the form with %s without registering and returns the focus', async (way) => {
@@ -792,7 +803,7 @@ describe('Reminders in the agenda (HU11)', () => {
   };
 
   function renderAt(path: string) {
-    return render(<MemoryRouter initialEntries={[path]}><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>);
+    return render(withAccount(<MemoryRouter initialEntries={[path]}><AgendaShell isLoggingOut={false} onLogout={vi.fn()}><AgendaPage /></AgendaShell></MemoryRouter>));
   }
 
   it('shows the next dose to remind and the active channels', async () => {

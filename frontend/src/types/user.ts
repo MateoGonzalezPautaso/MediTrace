@@ -14,6 +14,9 @@ export interface LoginPayload {
   password: string;
 }
 
+/** Colors the person can choose for the initials of their avatar (`users.avatar_color`). */
+export type AvatarColor = 'teal' | 'blue' | 'green' | 'amber' | 'rose' | 'violet';
+
 export interface User {
   id: string;
   email: string;
@@ -21,6 +24,34 @@ export interface User {
   is_active: boolean;
   timezone: string;
   created_at: string;
+  /** Null (or missing in older answers): the default color. */
+  avatar_color?: AvatarColor | null;
+}
+
+/** `PATCH /auth/me`: only the fields sent change; `avatar_color: null` restores the default. */
+export interface AccountUpdatePayload {
+  full_name?: string;
+  avatar_color?: AvatarColor | null;
+}
+
+export interface PasswordChangePayload {
+  current_password: string;
+  new_password: string;
+}
+
+export interface PasswordChangeResponse {
+  message: string;
+  /** Sessions of other devices that were closed. */
+  closed_sessions: number;
+}
+
+export interface SessionsSummary {
+  other_sessions: number;
+}
+
+export interface OtherSessionsClosedResponse {
+  message: string;
+  closed_sessions: number;
 }
 
 export interface AccessToken {

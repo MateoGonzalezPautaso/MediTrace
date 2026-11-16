@@ -53,6 +53,7 @@ class ExportAccount(_ExportItem):
     email: str
     full_name: str
     timezone: str
+    avatar_color: str | None
     created_at: datetime
 
 

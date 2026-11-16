@@ -185,6 +185,15 @@ export class SessionController {
     this.endSession();
   }
 
+  /**
+   * The account changed from «Mi perfil» (name, avatar color): show the API's
+   * answer right away. Other tabs get it at their next renewal.
+   */
+  updateUser(user: User): void {
+    if (this.snapshot.status !== 'authenticated' || this.snapshot.user?.id !== user.id) return;
+    this.setSnapshot({ ...this.snapshot, user });
+  }
+
   async deleteAccount(payload: AccountDeletionPayload): Promise<void> {
     if (this.deleting) throw new Error('Ya hay una eliminación en curso.');
     await this.ensureAccessToken();

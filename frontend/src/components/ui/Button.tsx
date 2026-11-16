@@ -1,5 +1,5 @@
 import { Slot } from '@radix-ui/react-slot';
-import type { ButtonHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 
 import { cn } from '../../utils/cn';
 
@@ -28,6 +28,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
   asChild?: boolean;
   appearance?: 'default' | 'brand';
+  /** React 19 passes `ref` as a prop: it reaches the button, e.g. to return the focus to it. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 export function Button({

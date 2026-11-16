@@ -24,3 +24,18 @@ export function isSameTimeZone(first: string, second: string): boolean {
     return first === second;
   }
 }
+
+/**
+ * Nombre de una zona IANA en español para mostrar, por ejemplo «Hora estándar de
+ * Argentina». Null si el navegador no lo sabe armar.
+ */
+export function timeZoneName(zone: string): string | null {
+  try {
+    const name = new Intl.DateTimeFormat('es-AR', { timeZone: zone, timeZoneName: 'longGeneric' })
+      .formatToParts(new Date())
+      .find((part) => part.type === 'timeZoneName')?.value;
+    return name === undefined ? null : name.charAt(0).toLocaleUpperCase('es-AR') + name.slice(1);
+  } catch {
+    return null;
+  }
+}

@@ -12,6 +12,8 @@ export interface AuthContextValue {
   logout: () => Promise<void>;
   deleteAccount: (payload: AccountDeletionPayload) => Promise<void>;
   accountDeleted?: boolean;
+  /** Replaces the account shown after a change in «Mi perfil». Optional so test doubles can omit it. */
+  updateUser?: (user: User) => void;
   /**
    * Same mechanism the HTTP interceptor uses: a usable token, renewed if needed.
    * Null without a session; rejects when the renewal fails for a transient cause.

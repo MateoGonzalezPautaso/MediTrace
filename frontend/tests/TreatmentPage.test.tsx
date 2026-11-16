@@ -48,7 +48,7 @@ describe('TreatmentPage', () => {
     await screen.findByLabelText(/^medicamento/i);
     expect(screen.getByRole('link', { name: 'Tratamientos' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('img', { name: 'MediTrace' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cuenta de Synthetic User' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
     expect(container.querySelectorAll('main')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Saltar al contenido principal' })).toHaveAttribute('href', '#contenido-principal');

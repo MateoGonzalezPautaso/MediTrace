@@ -204,7 +204,7 @@ describe('TreatmentDetailPage', () => {
     await screen.findByRole('heading', { level: 1, name: 'Medicamento activo' });
     expect(screen.getByRole('link', { name: 'Tratamientos' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('img', { name: 'MediTrace' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Cerrar sesión' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Cuenta de Synthetic User' })).toBeInTheDocument();
     expect(screen.getByRole('main')).toHaveAttribute('tabindex', '-1');
     expect(screen.getByRole('link', { name: 'Saltar al contenido principal' })).toHaveAttribute('href', '#contenido-principal');
     expect(await screen.findByRole('link', { name: 'Configurar horarios' })).toHaveAttribute('href', '/tratamientos/1/horarios');

@@ -50,6 +50,7 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at
         string timezone "64, zona IANA"
+        string avatar_color "16, nullable"
     }
     consent_records {
         uuid id PK
@@ -202,7 +203,7 @@ erDiagram
 
 ### `users`
 
-Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. `timezone` es la zona IANA en la que la persona lee sus horarios, tomada del navegador al registrarse (`America/Argentina/Buenos_Aires` por defecto y para las cuentas anteriores a la migración `0003`). Con ella se calculan las tomas y la fecha de «hoy» de la cuenta (`app/core/timezone.py`): el servidor corre en UTC. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos, tratamientos, tomas, ajustes de recordatorios y suscripciones de notificaciones. El servicio de HU31 borra primero los eventos de auditoría propios y las referencias identificables cruzadas; no usa `SET NULL` como anonimización.
+Cuenta de la persona usuaria. `email` es único y se guarda en minúsculas. La contraseña se guarda como hash bcrypt (`hashed_password`); nunca se devuelve. `is_active = false` impide iniciar sesión y usar tokens. `timezone` es la zona IANA en la que la persona lee sus horarios, tomada del navegador al registrarse (`America/Argentina/Buenos_Aires` por defecto y para las cuentas anteriores a la migración `0003`). Con ella se calculan las tomas y la fecha de «hoy» de la cuenta (`app/core/timezone.py`): el servidor corre en UTC. `avatar_color` (migración `0026`) es el color de las iniciales elegido en «Mi perfil»: `NULL` es el color de siempre y `ck_users_avatar_color` solo acepta los nombres de la paleta (`teal`, `blue`, `green`, `amber`, `rose`, `violet`). No se guardan fotos. Borrar un usuario borra en cascada sus consentimientos, refresh tokens, medicamentos, tratamientos, tomas, ajustes de recordatorios y suscripciones de notificaciones. El servicio de HU31 borra primero los eventos de auditoría propios y las referencias identificables cruzadas; no usa `SET NULL` como anonimización.
 
 ### `consent_records` (solo agregado)
 
@@ -210,7 +211,7 @@ Registro de decisiones de consentimiento informado. **Nunca se actualiza ni se b
 
 ### `refresh_tokens`
 
-Un refresh token emitido, guardado solo como hash SHA-256 (`token_hash`, único). Los tokens de un mismo login comparten `family_id`; cada rotación revoca el anterior con `revoked_reason = rotated`. Si vuelve un token revocado se revoca la familia (`reuse_detected`); el logout la revoca con `logout`. Índice compuesto `(user_id, family_id)`. Los vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` se purgan en el login de esa cuenta.
+Un refresh token emitido, guardado solo como hash SHA-256 (`token_hash`, único). Los tokens de un mismo login comparten `family_id`; cada rotación revoca el anterior con `revoked_reason = rotated`. Si vuelve un token revocado se revoca la familia (`reuse_detected`); el logout la revoca con `logout`. Cambiar la contraseña revoca las de las otras sesiones con `password_changed`, y «Cerrar las otras sesiones» con `other_sessions_closed`. Índice compuesto `(user_id, family_id)`. Los vencidos hace más de `REFRESH_TOKEN_RETENTION_DAYS` se purgan en el login de esa cuenta.
 
 ### `medications`
 

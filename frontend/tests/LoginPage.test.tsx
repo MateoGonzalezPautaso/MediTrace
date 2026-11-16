@@ -38,6 +38,7 @@ vi.mock('../src/services/consentService', () => ({
 
 // The private area reads the low-stock alerts (HU20); these tests only cover access.
 vi.mock('../src/services/stockAlertService', () => ({ listStockAlerts: vi.fn(() => Promise.resolve([])) }));
+vi.mock('../src/services/caregiverService', () => ({ listCaredPeople: vi.fn(() => Promise.resolve([])) }));
 
 const PUBLIC_NOTICE = {
   policy_version: '1.0',
@@ -426,6 +427,7 @@ describe('LoginPage', () => {
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
     await screen.findByRole('heading', { name: 'Agenda' });
 
+    await user.click(screen.getByRole('button', { name: /^Cuenta de / }));
     await user.click(screen.getByRole('button', { name: /cerrar sesión/i }));
 
     await waitFor(() => {
@@ -444,6 +446,7 @@ describe('LoginPage', () => {
     await user.click(await screen.findByRole('button', { name: /iniciar sesión/i }));
     await screen.findByRole('heading', { name: 'Agenda' });
 
+    await user.click(screen.getByRole('button', { name: /^Cuenta de / }));
     await user.click(screen.getByRole('button', { name: /cerrar sesión/i }));
 
     await waitFor(() => {

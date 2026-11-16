@@ -77,9 +77,21 @@ Leyenda: **Auth** = requiere Bearer; **Consent.** = requiere consentimiento vige
 | POST | `/auth/refresh` | Cookie | — | `200` `{user, token}` + cookie rotada | `401` sin cookie, token desconocido, vencido o reutilizado (revoca la familia) · `429` |
 | POST | `/auth/logout` | Cookie (opcional) | — | `200` `{message}` y borra la cookie | Idempotente: sin cookie o con cookie desconocida también responde `200` |
 | GET | `/auth/me` | Sí | — | `200` `UserRead` | — |
+| PATCH | `/auth/me` | Sí | No | `200` `UserRead` | `422` sin campos, nombre vacío, color fuera de la paleta o campo desconocido |
+| POST | `/auth/password` | Sí + cookie | No | `200` `{message, closed_sessions}` | `422` en `current_password` (no coincide) o en `new_password` (corta, larga o igual a la actual) · `429` (mismo límite que el login, por cuenta) |
+| GET | `/auth/sessions` | Sí + cookie | No | `200` `{other_sessions}` | — |
+| POST | `/auth/sessions/close-others` | Sí + cookie | No | `200` `{message, closed_sessions}` | — |
 | GET | `/auth/me/activity` | Sí | No | `200` lista de `AuditEventRead`, más reciente primero | `422` paginación inválida |
 
 `token` es `{access_token, token_type: "bearer", expires_in}` (segundos).
+
+`UserRead` es `{id, email, full_name, is_active, timezone, created_at, avatar_color}`. `avatar_color` es `null` (color de siempre) o uno de `teal`, `blue`, `green`, `amber`, `rose` y `violet`; el frontend define los colores de cada nombre.
+
+`PATCH /auth/me` cambia solo los campos enviados: `full_name` (2 a 120 caracteres, sin espacios a los costados) y `avatar_color` (`null` vuelve al color de siempre). El correo y la zona horaria no se cambian por acá. Registra `account_updated`.
+
+`POST /auth/password` recibe `{current_password, new_password}`, con las mismas reglas de largo que el registro. Si la contraseña actual no coincide responde `422` y registra `password_changed` con `outcome: failure` y `reason: invalid_credentials`. Si se cambia, revoca la renovación de todas las sesiones salvo la que hace el pedido (se la reconoce por la cookie de refresh, que viaja porque la ruta está bajo `/auth`) y registra `password_changed`. `closed_sessions` cuenta las sesiones cerradas (una por inicio de sesión).
+
+`GET /auth/sessions` cuenta las sesiones abiertas además de la actual y `POST /auth/sessions/close-others` las cierra (registra `other_sessions_closed`). No se guardan dispositivos ni direcciones, así que solo se informa la cantidad. Sin cookie no se puede distinguir la sesión actual: se cuentan y cierran todas. En los dos casos los tokens de acceso ya emitidos siguen valiendo hasta vencer (`ACCESS_TOKEN_EXPIRE_MINUTES`).
 
 `/auth/me/activity` devuelve los inicios de sesión (también los fallidos) y las acciones sobre la cuenta: `{id, action, action_label, outcome, reason, resource_type, resource_id, created_at}`. `action_label` es el texto en español para mostrar, `outcome` es `success` o `failure` y `reason` es un código como `invalid_credentials`. Acepta `limit` (1 a 200, por defecto 50) y `offset`. Funciona aunque el consentimiento esté revocado.
 

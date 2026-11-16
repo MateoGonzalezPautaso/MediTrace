@@ -276,7 +276,7 @@ describe('MedicationsPage', () => {
 
     expect(await screen.findByText('Se agregó «Nuevo sintético» a tus medicamentos.')).toBeInTheDocument();
     expect(createMedication).toHaveBeenCalledExactlyOnceWith({ name: 'Nuevo sintético', presentation: 'Gotas 20 ml' });
-    expect(within(screen.getByRole('list')).getByRole('heading', { name: 'Nuevo sintético' })).toBeInTheDocument();
+    expect(within(within(screen.getByRole('main')).getByRole('list')).getByRole('heading', { name: 'Nuevo sintético' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Mi lista/ })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('heading', { name: 'Medicamentos registrados' })).toHaveFocus();
