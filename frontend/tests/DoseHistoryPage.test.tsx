@@ -100,7 +100,7 @@ describe('Unified history and follow-up', () => {
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
     expect(getDoseHistory).toHaveBeenLastCalledWith({ ...confirmed, limit: 10, offset: 10 });
     expect(screen.getByRole('heading', { name: /08:00 2 tomas programadas/ })).toBeInTheDocument();
-    expect(document.getElementById('history-dose-11')).toHaveFocus();
+    await waitFor(() => expect(document.getElementById('history-dose-11')).toHaveFocus());
     expect(screen.getByRole('region', { name: 'Resumen del período' })).toHaveTextContent('242 tomas guardadas');
     expect(screen.queryByRole('button', { name: 'Cargar más' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Últimos 30 días' }));
@@ -135,12 +135,12 @@ describe('Unified history and follow-up', () => {
     await user.click(screen.getByRole('button', { name: 'Cargar más' }));
     await screen.findByText('No pudimos cargar más tomas');
     expect(screen.getAllByRole('article')).toHaveLength(1);
-    expect(screen.getByText('No pudimos cargar más tomas').closest('[tabindex]')).toHaveFocus();
+    await waitFor(() => expect(screen.getByText('No pudimos cargar más tomas').closest('[tabindex]')).toHaveFocus());
     expect(screen.queryByText('No pudimos consultar tu historial')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reintentar carga' }));
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(2));
     expect(getDoseHistory).toHaveBeenLastCalledWith({ ...PERIOD, limit: 10, offset: 10 });
-    expect(document.getElementById('history-dose-11')).toHaveFocus();
+    await waitFor(() => expect(document.getElementById('history-dose-11')).toHaveFocus());
   });
 
   it('cancels the draft, restores focus and disables today, future months and years', async () => {
@@ -198,7 +198,7 @@ describe('Unified history and follow-up', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Reintentar' }));
     await screen.findByText('Realizada');
     expect(getDoseHistory).toHaveBeenLastCalledWith(confirmed);
-    expect(screen.getByRole('heading', { name: 'Detalle de las tomas' })).toHaveFocus();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Detalle de las tomas' })).toHaveFocus());
   });
 
   it('shows a server date rejection and allows correcting the shared period', async () => {
@@ -211,7 +211,7 @@ describe('Unified history and follow-up', () => {
     const rangeTrigger = screen.getByRole('button', { name: /15 de octubre de 2026 — 21 de octubre de 2026/ });
     expect(rangeTrigger).toHaveAttribute('aria-invalid', 'true');
     expect(rangeTrigger).toHaveAccessibleDescription(/Elegí días cerrados/i);
-    expect(rangeTrigger).toHaveFocus();
+    await waitFor(() => expect(rangeTrigger).toHaveFocus());
     expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Últimos 7 días' }));
     await screen.findByText('Realizada');

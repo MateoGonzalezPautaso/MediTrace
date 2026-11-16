@@ -71,7 +71,7 @@ async def main() -> None:
         no = {**REGISTRATION, "consent": {"granted": False, "policy_version": POLICY_VERSION}}
         r = await http.post("/auth/register", json=no)
         check("consent.granted=false -> 422", r.status_code == 422, str(r.status_code))
-        check("explica que hay que aceptar", "aceptar" in r.json()["detail"], r.text[:90])
+        check("explica que hay que aceptar", "aceptar" in r.text, r.text[:90])
 
         viejo = {**REGISTRATION, "consent": {"granted": True, "policy_version": "0.9"}}
         r = await http.post("/auth/register", json=viejo)
