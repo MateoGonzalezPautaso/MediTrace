@@ -1,4 +1,4 @@
-import { CalendarDays, ClipboardList, HeartHandshake, History, LockKeyhole, LogOut, Package, Pill, Share2, Users } from 'lucide-react';
+import { CalendarDays, ClipboardList, HeartHandshake, History, LockKeyhole, LogOut, Pill, Share2, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -35,7 +35,6 @@ export function AgendaShell({ children, isLoggingOut, onLogout, activeSection = 
             <Pill size={20} aria-hidden="true" />
             Medicamentos
           </Link>
-          <span className="agenda-navigation-pending"><Package size={20} aria-hidden="true" /><span>Stock<small>En progreso</small></span></span>
           <Link to="/historial" aria-current={activeSection === 'history' ? 'page' : undefined} className={activeSection === 'history' ? 'agenda-navigation-active' : undefined}>
             <History size={20} aria-hidden="true" />
             Historial

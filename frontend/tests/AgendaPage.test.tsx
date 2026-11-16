@@ -129,6 +129,8 @@ describe('Daily agenda in progress', () => {
     const { container } = renderAgenda();
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('link', { name: 'Agenda' })).toHaveAttribute('aria-current', 'page');
+    // Stock vive en Medicamentos (HU18–HU19): el menú no muestra un ítem «en progreso».
+    expect(within(screen.getByRole('navigation', { name: 'Secciones' })).queryByText('Stock')).not.toBeInTheDocument();
     // Let the day, the next reminder and the invitations finish loading inside act(), before axe.
     await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
     expect((await axe(container)).violations).toEqual([]);
@@ -572,6 +574,18 @@ describe('Registering a dose as taken (HU12)', () => {
     const weekSummary = within(screen.getByRole('region', { name: 'El día en registros' }));
     expect(weekSummary.getByText('Realizada').closest('div')).toHaveTextContent('1');
     expect(weekSummary.getByText('No registrada').closest('div')).toHaveTextContent('1');
+  });
+
+  it('reads the status of a dose right after its name, before its actions', async () => {
+    const pending = dose(1, '08:00', 'Medicamento Demo A');
+    getDayDoses.mockImplementation((date: string) => Promise.resolve(dayOf(date, [pending])));
+    renderAgenda();
+
+    const button = await screen.findByRole('button', { name: 'Registrar realizada la toma de las 08:00 de Medicamento Demo A' });
+    const item = button.closest('li') as HTMLElement;
+    const status = within(item).getByText('No registrada');
+    expect(within(item).getByRole('heading').compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(status.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('sends one request while the registration is in progress', async () => {

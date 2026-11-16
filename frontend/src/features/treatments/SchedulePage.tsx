@@ -56,7 +56,7 @@ function ScheduleContent({ treatmentId }: { treatmentId: number }) {
       <h1 ref={headingRef} tabIndex={-1} className="mt-6 rounded text-3xl font-semibold tracking-tight sm:text-4xl">Configurar horarios</h1>
       <p className="mt-2 max-w-2xl text-muted">
         Definí a qué hora corresponde cada toma, según tu indicación profesional. Los campos
-        marcados con <span aria-hidden="true">*</span> son obligatorios.
+        marcados con <span aria-hidden="true">*</span><span className="sr-only">un asterisco</span> son obligatorios.
       </p>
       <section aria-labelledby="schedule-treatment-title" className="treatment-schedule-context">
         <h2 id="schedule-treatment-title" ref={treatmentHeadingRef} tabIndex={-1} className="rounded text-xl font-semibold">
