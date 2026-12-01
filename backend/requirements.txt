@@ -1,14 +1,14 @@
 # Runtime dependencies of the API, pinned to the exact versions the test suite
 # passes with. Bump them on purpose (and run `pytest` + `ruff check .`), never by
 # accident on a rebuild. Development and test tools live in requirements-dev.txt.
-fastapi==0.162.0
+fastapi==0.165.0
 # HTTP layer pinned because the app uses its status constants directly.
 starlette==1.10.0
 uvicorn[standard]==0.54.0
-sqlalchemy[asyncio]==2.1.6
+sqlalchemy[asyncio]==2.1.9
 asyncpg==0.32.0
-pydantic[email]==2.14.1
-pydantic-settings==2.16.2
+pydantic[email]==2.14.4
+pydantic-settings==2.16.3
 alembic==1.20.1
 pyjwt==2.15.1
 bcrypt==5.0.0
@@ -27,5 +27,5 @@ pywebpush==2.5.0
 pytesseract==0.3.13
 pillow==13.0.0
 # Required by FastAPI to read file uploads (UploadFile / multipart/form-data).
-python-multipart==0.0.33
+python-multipart==0.0.34
 weasyprint
