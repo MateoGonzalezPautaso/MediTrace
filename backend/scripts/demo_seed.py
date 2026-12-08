@@ -5,9 +5,18 @@ Uso (con docker compose levantado):
     docker compose exec -T backend python /app/scripts/demo_seed.py
     docker compose exec -T backend python /app/scripts/demo_seed.py --reset
 
-Solo para la base de desarrollo. Todo se crea con la API real (validaciones,
-auditoría, stock y alertas incluidas) y después se corren las fechas hacia atrás
-con SQL, para que parezca que la persona usó MediTrace desde hace dos semanas:
+Contra el despliegue de Render (ver docs/despliegue.md), con la URL externa de la
+base y la de la API:
+
+    docker compose run --rm --no-deps \
+        -e DATABASE_URL='postgresql://…?ssl=require' \
+        -e DEMO_API_URL=https://meditrace-api.onrender.com/api/v1 \
+        backend python /app/scripts/demo_seed.py --reset
+
+Solo para la base de desarrollo o la del despliegue de demostración. Todo se crea
+con la API real (validaciones, auditoría, stock y alertas incluidas) y después se
+corren las fechas hacia atrás con SQL, para que parezca que la persona usó
+MediTrace desde hace dos semanas:
 
 Sigue el storytelling de la demo: María, de 72 años, y su hija.
 
@@ -32,6 +41,7 @@ vigentes se imprimen al final: el secreto no se guarda en la base.
 
 import argparse
 import asyncio
+import os
 import random
 import sys
 import uuid
@@ -46,7 +56,8 @@ from sqlalchemy import text
 from app.core.database import AsyncSessionLocal
 from app.core.privacy import POLICY_VERSION
 
-BASE = "http://localhost:8000/api/v1"
+# La API a la que se le crean los datos: la local, o la del despliegue con DEMO_API_URL.
+BASE = os.environ.get("DEMO_API_URL", "http://localhost:8000/api/v1").rstrip("/")
 TIMEZONE = "America/Argentina/Buenos_Aires"
 ZONE = ZoneInfo(TIMEZONE)
 PASSWORD = "Synthetic#2026"
