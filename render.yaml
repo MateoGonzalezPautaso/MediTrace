@@ -1,0 +1,104 @@
+# Blueprint de Render para el despliegue de demostración (plan gratuito).
+# Cómo crearlo, qué variables completar y sus límites: docs/despliegue.md.
+#
+# La app y la API quedan bajo el mismo dominio: el sitio estático reenvía /api/* al
+# backend. Así la cookie de refresh (SameSite=strict, path /api/v1/auth) es de
+# primera parte y la sesión se mantiene al recargar, como en local.
+#
+# Si Render no puede usar los nombres meditrace o meditrace-api (los subdominios
+# de onrender.com son de todos), les agrega un sufijo: en ese caso hay que corregir
+# las URLs de FRONTEND_URL, CORS_ORIGINS y del reenvío de /api/*.
+
+databases:
+  - name: meditrace-db
+    plan: free
+    databaseName: meditrace_db
+    user: meditrace
+    postgresMajorVersion: "15"
+
+services:
+  # API FastAPI con su Dockerfile: aplica las migraciones, carga el catálogo si la
+  # base está vacía y arranca uvicorn en el puerto que fija Render (PORT).
+  - type: web
+    name: meditrace-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/v1/consent/notice
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: meditrace-db
+          property: connectionString
+      # Render la genera al crear el servicio y no se ve en el repositorio.
+      - key: SECRET_KEY
+        generateValue: true
+      - key: REFRESH_COOKIE_SECURE
+        value: "true"
+      # Todo pasa por el proxy de Render: uvicorn toma la IP real de
+      # X-Forwarded-For para los límites de intentos por dirección.
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      - key: FRONTEND_URL
+        value: https://meditrace.onrender.com
+      - key: CORS_ORIGINS
+        value: '["https://meditrace.onrender.com"]'
+      # Recordatorios (HU11). Render las pide al crear el Blueprint; vacías, la app
+      # funciona igual y muestra esos canales como no disponibles.
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        value: mailto:meditrace.recordatorios@gmail.com
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_SECURITY
+        value: starttls
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+
+  # Frontend: build de Vite servido como sitio estático (en el plan gratuito no se
+  # duerme).
+  - type: web
+    name: meditrace
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.2
+      # Ruta relativa: el navegador le habla al mismo dominio y el reenvío de abajo
+      # la manda al backend.
+      - key: VITE_API_URL
+        value: /api/v1
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://meditrace-api.onrender.com/api/*
+      # Rutas de la SPA (/agenda, /resumen-compartido, …): Render solo aplica la
+      # regla cuando no existe un archivo con ese nombre.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
