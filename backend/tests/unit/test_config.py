@@ -107,3 +107,30 @@ def test_the_app_settings_refuse_to_load_with_insecure_environment_variables(
 )
 def test_refresh_cookie_path_follows_the_api_prefix(prefix: str, expected: str) -> None:
     assert _settings(api_v1_prefix=prefix).refresh_cookie_path == expected
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgres://user:secret@dpg-example-a/meditrace",
+        "postgresql://user:secret@dpg-example-a/meditrace",
+    ],
+)
+def test_plain_database_urls_get_the_asyncpg_driver(url: str) -> None:
+    """Render hands out the URL without a driver; the app only has asyncpg."""
+    assert (
+        _settings(database_url=url).database_url
+        == "postgresql+asyncpg://user:secret@dpg-example-a/meditrace"
+    )
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+asyncpg://postgres:postgrespassword@db:5432/meditrace_db",
+        "postgresql+asyncpg://user:secret@host.example.com/meditrace?ssl=require",
+        "sqlite+aiosqlite:///:memory:",
+    ],
+)
+def test_database_urls_that_name_a_driver_are_kept(url: str) -> None:
+    assert _settings(database_url=url).database_url == url

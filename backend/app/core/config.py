@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Only meant for local development. Settings refuse to load with it anywhere else.
@@ -40,6 +40,20 @@ class Settings(BaseSettings):
     database_url: str = Field(
         default="postgresql+asyncpg://postgres:postgrespassword@localhost:5432/meditrace_db"
     )
+
+    @field_validator("database_url")
+    @classmethod
+    def use_the_asyncpg_driver(cls, value: str) -> str:
+        """Accept the plain URL that hosted databases hand out (Render, Heroku, …).
+
+        Those come as ``postgres://`` or ``postgresql://``, which SQLAlchemy opens
+        with psycopg2. The app only ships asyncpg, so the driver is added here; a
+        URL that already names a driver is left as it is.
+        """
+        for scheme in ("postgres://", "postgresql://"):
+            if value.startswith(scheme):
+                return "postgresql+asyncpg://" + value.removeprefix(scheme)
+        return value
 
     secret_key: str = Field(default=DEV_SECRET_KEY, min_length=32)
     jwt_algorithm: str = "HS256"
