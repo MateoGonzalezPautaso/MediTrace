@@ -12,4 +12,6 @@ alembic upgrade head
 python -m app.cli.import_catalog data/medicamentos.csv --extracted-on 2026-10-15 \
     --complete-snapshot --if-empty
 
-exec uvicorn app.main:app --host 0.0.0.0 --port 8000 "$@"
+# A hosting platform sets PORT (Render uses 10000); without it, as in docker
+# compose, the API listens on 8000.
+exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}" "$@"
