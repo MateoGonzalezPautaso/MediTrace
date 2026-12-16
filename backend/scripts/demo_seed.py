@@ -10,7 +10,7 @@ base y la de la API:
 
     docker compose run --rm --no-deps \
         -e DATABASE_URL='postgresql://…?ssl=require' \
-        -e DEMO_API_URL=https://meditrace-api.onrender.com/api/v1 \
+        -e DEMO_API_URL=https://meditrace-cetec-api.onrender.com/api/v1 \
         backend python /app/scripts/demo_seed.py --reset
 
 Solo para la base de desarrollo o la del despliegue de demostración. Todo se crea

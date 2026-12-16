@@ -5,9 +5,11 @@
 # backend. Así la cookie de refresh (SameSite=strict, path /api/v1/auth) es de
 # primera parte y la sesión se mantiene al recargar, como en local.
 #
-# Si Render no puede usar los nombres meditrace o meditrace-api (los subdominios
-# de onrender.com son de todos), les agrega un sufijo: en ese caso hay que corregir
-# las URLs de FRONTEND_URL, CORS_ORIGINS y del reenvío de /api/*.
+# Los subdominios de onrender.com son de todos los usuarios de Render: meditrace y
+# meditrace-api ya eran de otras cuentas (el reenvío de /api/* habría mandado los
+# inicios de sesión a un servidor ajeno). Si Render no puede usar meditrace-cetec o
+# meditrace-cetec-api, les agrega un sufijo: en ese caso hay que corregir las URLs
+# de FRONTEND_URL, CORS_ORIGINS y del reenvío de /api/*.
 
 databases:
   - name: meditrace-db
@@ -20,7 +22,7 @@ services:
   # API FastAPI con su Dockerfile: aplica las migraciones, carga el catálogo si la
   # base está vacía y arranca uvicorn en el puerto que fija Render (PORT).
   - type: web
-    name: meditrace-api
+    name: meditrace-cetec-api
     runtime: docker
     plan: free
     rootDir: backend
@@ -44,9 +46,9 @@ services:
       - key: FORWARDED_ALLOW_IPS
         value: "*"
       - key: FRONTEND_URL
-        value: https://meditrace.onrender.com
+        value: https://meditrace-cetec.onrender.com
       - key: CORS_ORIGINS
-        value: '["https://meditrace.onrender.com"]'
+        value: '["https://meditrace-cetec.onrender.com"]'
       # Recordatorios (HU11). Render las pide al crear el Blueprint; vacías, la app
       # funciona igual y muestra esos canales como no disponibles.
       - key: VAPID_PUBLIC_KEY
@@ -71,7 +73,7 @@ services:
   # Frontend: build de Vite servido como sitio estático (en el plan gratuito no se
   # duerme).
   - type: web
-    name: meditrace
+    name: meditrace-cetec
     runtime: static
     rootDir: frontend
     buildCommand: npm ci && npm run build
@@ -86,7 +88,7 @@ services:
     routes:
       - type: rewrite
         source: /api/*
-        destination: https://meditrace-api.onrender.com/api/*
+        destination: https://meditrace-cetec-api.onrender.com/api/*
       # Rutas de la SPA (/agenda, /resumen-compartido, …): Render solo aplica la
       # regla cuando no existe un archivo con ese nombre.
       - type: rewrite
